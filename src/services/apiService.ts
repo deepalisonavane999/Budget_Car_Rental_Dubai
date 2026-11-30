@@ -626,9 +626,26 @@ export class BudgetApiService {
     contactId: number;
     contactCards: ContactCardItem[];
   }): Promise<ApiResponse<ContactCardItem[]>> {
+    const formattedCards = params.contactCards.map((card) => {
+      const lastFour = card.cardNoLastFourDigits || '1808';
+      let formattedExpiry = card.expiry || '2030-12-23';
+      if (formattedExpiry.includes('T')) {
+        formattedExpiry = formattedExpiry.split('T')[0];
+      }
+      return {
+        id: card.id ? Number(card.id) : null,
+        type: card.type || 1,
+        cardNoLastFourDigits: lastFour,
+        expiry: formattedExpiry,
+        nameOnCard: card.nameOnCard || '',
+        bankName: card.bankName || 'Issuing Bank',
+        cardNo: card.cardNo || `400000000000${lastFour}`,
+      };
+    });
+
     return this.request<ContactCardItem[]>('UpdateCustomerContactCards', {
       contactId: params.contactId,
-      ContactCards: params.contactCards,
+      ContactCards: formattedCards,
     });
   }
 

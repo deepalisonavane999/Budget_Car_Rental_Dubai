@@ -537,7 +537,8 @@ export const CreateBookingModal: React.FC = () => {
         });
         setTimeout(() => {
           setIsCreateBookingOpen(false);
-        }, 2800);
+          setResultMessage(null);
+        }, 1200);
       } else {
         console.warn('Booking transaction did not succeed:', res.message);
       }
@@ -621,30 +622,11 @@ export const CreateBookingModal: React.FC = () => {
 
         {/* Dynamic Content Form with Fixed Outer Height */}
         <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col justify-between overflow-hidden">
-          {/* Prominent Success Notification Banner on Booking Created */}
+          {/* Small message booking created on modal */}
           {resultMessage && resultMessage.success && (
-            <div className="mx-4 mt-3 mb-1 p-3 bg-emerald-50 border border-emerald-300 text-emerald-900 rounded-xl flex items-center justify-between shadow-xs animate-fade-in shrink-0">
-              <div className="flex items-center space-x-2.5">
-                <div className="w-8 h-8 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
-                  <CheckCircle2 className="w-5 h-5" />
-                </div>
-                <div>
-                  <h4 className="font-bold text-xs text-emerald-900">
-                    Booking Created Successfully!
-                  </h4>
-                  <p className="text-[11px] text-emerald-800 font-medium mt-0.5">
-                    {resultMessage.message}
-                  </p>
-                  {resultMessage.bookingNo && (
-                    <p className="text-[10px] text-emerald-700 font-mono font-bold mt-0.5">
-                      Assigned Agreement: {resultMessage.bookingNo}
-                    </p>
-                  )}
-                </div>
-              </div>
-              <span className="text-[10px] font-bold bg-emerald-600 text-white px-2.5 py-1 rounded-full uppercase tracking-wider shrink-0">
-                Confirmed
-              </span>
+            <div className="mx-4 mt-2.5 p-2 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg flex items-center space-x-2 text-xs font-semibold animate-fade-in shrink-0">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>Booking created: <span className="font-mono font-bold text-emerald-950">{resultMessage.bookingNo || 'Confirmed'}</span></span>
             </div>
           )}
 

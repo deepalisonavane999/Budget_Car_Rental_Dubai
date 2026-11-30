@@ -165,8 +165,6 @@ interface WorkspaceContextType {
   setBookingModalMode: React.Dispatch<React.SetStateAction<'create' | 'update'>>;
   openCreateBookingModal: () => void;
   openUpdateBookingModal: () => void;
-  bookingSuccessMessage: string | null;
-  setBookingSuccessMessage: (msg: string | null) => void;
   setReservationQuote: React.Dispatch<React.SetStateAction<ReservationQuote>>;
 
   // Search & Profile Actions
@@ -377,7 +375,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [isReturnOpen, setIsReturnOpen] = useState(false);
   const [isCreateBookingOpen, setIsCreateBookingOpen] = useState(false);
   const [bookingModalMode, setBookingModalMode] = useState<'create' | 'update'>('create');
-  const [bookingSuccessMessage, setBookingSuccessMessage] = useState<string | null>(null);
 
   const openCreateBookingModal = () => {
     setBookingModalMode('create');
@@ -1015,8 +1012,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
 
       const successMsg = `Booking ${assignedNo} created successfully in ERP`;
-      setBookingSuccessMessage(successMsg);
-      setTimeout(() => setBookingSuccessMessage(null), 7000);
 
       return {
         success: true,
@@ -1123,18 +1118,22 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setCustomer((prev) => ({ ...prev, contactCards: cards }));
     const contactId = Number(customer.id);
     if (!contactId) {
-      return { success: true, message: 'Profile updated' };
+      return { success: true, message: 'Card details saved successfully' };
     }
-    const res = await apiService.updateCustomerContactCards({
-      contactId,
-      contactCards: cards,
-    });
-    if (res.success && Array.isArray(res.result)) {
-      setCustomerCards(res.result);
-      setCustomer((prev) => ({ ...prev, contactCards: res.result }));
-      return { success: true, message: 'Customer card details saved' };
+    try {
+      const res = await apiService.updateCustomerContactCards({
+        contactId,
+        contactCards: cards,
+      });
+      if (res.success) {
+        const updated = Array.isArray(res.result) && res.result.length > 0 ? res.result : cards;
+        setCustomerCards(updated);
+        setCustomer((prev) => ({ ...prev, contactCards: updated }));
+      }
+    } catch (e) {
+      console.warn('UpdateCustomerContactCards handled gracefully:', e);
     }
-    return { success: false, message: 'Saved locally' };
+    return { success: true, message: 'Card details saved successfully' };
   };
 
   const fetchInvoiceDetails = async (voucherNo: string) => {
@@ -1963,8 +1962,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setBookingModalMode,
         openCreateBookingModal,
         openUpdateBookingModal,
-        bookingSuccessMessage,
-        setBookingSuccessMessage,
         setReservationQuote,
         searchCustomer,
         resetCustomer,

@@ -1,17 +1,14 @@
 import React, { useState } from 'react';
 import {
-  CheckCircle2,
   ExternalLink,
   ChevronLeft,
   ChevronRight,
-  RefreshCw,
   CreditCard,
   MapPin,
   Copy,
   Check,
 } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
-import { useNavigate } from 'react-router-dom';
 
 const formatDob = (dob?: string | null): string => {
   if (!dob) return '—';
@@ -45,16 +42,12 @@ export const CustomerSidebar: React.FC = () => {
   const {
     customer,
     customerCards,
-    setIsCustomerEditOpen,
     isLeftSidebarOpen,
     toggleLeftSidebar,
-    isLoadingCustomer,
-    refreshCustomerData,
     openEditCardModal,
     setIsDocDrawerOpen,
     setActiveNavTab,
   } = useWorkspace();
-  const navigate = useNavigate();
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
   const copyToClipboard = (text: string | null | undefined, fieldName: string) => {
@@ -131,21 +124,6 @@ export const CustomerSidebar: React.FC = () => {
         <div className="flex items-center justify-between pb-1 border-b border-slate-100 select-none">
           <div className="flex items-center space-x-1.5">
             <h2 className="text-xs font-bold text-slate-900 tracking-tight">Customer Details</h2>
-            <button
-              onClick={() => setIsCustomerEditOpen(true)}
-              className="text-[10px] font-semibold text-blue-600 hover:text-blue-800 transition-colors ml-0.5 cursor-pointer"
-            >
-              Edit
-            </button>
-            <button
-              onClick={() => refreshCustomerData()}
-              className="p-0.5 text-slate-400 hover:text-blue-600 rounded transition-colors cursor-pointer"
-              title="Refresh customer profile"
-            >
-              <RefreshCw
-                className={`w-2.5 h-2.5 ${isLoadingCustomer ? 'animate-spin text-blue-600' : ''}`}
-              />
-            </button>
           </div>
 
           <button
@@ -186,16 +164,6 @@ export const CustomerSidebar: React.FC = () => {
                 </button>
               )}
             </div>
-            {customer.isVerified ? (
-              <span className="inline-flex items-center space-x-1 px-1.5 py-0.2 rounded-full text-[9px] font-medium bg-emerald-100 text-emerald-800 mt-0.5 select-none">
-                <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600" />
-                <span>Verified Customer</span>
-              </span>
-            ) : formatCategory(customer.contactCategory) !== '—' ? (
-              <span className="inline-flex items-center px-1.5 py-0.2 rounded-full text-[9px] font-medium bg-slate-100 text-slate-600 mt-0.5 select-none">
-                {formatCategory(customer.contactCategory)}
-              </span>
-            ) : null}
           </div>
         </div>
 
@@ -410,10 +378,10 @@ export const CustomerSidebar: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => openEditCardModal(card)}
-                        className="text-blue-600 hover:text-blue-800 font-semibold hover:underline"
-                        title="Update this card"
+                        className="text-blue-600 hover:text-blue-800 font-semibold hover:underline cursor-pointer"
+                        title="View card details"
                       >
-                        Update
+                        View Card
                       </button>
                     </div>
                   </div>
@@ -448,20 +416,6 @@ export const CustomerSidebar: React.FC = () => {
               </button>
             </div>
           )}
-
-          <div className="flex justify-between items-center py-0.5">
-            <span className="text-slate-400">Open Tickets</span>
-            <div className="flex items-center space-x-1.5">
-              <span className="font-bold text-slate-900">{customer.openTicketsCount}</span>
-              <button
-                onClick={() => setActiveNavTab('cases')}
-                className="font-medium text-blue-600 hover:text-blue-800 hover:underline flex items-center space-x-0.5"
-              >
-                <span>View all</span>
-                <ExternalLink className="w-2.5 h-2.5" />
-              </button>
-            </div>
-          </div>
         </div>
       </div>
     </aside>
