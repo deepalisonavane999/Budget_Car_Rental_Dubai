@@ -108,7 +108,7 @@ export const VehicleFleetPickerModal: React.FC = () => {
   const vehicleCacheRef = useRef<Map<string | number, VehicleItem[]>>(new Map());
   const isFetchingRef = useRef<boolean>(false);
 
-  // Helper to fetch all pages for a single vehicle group
+  // Helper to fetch vehicles for a single vehicle group (single fast API request)
   const fetchGroupVehicles = async (
     groupId: number,
     onFirstPage?: (items: VehicleItem[]) => void,
@@ -122,33 +122,8 @@ export const VehicleFleetPickerModal: React.FC = () => {
 
       const firstPage = p1.result.items;
       if (onFirstPage) onFirstPage(firstPage);
-
-      const totalCount = p1.result.totalCount || firstPage.length;
-      const pageSize = firstPage.length || 10;
-      const totalPages = Math.min(Math.ceil(totalCount / pageSize), 15);
-
-      if (onProgress) onProgress(firstPage.length, totalCount);
-      if (totalPages <= 1) return firstPage;
-
-      // Parallel batching for remaining pages
-      const remaining: number[] = [];
-      for (let p = 2; p <= totalPages; p++) remaining.push(p);
-
-      const all = [...firstPage];
-      const batchSize = 4;
-      for (let i = 0; i < remaining.length; i += batchSize) {
-        const batch = remaining.slice(i, i + batchSize);
-        const batchRes = await Promise.all(
-          batch.map((p) => apiService.getVehicles({ vehicleGroupId: groupId, pageNumber: p, pageSize: 50 }))
-        );
-        batchRes.forEach((res) => {
-          if (res.success && res.result?.items) {
-            all.push(...res.result.items);
-          }
-        });
-        if (onProgress) onProgress(Math.min(all.length, totalCount), totalCount);
-      }
-      return all;
+      if (onProgress) onProgress(firstPage.length, p1.result.totalCount || firstPage.length);
+      return firstPage;
     } catch {
       return [];
     }
@@ -488,6 +463,7 @@ export const VehicleFleetPickerModal: React.FC = () => {
       rate: 145,
       locationId: resolvedLocationId,
       locationName: resolvedLocationName,
+      tariffGroupId: veh.tariffGroupId,
     });
     setIsFleetPickerOpen(false);
   };

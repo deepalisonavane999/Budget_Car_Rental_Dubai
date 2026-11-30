@@ -312,7 +312,7 @@ export interface BookingTransactionPayload {
     notes?: string;
     startDate: string;
     endDate: string;
-    tariffGroupId: number;
+    tariffGroupId?: number | null;
     tax: number;
     taxPercent: number;
     terminal?: string | null;
@@ -320,23 +320,23 @@ export interface BookingTransactionPayload {
     advance: number;
     customerId: number;
     customer: {
-      email: string;
+      email?: string | null;
       firstName: string;
       lastName: string;
       mobileNo: string;
-      nationality: string;
-      dateOfBirth: string;
-      gender: number;
-      tariffCardId: number;
-      tariffPlanId: number;
-      locationId: number;
-      address: {
-        addressLine1: string;
-        city: string;
-        country: string;
-        zipCode: string;
-        state: string;
-      };
+      nationality?: string | null;
+      dateOfBirth?: string | null;
+      gender?: number | null;
+      tariffCardId?: number | null;
+      tariffPlanId?: number | null;
+      locationId?: number | null;
+      address?: {
+        addressLine1?: string | null;
+        city?: string | null;
+        country?: string | null;
+        zipCode?: string | null;
+        state?: string | null;
+      } | null;
     };
     charges: Array<{
       order: number;

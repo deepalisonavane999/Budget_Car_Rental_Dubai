@@ -45,6 +45,7 @@ export const NavigationTabs: React.FC = () => {
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [filterStatus, setFilterStatus] = useState<string>('NA');
   const [filterCustomerId, setFilterCustomerId] = useState<string>('');
+  const [filterConfirmationNo, setFilterConfirmationNo] = useState<string>('');
   const [filterFromDate, setFilterFromDate] = useState<any>();
   const [filterToDate, setFilterToDate] = useState<any>();
   const [bookingFeedback, setBookingFeedback] = useState<string | null>(null);
@@ -108,6 +109,7 @@ export const NavigationTabs: React.FC = () => {
     const res = await executeBookingFilter({
       customerId: validCustomerId,
       bookingNo: trimmed,
+      bookingConfirmationNumber: filterConfirmationNo.trim() || undefined,
     });
     setBookingFeedback(res.message);
     setTimeout(() => setBookingFeedback(null), 4000);
@@ -123,6 +125,7 @@ export const NavigationTabs: React.FC = () => {
     const res = await executeBookingFilter({
       customerId: validCustomerId,
       bookingNo: bookingQuery.trim() || undefined,
+      bookingConfirmationNumber: filterConfirmationNo.trim() || undefined,
       status: filterStatus && filterStatus !== 'all' ? filterStatus : 'NA',
       fromDate: filterFromDate ? `${filterFromDate}T00:00:00` : undefined,
       toDate: filterToDate ? `${filterToDate}T23:59:59` : undefined,
@@ -294,11 +297,22 @@ export const NavigationTabs: React.FC = () => {
                     />
                   </div>
 
+                  <div className="col-span-2">
+                    <label className="text-[9px] text-slate-500 font-semibold block mb-0.5">Booking Confirmation Number</label>
+                    <input
+                      type="text"
+                      value={filterConfirmationNo}
+                      onChange={(e) => setFilterConfirmationNo(e.target.value)}
+                      placeholder="e.g. CONF-153600..."
+                      className="w-full px-1.5 py-0.5 bg-slate-50 border border-slate-300 rounded text-[10px] font-mono text-slate-800 placeholder:text-slate-400"
+                    />
+                  </div>
+
                   <div>
                     <label className="text-[9px] text-slate-500 font-semibold block mb-0.5">From Date</label>
                     <input
                       type="date"
-                      value={filterFromDate}
+                      value={filterFromDate || ''}
                       onChange={(e) => setFilterFromDate(e.target.value)}
                       className="w-full px-1 py-0.5 bg-slate-50 border border-slate-300 rounded text-[10px]"
                     />
@@ -308,19 +322,32 @@ export const NavigationTabs: React.FC = () => {
                     <label className="text-[9px] text-slate-500 font-semibold block mb-0.5">To Date</label>
                     <input
                       type="date"
-                      value={filterToDate}
+                      value={filterToDate || ''}
                       onChange={(e) => setFilterToDate(e.target.value)}
                       className="w-full px-1 py-0.5 bg-slate-50 border border-slate-300 rounded text-[10px]"
                     />
                   </div>
                 </div>
 
-                <div className="flex items-center justify-end pt-1 border-t border-slate-100">
+                <div className="flex items-center justify-between pt-1 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFilterConfirmationNo('');
+                      setFilterCustomerId('');
+                      setFilterStatus('NA');
+                      setFilterFromDate('');
+                      setFilterToDate('');
+                    }}
+                    className="text-[10px] text-slate-500 hover:text-slate-700 underline cursor-pointer"
+                  >
+                    Reset
+                  </button>
                   <button
                     type="button"
                     onClick={handleApplyFilters}
                     disabled={isSearchingBooking}
-                    className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-[10px] font-semibold flex items-center space-x-1"
+                    className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-[10px] font-semibold flex items-center space-x-1 cursor-pointer"
                   >
                     {isSearchingBooking && <Loader2 className="w-2.5 h-2.5 animate-spin" />}
                     <span>Apply Filters</span>

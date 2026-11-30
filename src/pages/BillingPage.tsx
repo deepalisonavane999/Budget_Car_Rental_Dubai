@@ -194,7 +194,8 @@ export const BillingPage: React.FC = () => {
       const q = bookingSearchQuery.trim().toLowerCase();
       const bNo = (b.bookingNo || b.agreementNo || `BKG-${b.id}`).toLowerCase();
       const plate = ((b as any).vehicle?.plateNo || (b as any).plateNo || '').toLowerCase();
-      return bNo.includes(q) || plate.includes(q);
+      const confNo = ((b as any).bookingConfirmationNumber || (b as any).confirmationNo || '').toLowerCase();
+      return bNo.includes(q) || plate.includes(q) || confNo.includes(q);
     });
   }, [bookingResults, bookingSearchQuery]);
 

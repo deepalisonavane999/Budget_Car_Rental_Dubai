@@ -122,6 +122,7 @@ export interface ReservationQuote {
   rentalDays: number;
   vehicleGroup: string;
   vehicleSubtitle: string;
+  tariffGroupId?: number | null;
   availabilityStatus: 'To confirm' | 'Available' | 'Unavailable';
   vehicle: {
     model: string;
@@ -133,6 +134,7 @@ export interface ReservationQuote {
     plateNo?: string;
     locationId?: number;
     locationName?: string;
+    tariffGroupId?: number;
   };
   quoteBreakdown: {
     rentalCharges: number;

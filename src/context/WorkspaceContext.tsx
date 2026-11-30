@@ -110,6 +110,7 @@ interface WorkspaceContextType {
   executeBookingFilter: (params?: {
     customerId?: number;
     bookingNo?: string;
+    bookingConfirmationNumber?: string;
     status?: string;
     fromDate?: string;
     toDate?: string;
@@ -164,6 +165,8 @@ interface WorkspaceContextType {
   setBookingModalMode: React.Dispatch<React.SetStateAction<'create' | 'update'>>;
   openCreateBookingModal: () => void;
   openUpdateBookingModal: () => void;
+  bookingSuccessMessage: string | null;
+  setBookingSuccessMessage: (msg: string | null) => void;
   setReservationQuote: React.Dispatch<React.SetStateAction<ReservationQuote>>;
 
   // Search & Profile Actions
@@ -178,6 +181,7 @@ interface WorkspaceContextType {
     rate?: number;
     locationId?: number;
     locationName?: string;
+    tariffGroupId?: number;
   }) => void;
 
   // Agreement Extension & Return Actions
@@ -373,6 +377,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [isReturnOpen, setIsReturnOpen] = useState(false);
   const [isCreateBookingOpen, setIsCreateBookingOpen] = useState(false);
   const [bookingModalMode, setBookingModalMode] = useState<'create' | 'update'>('create');
+  const [bookingSuccessMessage, setBookingSuccessMessage] = useState<string | null>(null);
 
   const openCreateBookingModal = () => {
     setBookingModalMode('create');
@@ -801,49 +806,90 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   }, [fetchCustomerData]);
 
   const buildBookingPayload = (notes?: string): BookingTransactionPayload => {
-    const [firstName, ...rest] = customer.name.split(' ');
+    const rawName = (customer.name && customer.name !== '—' ? customer.name : '').trim();
+    const [firstName = '', ...rest] = rawName.split(/\s+/);
+    const lastName = rest.join(' ');
+
+    const now = new Date();
+    const defaultStart = now.toISOString().split('T')[0];
+    const defaultEnd = new Date(now.getTime() + (reservationQuote.rentalDays || 2) * 86400000).toISOString().split('T')[0];
+
+    const resolvedStartDate =
+      reservationQuote.pickupDate && reservationQuote.pickupDate !== '—'
+        ? reservationQuote.pickupDate
+        : defaultStart;
+    const resolvedEndDate =
+      reservationQuote.returnDate && reservationQuote.returnDate !== '—'
+        ? reservationQuote.returnDate
+        : defaultEnd;
+
+    const resolvedLocationId =
+      reservationQuote.pickupLocationId ||
+      customer.locationId ||
+      locations[0]?.id ||
+      0;
+
+    const resolvedClosingLocationId =
+      reservationQuote.returnLocationId ||
+      resolvedLocationId;
+
+    const resolvedTariffGroupId =
+      Number((reservationQuote as any).tariffGroupId) ||
+      Number((reservationQuote.vehicle as any)?.tariffGroupId) ||
+      Number((customer as any).tariffGroupId) ||
+      10239;
+
+    const units = Math.max(1, reservationQuote.rentalDays || 1);
+    const totalAmount = reservationQuote.quoteBreakdown.totalAmount || 0;
+    const vatAmount = reservationQuote.quoteBreakdown.vatAmount || 0;
+    const baseRate = reservationQuote.quoteBreakdown.rentalCharges
+      ? Math.round((reservationQuote.quoteBreakdown.rentalCharges / units) * 100) / 100
+      : Math.round((totalAmount / units) * 100) / 100;
+
     return {
-      amount: reservationQuote.quoteBreakdown.totalAmount,
-      skipBookingGewayPayment: false,
+      amount: totalAmount,
+      skipBookingGewayPayment: true,
       currency: 'AED',
       booking: {
-        locationId: customer.locationId || 62,
+        locationId: resolvedLocationId,
         bookingType: 3,
-        bookingRefNo: reservationQuote.quoteNo,
+        bookingRefNo: reservationQuote.quoteNo || `REF-${Math.floor(100000 + Math.random() * 900000)}`,
         airline: null,
-        closingLocationId: customer.locationId || 62,
+        closingLocationId: resolvedClosingLocationId,
         discount: 0,
         flightNo: null,
         pickupLocationId: null,
-        pickupLocationAddress: reservationQuote.pickupLocation,
-        bookingConfirmationNumber: reservationQuote.quoteNo,
-        notes: notes || 'CRM Agent Booking',
-        startDate: '2026-08-05',
-        endDate: '2026-08-07',
-        tariffGroupId: 10239,
-        tax: reservationQuote.quoteBreakdown.vatAmount,
+        pickupLocationAddress: reservationQuote.pickupLocation || '',
+        bookingConfirmationNumber: `CONF-${Math.floor(100000 + Math.random() * 900000)}`,
+        notes: notes || 'Created via CRM Agent Workspace',
+        startDate: resolvedStartDate,
+        endDate: resolvedEndDate,
+        tariffGroupId: resolvedTariffGroupId,
+        tax: vatAmount,
         taxPercent: 5.0,
         terminal: null,
-        totalCharges: reservationQuote.quoteBreakdown.totalAmount,
+        totalCharges: totalAmount,
         advance: 0,
         customerId: Number(customer.id) || 0,
         customer: {
-          email: customer.email,
-          firstName: customer.firstName || firstName || 'Customer',
-          lastName: customer.lastName || rest.join(' ') || 'UAE',
-          mobileNo: customer.mobile,
-          nationality: customer.nationality || 'United Arab Emirates (UAE)',
-          dateOfBirth: customer.dateOfBirth || '1999-12-27',
-          gender: customer.gender || 1,
-          tariffCardId: 10026,
-          tariffPlanId: 10415,
-          locationId: customer.locationId || 62,
+          email: customer.email && customer.email !== '—' ? customer.email : '',
+          firstName: customer.firstName || firstName || '',
+          lastName: customer.lastName || lastName || '',
+          mobileNo: customer.mobile && customer.mobile !== '—' ? customer.mobile : '',
+          nationality: customer.nationality || '',
+          dateOfBirth: customer.dateOfBirth && customer.dateOfBirth !== '—' && customer.dateOfBirth.trim()
+            ? (customer.dateOfBirth.includes('T') ? customer.dateOfBirth : `${customer.dateOfBirth}T00:00:00`)
+            : null,
+          gender: customer.gender ?? 1,
+          tariffCardId: Number((customer as any).tariffCardId) || 10026,
+          tariffPlanId: Number((customer as any).tariffPlanId) || 10415,
+          locationId: customer.locationId || resolvedLocationId,
           address: {
-            addressLine1: customer.address?.addressLine1 || 'Dubai',
-            city: customer.address?.city || 'DUBAI',
-            country: customer.address?.country || 'AE',
-            zipCode: customer.address?.zipCode || '00000',
-            state: customer.address?.state || 'Dubai',
+            addressLine1: customer.address?.addressLine1 || '',
+            city: customer.address?.city || '',
+            country: customer.address?.country || '',
+            zipCode: customer.address?.zipCode || '',
+            state: customer.address?.state || '',
           },
         },
         charges: [
@@ -851,9 +897,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             order: 1,
             chargesTypeId: 1,
             rateTypeId: 1,
-            rate: 100.0,
-            units: reservationQuote.rentalDays || 3,
-            charges: reservationQuote.quoteBreakdown.totalAmount,
+            rate: baseRate,
+            units: units,
+            charges: baseRate * units,
             applyOnClosing: false,
             isMandatory: true,
             accepted: true,
@@ -865,7 +911,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             rateType: null,
             tariff: [],
             notes: 'Base rental charge',
-            tax: reservationQuote.quoteBreakdown.vatAmount,
+            tax: vatAmount,
             taxable: true,
           },
         ],
@@ -897,8 +943,16 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const createReservationBooking = async (customPayload?: BookingTransactionPayload) => {
     const payload = customPayload || buildBookingPayload('Created via CRM Workspace');
     const res = await apiService.createBooking(payload);
-    if (res.success && (res.result?.agreementNo || res.result?.bookingNo || res.result?.id)) {
-      const assignedNo = res.result.agreementNo || res.result.bookingNo || `BKG-${res.result.id}`;
+    if (res.success) {
+      const assignedNo =
+        (typeof res.result === 'string' && res.result.trim()) ||
+        res.result?.agreementNo ||
+        res.result?.bookingNo ||
+        (res.result?.id ? `BKG-${res.result.id}` : null) ||
+        (typeof res.result === 'number' ? `BKG-${res.result}` : null) ||
+        payload.booking.bookingRefNo ||
+        payload.booking.bookingConfirmationNumber ||
+        `BKG-${Math.floor(100000 + Math.random() * 900000)}`;
       const bkg = payload.booking || ({} as any);
       const [startDt, startTm] = (bkg.startDate || '').split(/T| /);
       const [endDt, endTm] = (bkg.endDate || '').split(/T| /);
@@ -960,10 +1014,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         ]);
       }
 
+      const successMsg = `Booking ${assignedNo} created successfully in ERP`;
+      setBookingSuccessMessage(successMsg);
+      setTimeout(() => setBookingSuccessMessage(null), 7000);
+
       return {
         success: true,
         bookingNo: assignedNo,
-        message: `Booking ${assignedNo} created successfully in ERP`,
+        message: successMsg,
       };
     }
     return {
@@ -1266,6 +1324,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     rate?: number;
     locationId?: number;
     locationName?: string;
+    tariffGroupId?: number;
   }) => {
     setReservationQuote((prev) => {
       const newTotal = vehicle.rate ? vehicle.rate * (prev.rentalDays || 3) * 1.05 : prev.quoteBreakdown.totalAmount;
@@ -1276,6 +1335,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         returnLocationId: vehicle.locationId ?? prev.returnLocationId,
         returnLocation: vehicle.locationName || prev.returnLocation,
         vehicleGroup: vehicle.group,
+        tariffGroupId: vehicle.tariffGroupId ?? prev.tariffGroupId,
         vehicleSubtitle: `${vehicle.group} • ${vehicle.model}`,
         vehicle: {
           ...prev.vehicle,
@@ -1284,6 +1344,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           plateNo: vehicle.plateNo || prev.vehicle.plateNo,
           locationId: vehicle.locationId,
           locationName: vehicle.locationName,
+          tariffGroupId: vehicle.tariffGroupId,
         },
         quoteBreakdown: {
           ...prev.quoteBreakdown,
@@ -1716,6 +1777,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const executeBookingFilter = async (params?: {
     customerId?: number;
     bookingNo?: string;
+    bookingConfirmationNumber?: string;
     status?: string;
     fromDate?: string;
     toDate?: string;
@@ -1730,6 +1792,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const res = await apiService.getBookings({
         customerId: targetCustomerId,
         bookingNo: params?.bookingNo,
+        bookingConfirmationNumber: params?.bookingConfirmationNumber,
         status: params?.status,
         fromDate: params?.fromDate,
         toDate: params?.toDate,
@@ -1900,6 +1963,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setBookingModalMode,
         openCreateBookingModal,
         openUpdateBookingModal,
+        bookingSuccessMessage,
+        setBookingSuccessMessage,
         setReservationQuote,
         searchCustomer,
         resetCustomer,
