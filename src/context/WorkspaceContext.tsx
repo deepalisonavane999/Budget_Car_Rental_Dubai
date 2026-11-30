@@ -1525,12 +1525,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   };
 
-  const [bookingResults, setBookingResults] = useState<BookingItem[]>(
-    () => (collectionBookingsResponse.items as unknown as BookingItem[]) || []
-  );
-  const [agreementResults, setAgreementResults] = useState<AgreementItem[]>(
-    () => (collectionAgreementsResponse.items as unknown as AgreementItem[]) || []
-  );
+  const [bookingResults, setBookingResults] = useState<BookingItem[]>([]);
+  const [agreementResults, setAgreementResults] = useState<AgreementItem[]>([]);
   const [isSearchingBooking, setIsSearchingBooking] = useState(false);
   const [isSearchingAgreement, setIsSearchingAgreement] = useState(false);
   const [selectedAgreementVouchers, setSelectedAgreementVouchers] = useState<VoucherItem[]>([]);

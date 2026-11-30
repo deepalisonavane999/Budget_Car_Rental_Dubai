@@ -140,7 +140,7 @@ export const BillingPage: React.FC = () => {
 
   // Filter Agreements based on Date Range, Status, Customer ID & Search Query
   const filteredAgreements = useMemo(() => {
-    const source = agreementResults.length > 0 ? agreementResults : (bookingResults as any);
+    const source = agreementResults;
     return source.filter((b: any) => {
       const bNo = (b.agreementNo || b.bookingNo || `AGR-${b.id}`).toLowerCase();
       const plate = ((b as any).vehicle?.plateNo || (b as any).plateNo || '').toLowerCase();
@@ -179,7 +179,6 @@ export const BillingPage: React.FC = () => {
     });
   }, [
     agreementResults,
-    bookingResults,
     agreementCustomerId,
     agreementSearchQuery,
     agreementStatusFilter,
@@ -1010,7 +1009,7 @@ export const BillingPage: React.FC = () => {
                           <tbody className="divide-y divide-slate-100">
                             {paginatedBookings.length > 0 ? (
                               paginatedBookings.map((b) => {
-                                const bNo = b.agreementNo || b.bookingNo || `AGR-${b.id}`;
+                                const bNo = b.agreementNo || (b as any).bookingNo || `AGR-${b.id}`;
                                 const plate = (b as any).vehicle?.plateNo || (b as any).plateNo || '';
                                 const isClosed = b.agreementStatus === 'Closed' || b.bookingStatus === 'Closed';
                                 const isSelected = selectedAgreementNo === bNo;

@@ -293,9 +293,11 @@ export const ReservationsPage: React.FC = () => {
       </div>
 
       {/* Lower Area: Customer Communication Dock with Chat Active */}
+      {/*
       <div className="flex-1 min-h-0 overflow-hidden">
         <CommunicationDock linkedTicket="FIN-10482" />
       </div>
+      */}
     </div>
   );
 };

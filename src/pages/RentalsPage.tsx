@@ -242,6 +242,7 @@ export const RentalsPage: React.FC = () => {
       </div>
 
       {/* Lower Area: Customer Communication Dock */}
+      {/*
       <div className="flex-1 min-h-0 overflow-hidden">
         <CommunicationDock
           phoneVariant="inbound"
@@ -249,6 +250,7 @@ export const RentalsPage: React.FC = () => {
           linkedTicket="FIN-10482"
         />
       </div>
+      */}
 
       {/* Rental Agreement Preview Modal */}
       {agreementModalOpen && (

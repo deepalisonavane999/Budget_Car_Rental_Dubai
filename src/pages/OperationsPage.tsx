@@ -267,9 +267,11 @@ export const OperationsPage: React.FC = () => {
       </div>
 
       {/* Lower Area: Customer Communication Dock with Outbound Variant */}
+      {/*
       <div className="flex-1 min-h-0 overflow-hidden">
         <CommunicationDock phoneVariant="outbound" linkedTicket="FIN-10482" />
       </div>
+      */}
     </div>
   );
 };

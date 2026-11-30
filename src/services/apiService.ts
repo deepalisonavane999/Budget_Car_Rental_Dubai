@@ -539,19 +539,27 @@ export class BudgetApiService {
     fromDate?: string;
     toDate?: string;
   }): Promise<ApiResponse<{ totalCount: number; items: BookingItem[] }>> {
-    const validCustomerId =
-      typeof params.customerId === 'number' && !isNaN(params.customerId) && params.customerId > 0
-        ? params.customerId
-        : 0;
+    const payload: Record<string, any> = {};
 
-    const payload: Record<string, any> = {
-      CustomerId: validCustomerId,
-      BookingConfirmationNumber: params.bookingConfirmationNumber ?? '',
-      BookingStatus: params.status && params.status !== 'all' ? params.status : 'NA',
-    };
-    if (params.fromDate) payload.FromDate = params.fromDate;
-    if (params.toDate) payload.ToDate = params.toDate;
-    if (params.bookingNo) payload.BookingNo = params.bookingNo;
+    if (typeof params.customerId === 'number' && !isNaN(params.customerId) && params.customerId > 0) {
+      payload.CustomerId = params.customerId;
+    }
+    if (params.bookingNo && params.bookingNo.trim()) {
+      payload.BookingNo = params.bookingNo.trim();
+    }
+    if (params.bookingConfirmationNumber && params.bookingConfirmationNumber.trim()) {
+      payload.BookingConfirmationNumber = params.bookingConfirmationNumber.trim();
+    }
+    if (params.status && params.status !== 'all') {
+      payload.BookingStatus = params.status;
+    }
+    if (params.fromDate) {
+      payload.FromDate = params.fromDate;
+    }
+    if (params.toDate) {
+      payload.ToDate = params.toDate;
+    }
+
     return this.request<{ totalCount: number; items: BookingItem[] }>(
       'GetBookingByDifferentFilters',
       payload
@@ -566,19 +574,27 @@ export class BudgetApiService {
     fromDate?: string;
     toDate?: string;
   }): Promise<ApiResponse<{ totalCount: number; items: AgreementItem[] }>> {
-    const validCustomerId =
-      typeof params.customerId === 'number' && !isNaN(params.customerId) && params.customerId > 0
-        ? params.customerId
-        : 0;
+    const payload: Record<string, any> = {};
 
-    const payload: Record<string, any> = {
-      ManualAgreementNo: params.manualAgreementNo ?? '',
-      CustomerId: validCustomerId,
-      Status: params.status && params.status !== 'all' ? params.status : 'NA',
-    };
-    if (params.fromDate) payload.FromDate = params.fromDate;
-    if (params.toDate) payload.ToDate = params.toDate;
-    if (params.agreementNo) payload.AgreementNo = params.agreementNo;
+    if (typeof params.customerId === 'number' && !isNaN(params.customerId) && params.customerId > 0) {
+      payload.CustomerId = params.customerId;
+    }
+    if (params.agreementNo && params.agreementNo.trim()) {
+      payload.AgreementNo = params.agreementNo.trim();
+    }
+    if (params.manualAgreementNo && params.manualAgreementNo.trim()) {
+      payload.ManualAgreementNo = params.manualAgreementNo.trim();
+    }
+    if (params.status && params.status !== 'all') {
+      payload.Status = params.status;
+    }
+    if (params.fromDate) {
+      payload.FromDate = params.fromDate;
+    }
+    if (params.toDate) {
+      payload.ToDate = params.toDate;
+    }
+
     return this.request<{ totalCount: number; items: AgreementItem[] }>(
       'GetAgreementByDifferentFilters',
       payload
