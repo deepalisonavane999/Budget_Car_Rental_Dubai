@@ -72,7 +72,7 @@ export const NavigationTabs: React.FC = () => {
     { id: 'reservations', label: 'Reservations', icon: Calendar },
     { id: 'billing', label: 'Billing', icon: CreditCard },
     { id: 'operations', label: 'Operations', icon: Settings },
-    { id: 'cases', label: 'Cases', icon: FolderCheck },
+    // { id: 'cases', label: 'Cases', icon: FolderCheck },
     { id: 'cx-pulse', label: 'CX Pulse', icon: Activity },
     { id: 'funnel-flow', label: 'Funnel Flow', icon: GitFork },
   ];

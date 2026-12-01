@@ -87,21 +87,42 @@ export interface BookingItem {
   id: number;
   agreementNo?: string;
   bookingNo?: string;
+  manualAgreementNo?: string | null;
+  bookingRefNo?: string | null;
   startDate: string;
   endDate: string;
   bookingStatus: string;
   agreementStatus?: string;
   totalCharges?: number | null;
   location?: string;
+  pickupLocation?: string;
+  closingLocation?: string | null;
+  returnLocation?: string | null;
+  notes?: string | null;
+  customerId?: number;
+  vehicleId?: number | null;
+  vehicleType?: string | null;
+  vehicle?: {
+    id?: number;
+    make?: string | null;
+    model?: string | null;
+    plateNo?: string | null;
+    year?: number | null;
+    color?: string | null;
+    [key: string]: any;
+  } | null;
   customer?: {
     id: number;
     name: string;
+    email?: string | null;
     mobileNo?: string | null;
   };
   vehicleGroup?: {
     id: number;
     name: string | null;
-  };
+    groupNo?: string | null;
+    description?: string | null;
+  } | null;
 }
 
 export interface VoucherItem {

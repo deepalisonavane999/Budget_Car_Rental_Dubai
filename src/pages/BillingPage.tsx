@@ -33,8 +33,6 @@ export const BillingPage: React.FC = () => {
   const {
     customer,
     billingSummary,
-    activeRental,
-    previousRental,
     fetchInvoiceDetails,
     fetchStatementOfAccounts,
     setActiveNavTab,
@@ -51,10 +49,11 @@ export const BillingPage: React.FC = () => {
     executeAgreementFilter,
   } = useWorkspace();
   const navigate = useNavigate();
-  const [selectedRentalType, setSelectedRentalType] = useState<'previous' | 'active'>('previous');
+  const [selectedHeaderIdx, setSelectedHeaderIdx] = useState<number>(0);
   const [activeBillingSection, setActiveBillingSection] = useState<'agreements_billing' | 'booking_details'>('agreements_billing');
   const [lowerTab, setLowerTab] = useState<'bookings' | 'vouchers' | 'invoice_lines'>('bookings');
   const [selectedAgreementNo, setSelectedAgreementNo] = useState<string | null>(null);
+  const [selectedVoucherNo, setSelectedVoucherNo] = useState<string | null>(null);
   const [actionSuccessMsg, setActionSuccessMsg] = useState<string | null>(null);
 
   // Agreement Pagination
@@ -75,31 +74,19 @@ export const BillingPage: React.FC = () => {
     return () => window.removeEventListener('billing:show-bookings', handleShowBookings);
   }, []);
 
-  // Select initial agreement for billing view once available or from active/previous rental
-  const hasInitializedBillingTabRef = useRef(false);
+  // Select initial agreement for billing view from GetAgreementByDifferentFilters (1st item = Active Rental Agreement)
+  const lastInitializedAgrRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (selectedAgreementNo || hasInitializedBillingTabRef.current) return;
-
-    const targetAgr =
-      previousRental.agreementNo && previousRental.agreementNo !== '—'
-        ? previousRental.agreementNo
-        : activeRental.agreementNo && activeRental.agreementNo !== '—'
-        ? activeRental.agreementNo
-        : agreementResults[0]?.agreementNo;
-
-    if (targetAgr) {
-      hasInitializedBillingTabRef.current = true;
-      setSelectedAgreementNo(targetAgr);
-      loadBillingForAgreement(targetAgr);
+    setSelectedHeaderIdx(0);
+    const firstAgr = agreementResults[0];
+    if (firstAgr?.agreementNo && lastInitializedAgrRef.current !== firstAgr.agreementNo) {
+      lastInitializedAgrRef.current = firstAgr.agreementNo;
+      setSelectedAgreementNo(firstAgr.agreementNo);
+      const custId = firstAgr.customer?.id || firstAgr.customerId;
+      loadBillingForAgreement(firstAgr.agreementNo, custId);
     }
-  }, [
-    selectedAgreementNo,
-    previousRental.agreementNo,
-    activeRental.agreementNo,
-    agreementResults,
-    loadBillingForAgreement,
-  ]);
+  }, [agreementResults, loadBillingForAgreement]);
 
   const handleSelectAgreement = async (
     bNo: string,
@@ -107,6 +94,10 @@ export const BillingPage: React.FC = () => {
     targetTab: 'vouchers' | 'invoice_lines' = 'vouchers'
   ) => {
     setSelectedAgreementNo(bNo);
+    const matchedIdx = agreementResults.findIndex((a) => a.agreementNo === bNo);
+    if (matchedIdx >= 0) {
+      setSelectedHeaderIdx(matchedIdx);
+    }
     setActiveBillingSection('agreements_billing');
     const workspaceCustId =
       customer.id && customer.id !== '—'
@@ -226,7 +217,57 @@ export const BillingPage: React.FC = () => {
     return pages;
   };
 
-  const displayedRental = selectedRentalType === 'active' ? activeRental : previousRental;
+  const selectedHeaderAgreement = agreementResults[selectedHeaderIdx] || agreementResults[0] || null;
+  const isHeaderActive = selectedHeaderIdx === 0;
+
+  const formatAgrDateTime = (iso?: string | null) => {
+    if (!iso) return '—';
+    const [d, t] = iso.split(/T| /);
+    if (!d) return '—';
+    return t ? `${d} ${t.slice(0, 5)}` : d;
+  };
+
+  const getAgrStatusVariant = (status?: string | null): 'green' | 'amber' | 'red' | 'gray' => {
+    const s = (status || '').toLowerCase();
+    if (s === 'open' || s === 'active' || s === 'confirmed') return 'green';
+    if (s === 'preclosed' || s === 'pending' || s === 'new') return 'amber';
+    if (s === 'cancelled' || s === 'voided') return 'red';
+    return 'gray';
+  };
+
+  const displayedRental = useMemo(() => {
+    if (!selectedHeaderAgreement) {
+      return {
+        agreementNo: '—',
+        status: '—',
+        pickupLocation: '—',
+        pickupDateTime: '—',
+        returnDateTime: '—',
+        vehicle: {
+          model: '—',
+          category: '',
+          plateNo: '',
+        },
+      };
+    }
+    const agr = selectedHeaderAgreement as any;
+    const makeModel = [agr.vehicle?.make, agr.vehicle?.model].filter(Boolean).join(' ').trim();
+    const groupName = agr.vehicleGroup?.name || agr.vehicleGroup?.description || '';
+    const model = makeModel || groupName || agr.vehicleType || 'Rental Vehicle';
+    const category = groupName && groupName.toLowerCase() !== model.toLowerCase() ? groupName : '';
+    return {
+      agreementNo: agr.agreementNo || `AGR-${agr.id}`,
+      status: agr.agreementStatus || agr.bookingStatus || '—',
+      pickupLocation: agr.pickupLocation || agr.location || '—',
+      pickupDateTime: formatAgrDateTime(agr.startDate),
+      returnDateTime: formatAgrDateTime(agr.endDate),
+      vehicle: {
+        model,
+        category,
+        plateNo: agr.vehicle?.plateNo || agr.plateNo || '',
+      },
+    };
+  }, [selectedHeaderAgreement]);
 
   const showFeedback = (msg: string) => {
     setActionSuccessMsg(msg);
@@ -261,109 +302,133 @@ export const BillingPage: React.FC = () => {
     <div className="flex-1 flex flex-col justify-start overflow-y-auto p-2 space-y-2 animate-fade-in">
       {/* Upper Area: Billing Details */}
       <div className="space-y-2 shrink-0">
-        {/* 1. Header Card with Rental Agreement Selector & View Toggle */}
+        {/* 1. Header Card with Rental Agreement Selector (1st from GetAgreementByDifferentFilters = Active, rest = Previous) */}
         <div className="bg-white border border-slate-200 rounded p-2 shadow-2xs space-y-1.5">
-          <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
-            <div className="flex items-center space-x-2">
-              <h2 className="text-xs font-bold text-slate-900 tracking-tight">
-                Billing — {selectedRentalType === 'active' ? 'Active' : 'Previous'} Rental Agreement{' '}
-                <span className="font-mono text-blue-600">{displayedRental.agreementNo}</span>
-              </h2>
-              <Badge variant={displayedRental.status === 'Active' ? 'green' : 'gray'} className="text-[10px] py-0 px-1.5">
-                {displayedRental.status}
-              </Badge>
-              {actionSuccessMsg && (
-                <span className="text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded font-medium animate-fade-in">
-                  {actionSuccessMsg}
-                </span>
-              )}
-            </div>
+          {selectedHeaderAgreement ? (
+            <>
+              <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
+                <div className="flex items-center space-x-2">
+                  <h2 className="text-xs font-bold text-slate-900 tracking-tight">
+                    Billing — {isHeaderActive ? 'Active' : 'Previous'} Rental Agreement{' '}
+                    <span className="font-mono text-blue-600">{displayedRental.agreementNo}</span>
+                  </h2>
+                  <Badge variant={getAgrStatusVariant(displayedRental.status)} className="text-[10px] py-0 px-1.5">
+                    {displayedRental.status}
+                  </Badge>
+                  {actionSuccessMsg && (
+                    <span className="text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded font-medium animate-fade-in">
+                      {actionSuccessMsg}
+                    </span>
+                  )}
+                </div>
 
-            <div className="flex items-center space-x-2">
-              <div className="relative">
-                <select
-                  value={selectedRentalType}
-                  onChange={(e) => setSelectedRentalType(e.target.value as 'previous' | 'active')}
-                  className="pl-2 pr-6 py-0.5 bg-slate-50 border border-slate-300 rounded text-[10px] font-medium text-slate-800 appearance-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
-                >
-                  <option value="previous">
-                    Previous Rental: {previousRental.agreementNo} (Returned {previousRental.returnDate})
-                  </option>
-                  <option value="active">
-                    Active Rental: {activeRental.agreementNo} ({activeRental.status})
-                  </option>
-                </select>
-                <ChevronDown className="w-3 h-3 text-slate-500 absolute right-1.5 top-1.5 pointer-events-none" />
-              </div>
-            </div>
-          </div>
-
-          {/* Quick Info Row */}
-          <div className="grid grid-cols-12 gap-2 items-center pt-1.5 text-[11px]">
-            <div className="col-span-3 flex items-center space-x-2">
-              <div className="w-10 h-9 bg-blue-50 text-blue-600 rounded flex items-center justify-center border border-blue-100 shrink-0">
-                <Car className="w-4 h-4" />
-              </div>
-              <div className="leading-tight truncate">
-                <h3 className="font-bold text-slate-900 text-xs truncate">{displayedRental.vehicle.model}</h3>
-                <p className="text-slate-500 text-[9px]">{displayedRental.vehicle.category}</p>
-              </div>
-            </div>
-
-            <div className="col-span-2 border-l border-slate-100 pl-2">
-              <span className="text-[9px] text-slate-400 block">Agreement No.</span>
-              <span className="font-bold text-slate-900 font-mono text-[11px]">
-                {displayedRental.agreementNo}
-              </span>
-            </div>
-
-            <div className="col-span-2 border-l border-slate-100 pl-2">
-              <span className="text-[9px] text-slate-400 block">Assigned Plate</span>
-              <div className="flex items-center space-x-1 mt-0.5">
-                <span className="font-bold text-slate-900 font-mono text-[10px]">
-                  {displayedRental.vehicle.plateNo || '—'}
-                </span>
-                {displayedRental.vehicle.plateNo && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const params = new URLSearchParams(window.location.search);
-                      params.set('op', 'accidents');
-                      params.set('plate', displayedRental.vehicle.plateNo!);
-                      navigate(`/operations?${params.toString()}`);
-                    }}
-                    title="Check Accident & Police Reports for this plate"
-                    className="px-1.5 py-0.5 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 rounded text-[9px] font-semibold flex items-center space-x-0.5 transition-colors"
-                  >
-                    <AlertTriangle className="w-2.5 h-2.5 text-amber-600 shrink-0" />
-                    <span>Accidents</span>
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div className="col-span-2 border-l border-slate-100 pl-2">
-              <span className="text-[9px] text-slate-400 block">Pickup Location</span>
-              <span className="font-medium text-slate-800 text-[10px] truncate block">
-                {displayedRental.pickupLocation}
-              </span>
-            </div>
-
-            <div className="col-span-3 border-l border-slate-100 pl-2 flex space-x-3">
-              <div>
-                <span className="text-[9px] text-slate-400 block">Pickup</span>
-                <div className="font-bold text-slate-800 text-[10px]">
-                  {displayedRental.pickupDate} {displayedRental.pickupTime}
+                <div className="flex items-center space-x-2">
+                  <div className="relative">
+                    <select
+                      value={selectedHeaderIdx}
+                      onChange={(e) => {
+                        const idx = Number(e.target.value);
+                        setSelectedHeaderIdx(idx);
+                        const agr = agreementResults[idx];
+                        if (agr?.agreementNo) {
+                          setSelectedAgreementNo(agr.agreementNo);
+                          const custId = agr.customer?.id || agr.customerId;
+                          loadBillingForAgreement(agr.agreementNo, custId);
+                        }
+                      }}
+                      className="pl-2 pr-6 py-0.5 bg-slate-50 border border-slate-300 rounded text-[10px] font-medium text-slate-800 appearance-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
+                    >
+                      {agreementResults.map((agr, idx) => {
+                        const agrStatus = agr.agreementStatus || agr.bookingStatus || '';
+                        const endDt = agr.endDate ? agr.endDate.split('T')[0] : '';
+                        return (
+                          <option key={agr.id ?? idx} value={idx}>
+                            {idx === 0
+                              ? `Active Rental: ${agr.agreementNo}${agrStatus ? ` (${agrStatus})` : ''}`
+                              : `Previous Rental: ${agr.agreementNo}${agrStatus ? ` (${agrStatus}${endDt ? ` • ${endDt}` : ''})` : endDt ? ` (${endDt})` : ''}`}
+                          </option>
+                        );
+                      })}
+                    </select>
+                    <ChevronDown className="w-3 h-3 text-slate-500 absolute right-1.5 top-1.5 pointer-events-none" />
+                  </div>
                 </div>
               </div>
-              <div>
-                <span className="text-[9px] text-slate-400 block">Return</span>
-                <div className="font-bold text-slate-800 text-[10px]">
-                  {displayedRental.returnDate} {displayedRental.returnTime}
+
+              {/* Quick Info Row */}
+              <div className="grid grid-cols-12 gap-2 items-center pt-1.5 text-[11px]">
+                <div className="col-span-3 flex items-center space-x-2">
+                  <div className="w-10 h-9 bg-blue-50 text-blue-600 rounded flex items-center justify-center border border-blue-100 shrink-0">
+                    <Car className="w-4 h-4" />
+                  </div>
+                  <div className="leading-tight truncate">
+                    <h3 className="font-bold text-slate-900 text-xs truncate">{displayedRental.vehicle.model}</h3>
+                    {displayedRental.vehicle.category && (
+                      <p className="text-slate-500 text-[9px] truncate">{displayedRental.vehicle.category}</p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="col-span-2 border-l border-slate-100 pl-2">
+                  <span className="text-[9px] text-slate-400 block">Agreement No.</span>
+                  <span className="font-bold text-slate-900 font-mono text-[11px]">
+                    {displayedRental.agreementNo}
+                  </span>
+                </div>
+
+                <div className="col-span-2 border-l border-slate-100 pl-2">
+                  <span className="text-[9px] text-slate-400 block">Assigned Plate</span>
+                  <div className="flex items-center space-x-1 mt-0.5">
+                    <span className="font-bold text-slate-900 font-mono text-[10px]">
+                      {displayedRental.vehicle.plateNo || '—'}
+                    </span>
+                    {displayedRental.vehicle.plateNo && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const params = new URLSearchParams(window.location.search);
+                          params.set('op', 'accidents');
+                          params.set('plate', displayedRental.vehicle.plateNo!);
+                          navigate(`/operations?${params.toString()}`);
+                        }}
+                        title="Check Accident & Police Reports for this plate"
+                        className="px-1.5 py-0.5 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 rounded text-[9px] font-semibold flex items-center space-x-0.5 transition-colors cursor-pointer"
+                      >
+                        <AlertTriangle className="w-2.5 h-2.5 text-amber-600 shrink-0" />
+                        <span>Accidents</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="col-span-2 border-l border-slate-100 pl-2">
+                  <span className="text-[9px] text-slate-400 block">Pickup Location</span>
+                  <span className="font-medium text-slate-800 text-[10px] truncate block">
+                    {displayedRental.pickupLocation}
+                  </span>
+                </div>
+
+                <div className="col-span-3 border-l border-slate-100 pl-2 flex space-x-3">
+                  <div>
+                    <span className="text-[9px] text-slate-400 block">Pickup</span>
+                    <div className="font-bold text-slate-800 text-[10px]">
+                      {displayedRental.pickupDateTime}
+                    </div>
+                  </div>
+                  <div>
+                    <span className="text-[9px] text-slate-400 block">Return</span>
+                    <div className="font-bold text-slate-800 text-[10px]">
+                      {displayedRental.returnDateTime}
+                    </div>
+                  </div>
                 </div>
               </div>
+            </>
+          ) : (
+            <div className="py-3 text-center text-slate-400 text-xs">
+              No rental agreements found.
             </div>
-          </div>
+          )}
         </div>
 
         {/* 2. Three Column Financial Summary, Breakdown, Fines */}
@@ -734,150 +799,91 @@ export const BillingPage: React.FC = () => {
                 ) : (
                   /* Rental Agreements & Billing Stepper Flow */
                   <div className="space-y-2 animate-fade-in">
-                    {/* Stepper Tabs Bar (Direct Tab Navigation - No connecting line) */}
-                    <div className="border-b border-slate-200 pb-3 pt-1 px-1">
-                      <div className="flex items-center justify-start gap-8 sm:gap-12 flex-wrap">
-                    
-                    {/* Item 1: Rental Agreements */}
-                    <div
-                      onClick={() => setLowerTab('bookings')}
-                      className={`flex items-center space-x-2.5 cursor-pointer select-none transition-all group ${
-                        lowerTab === 'bookings' ? 'opacity-100' : 'opacity-80 hover:opacity-100'
-                      }`}
-                    >
-                      <div
-                        className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs shrink-0 transition-all ${
-                          lowerTab === 'bookings'
-                            ? 'bg-blue-600 text-white shadow-xs ring-2 ring-blue-100'
-                            : selectedAgreementNo
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-slate-200 text-slate-700'
-                        }`}
-                      >
-                        {lowerTab !== 'bookings' && selectedAgreementNo ? '✓' : '1'}
-                      </div>
-                      <div className="text-left">
-                        <div className="flex items-center space-x-1.5">
-                          <span className={`text-xs font-bold leading-tight ${
-                            lowerTab === 'bookings' ? 'text-blue-600' : 'text-slate-800'
-                          }`}>
-                            Rental Agreements
-                          </span>
+                    {/* Drill-Down Breadcrumb Bar (Agreements → Vouchers → Invoice Charges) */}
+                    <div className="border-b border-slate-200 pb-2 pt-0.5 px-1 flex items-center justify-between flex-wrap gap-2">
+                      {lowerTab === 'bookings' ? (
+                        <div className="flex items-center space-x-2">
+                          <span className="text-xs font-bold text-blue-600">Rental Agreements</span>
                           <span className="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.2 rounded-full font-mono font-medium">
                             {filteredAgreements.length}
                           </span>
-                        </div>
-                        <p className="text-[10px] text-slate-500 leading-tight mt-0.5">
-                          {selectedAgreementNo ? `Selected: ${selectedAgreementNo}` : 'Select an agreement'}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Item 2: Vouchers (Payment Receipts) */}
-                    <div
-                      onClick={() => lowerTab !== 'bookings' && setLowerTab('vouchers')}
-                      className={`flex items-center space-x-2.5 select-none transition-all ${
-                        lowerTab === 'bookings'
-                          ? 'opacity-40 cursor-default'
-                          : lowerTab === 'vouchers'
-                          ? 'opacity-100 cursor-pointer'
-                          : 'opacity-80 hover:opacity-100 cursor-pointer'
-                      }`}
-                      title={lowerTab === 'bookings' ? 'Select an agreement from the list below to view vouchers' : 'Click to view payment vouchers & receipts'}
-                    >
-                      <div
-                        className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs shrink-0 transition-all ${
-                          lowerTab === 'bookings'
-                            ? 'bg-slate-100 text-slate-400 border border-slate-200'
-                            : lowerTab === 'vouchers'
-                            ? 'bg-blue-600 text-white shadow-xs ring-2 ring-blue-100'
-                            : 'bg-emerald-600 text-white'
-                        }`}
-                      >
-                        {lowerTab === 'invoice_lines' ? '✓' : '2'}
-                      </div>
-                      <div className="text-left">
-                        <div className="flex items-center space-x-1.5">
-                          <span className={`text-xs font-bold leading-tight ${
-                            lowerTab === 'vouchers'
-                              ? 'text-blue-600'
-                              : lowerTab === 'bookings'
-                              ? 'text-slate-400'
-                              : 'text-slate-800'
-                          }`}>
-                            Vouchers (Payment Receipts)
+                          <span className="text-[10px] text-slate-400">
+                            • Select an agreement to view vouchers
                           </span>
-                          {lowerTab !== 'bookings' && (
+                        </div>
+                      ) : lowerTab === 'vouchers' ? (
+                        <>
+                          <div className="flex items-center space-x-1.5 text-xs">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedVoucherNo(null);
+                                setLowerTab('bookings');
+                              }}
+                              className="text-blue-600 hover:text-blue-800 font-semibold flex items-center space-x-0.5 transition-colors cursor-pointer"
+                            >
+                              <ChevronLeft className="w-3.5 h-3.5" />
+                              <span>Rental Agreements</span>
+                            </button>
+                            <ChevronRight className="w-3 h-3 text-slate-400" />
+                            <span className="font-mono font-bold text-slate-800">
+                              {selectedAgreementNo || billingSummary.agreementNo || displayedRental.agreementNo}
+                            </span>
+                            <ChevronRight className="w-3 h-3 text-slate-400" />
+                            <span className="font-bold text-blue-600">Vouchers</span>
                             <span className="text-[10px] bg-blue-50 text-blue-700 px-1.5 py-0.2 rounded-full font-mono font-medium">
                               {selectedAgreementVouchers.length}
                             </span>
-                          )}
-                        </div>
-                        <p className={`text-[10px] leading-tight mt-0.5 ${
-                          lowerTab === 'bookings' ? 'text-slate-400' : 'text-slate-500'
-                        }`}>
-                          Payment receipts &amp; refunds
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Item 3: Invoices (Amounts Charged) */}
-                    <div
-                      onClick={async () => {
-                        if (lowerTab !== 'bookings') {
-                          if (billingSummary.invoiceNo && selectedInvoiceLines.length === 0) {
-                            await fetchInvoiceDetails(billingSummary.invoiceNo);
-                          }
-                          setLowerTab('invoice_lines');
-                        }
-                      }}
-                      className={`flex items-center space-x-2.5 select-none transition-all ${
-                        lowerTab === 'bookings'
-                          ? 'opacity-40 cursor-default'
-                          : lowerTab === 'invoice_lines'
-                          ? 'opacity-100 cursor-pointer'
-                          : 'opacity-80 hover:opacity-100 cursor-pointer'
-                      }`}
-                      title={lowerTab === 'bookings' ? 'Select an agreement from the list below to view invoice charges' : 'Click to view itemized invoice charges'}
-                    >
-                      <div
-                        className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs shrink-0 transition-all ${
-                          lowerTab === 'bookings'
-                            ? 'bg-slate-100 text-slate-400 border border-slate-200'
-                            : lowerTab === 'invoice_lines'
-                            ? 'bg-blue-600 text-white shadow-xs ring-2 ring-blue-100'
-                            : 'bg-slate-100 text-slate-700 border border-slate-200'
-                        }`}
-                      >
-                        3
-                      </div>
-                      <div className="text-left">
-                        <div className="flex items-center space-x-1.5">
-                          <span className={`text-xs font-bold leading-tight ${
-                            lowerTab === 'invoice_lines'
-                              ? 'text-blue-600 font-bold'
-                              : lowerTab === 'bookings'
-                              ? 'text-slate-400'
-                              : 'text-slate-800'
-                          }`}>
-                            Invoices (Amounts Charged)
+                          </div>
+                          <span className="text-[10px] text-slate-400">
+                            Select a voucher to view invoice charges
                           </span>
-                          {lowerTab !== 'bookings' && (
-                            <span className="text-[10px] bg-emerald-50 text-emerald-700 px-1.5 py-0.2 rounded-full font-mono font-medium">
-                              {selectedInvoiceLines.length > 0 ? selectedInvoiceLines.length : 5}
+                        </>
+                      ) : (
+                        <>
+                          <div className="flex items-center space-x-1.5 text-xs flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedVoucherNo(null);
+                                setLowerTab('bookings');
+                              }}
+                              className="text-blue-600 hover:text-blue-800 font-semibold flex items-center space-x-0.5 transition-colors cursor-pointer"
+                            >
+                              <ChevronLeft className="w-3.5 h-3.5" />
+                              <span>Rental Agreements</span>
+                            </button>
+                            <ChevronRight className="w-3 h-3 text-slate-400" />
+                            <button
+                              type="button"
+                              onClick={() => setLowerTab('vouchers')}
+                              className="text-blue-600 hover:text-blue-800 font-semibold transition-colors cursor-pointer"
+                            >
+                              <span className="font-mono">{selectedAgreementNo || billingSummary.agreementNo || displayedRental.agreementNo}</span>{' '}
+                              (Vouchers)
+                            </button>
+                            <ChevronRight className="w-3 h-3 text-slate-400" />
+                            <span className="font-bold text-blue-600">
+                              Invoice{' '}
+                              <span className="font-mono">
+                                {selectedVoucherNo || billingSummary.invoiceNo || ''}
+                              </span>
                             </span>
-                          )}
-                        </div>
-                        <p className={`text-[10px] leading-tight mt-0.5 ${
-                          lowerTab === 'bookings' ? 'text-slate-400' : 'text-slate-500'
-                        }`}>
-                          Itemized lines &amp; charges
-                        </p>
-                      </div>
+                            <span className="text-[10px] bg-emerald-50 text-emerald-700 px-1.5 py-0.2 rounded-full font-mono font-medium">
+                              {selectedInvoiceLines.length}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setLowerTab('vouchers')}
+                            className="text-[11px] text-slate-600 hover:text-blue-600 font-semibold flex items-center space-x-0.5 transition-colors cursor-pointer"
+                          >
+                            <ChevronLeft className="w-3 h-3" />
+                            <span>Back to Vouchers</span>
+                          </button>
+                        </>
+                      )}
                     </div>
-
-                  </div>
-                </div>
 
                 {/* Tab 1: Bookings & Agreements */}
                 {lowerTab === 'bookings' && (
@@ -1207,26 +1213,6 @@ export const BillingPage: React.FC = () => {
                 {/* Tab 2: Vouchers for Selected Agreement */}
                 {lowerTab === 'vouchers' && (
                   <div className="space-y-1.5 animate-fade-in">
-                    <div className="flex items-center justify-between text-[11px] px-1 py-0.5 text-slate-500">
-                      <div className="flex items-center space-x-2">
-                        <button
-                          type="button"
-                          onClick={() => setLowerTab('bookings')}
-                          className="text-blue-600 hover:text-blue-800 font-semibold flex items-center space-x-0.5 transition-colors cursor-pointer"
-                        >
-                          <ChevronLeft className="w-3.5 h-3.5" />
-                          <span>All Agreements</span>
-                        </button>
-                        <span className="text-slate-300">/</span>
-                        <span className="text-slate-800 font-medium">
-                          Payment Vouchers for <span className="font-mono font-semibold text-slate-900">{selectedAgreementNo || billingSummary.agreementNo || displayedRental.agreementNo}</span>
-                        </span>
-                      </div>
-                      <span className="text-[10px] text-slate-400">
-                        {selectedAgreementVouchers.length} voucher{selectedAgreementVouchers.length === 1 ? '' : 's'} linked
-                      </span>
-                    </div>
-
                     <div className="border border-slate-200 rounded overflow-hidden">
                       <div className="overflow-x-auto max-h-[340px] overflow-y-auto">
                         <table className="w-full text-left text-[11px] select-text">
@@ -1301,6 +1287,7 @@ export const BillingPage: React.FC = () => {
                                         <button
                                           type="button"
                                           onClick={async () => {
+                                            setSelectedVoucherNo(v.voucherNo);
                                             await fetchInvoiceDetails(v.voucherNo);
                                             setLowerTab('invoice_lines');
                                           }}
@@ -1332,32 +1319,6 @@ export const BillingPage: React.FC = () => {
                 {/* Tab 3: Invoice Lines Breakdown */}
                 {lowerTab === 'invoice_lines' && (
                   <div className="space-y-1.5 animate-fade-in">
-                    <div className="flex items-center justify-between text-[11px] px-1 pb-1">
-                      <div className="flex items-center space-x-2">
-                        <button
-                          type="button"
-                          onClick={() => setLowerTab('vouchers')}
-                          className="text-blue-600 hover:text-blue-800 font-semibold flex items-center space-x-0.5 transition-colors cursor-pointer"
-                        >
-                          <ChevronLeft className="w-3.5 h-3.5" />
-                          <span>Back to Vouchers</span>
-                        </button>
-                        <span className="text-slate-300">|</span>
-                        <button
-                          type="button"
-                          onClick={() => setLowerTab('bookings')}
-                          className="text-blue-600 hover:text-blue-800 font-semibold flex items-center space-x-0.5 transition-colors cursor-pointer"
-                        >
-                          <Calendar className="w-3 h-3" />
-                          <span>All Agreements</span>
-                        </button>
-                        <span className="text-slate-300">|</span>
-                        <span className="text-slate-600">
-                          Invoice Line Items for <span className="font-mono font-bold text-slate-900">{selectedAgreementNo || billingSummary.agreementNo}</span>: <span className="font-mono font-bold text-slate-900">{billingSummary.invoiceNo || 'INV-387951'}</span>
-                        </span>
-                      </div>
-                    </div>
-
                     <div className="border border-slate-200 rounded overflow-hidden">
                       <div className="overflow-x-auto max-h-[340px] overflow-y-auto">
                         <table className="w-full text-left text-[11px] select-text">

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   ExternalLink,
   ChevronLeft,
@@ -38,17 +38,89 @@ const formatCategory = (category?: number | null): string => {
   return '—';
 };
 
+const MIN_SIDEBAR_WIDTH = 200;
+const MAX_SIDEBAR_WIDTH = 440;
+const DEFAULT_SIDEBAR_WIDTH = 256;
+const SIDEBAR_WIDTH_STORAGE_KEY = 'budget_customer_sidebar_width';
+
 export const CustomerSidebar: React.FC = () => {
   const {
     customer,
     customerCards,
     isLeftSidebarOpen,
     toggleLeftSidebar,
-    openEditCardModal,
     setIsDocDrawerOpen,
     setActiveNavTab,
   } = useWorkspace();
   const [copiedField, setCopiedField] = useState<string | null>(null);
+  const [isDesktop, setIsDesktop] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true
+  );
+  const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
+    if (typeof window === 'undefined') return DEFAULT_SIDEBAR_WIDTH;
+    const saved = Number(localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY));
+    if (!Number.isNaN(saved) && saved >= MIN_SIDEBAR_WIDTH && saved <= MAX_SIDEBAR_WIDTH) {
+      return saved;
+    }
+    return DEFAULT_SIDEBAR_WIDTH;
+  });
+  const [isResizing, setIsResizing] = useState(false);
+  const widthRef = useRef<number>(sidebarWidth);
+  widthRef.current = sidebarWidth;
+
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 768px)');
+    const handleChange = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
+    setIsDesktop(mq.matches);
+    mq.addEventListener('change', handleChange);
+    return () => mq.removeEventListener('change', handleChange);
+  }, []);
+
+  useEffect(() => {
+    if (!isResizing) return;
+
+    const handleMouseMove = (e: MouseEvent) => {
+      const clamped = Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, e.clientX));
+      setSidebarWidth(clamped);
+    };
+
+    const handleMouseUp = () => {
+      setIsResizing(false);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      try {
+        localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, String(widthRef.current));
+      } catch {
+        // ignore storage errors
+      }
+    };
+
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+
+    return () => {
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, [isResizing]);
+
+  const startResizing = (e: React.MouseEvent) => {
+    e.preventDefault();
+    setIsResizing(true);
+  };
+
+  const resetWidth = () => {
+    setSidebarWidth(DEFAULT_SIDEBAR_WIDTH);
+    try {
+      localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, String(DEFAULT_SIDEBAR_WIDTH));
+    } catch {
+      // ignore
+    }
+  };
 
   const copyToClipboard = (text: string | null | undefined, fieldName: string) => {
     if (!text || text === '—') return;
@@ -118,306 +190,322 @@ export const CustomerSidebar: React.FC = () => {
       : '—';
 
   return (
-    <aside className="w-56 xl:w-60 bg-white border-r border-slate-200 flex flex-col justify-start shrink-0 select-text overflow-hidden transition-all duration-200 ease-in-out z-10">
-      <div className="p-2.5 space-y-1.5 w-56 xl:w-60">
-        {/* Header */}
-        <div className="flex items-center justify-between pb-1 border-b border-slate-100 select-none">
-          <div className="flex items-center space-x-1.5">
-            <h2 className="text-xs font-bold text-slate-900 tracking-tight">Customer Details</h2>
-          </div>
+    <>
+      {/* Mobile / Narrow Screen Backdrop */}
+      <div
+        onClick={toggleLeftSidebar}
+        className="md:hidden fixed inset-0 bg-slate-900/30 backdrop-blur-[1px] z-30"
+        aria-hidden="true"
+      />
 
-          <button
-            onClick={toggleLeftSidebar}
-            className="p-0.5 text-slate-400 hover:text-slate-600 rounded hover:bg-slate-100 transition-colors cursor-pointer"
-            title="Collapse Sidebar"
-          >
-            <ChevronLeft className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        {/* Profile Header */}
-        <div className="flex items-center space-x-2 py-0.5">
-          <div className="w-8 h-8 rounded-full bg-slate-500 text-white font-bold text-[11px] flex items-center justify-center shrink-0 shadow-2xs select-none">
-            {customer.avatarInitials}
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center space-x-1 group">
-              <h3
-                className="text-xs font-bold text-slate-900 leading-snug truncate select-text cursor-pointer hover:text-blue-600 transition-colors"
-                title={`${customer.name || ''} (Click to copy)`}
-                onClick={() => copyToClipboard(customer.name, 'name')}
-              >
-                {customer.name || '—'}
-              </h3>
-              {customer.name && customer.name !== '—' && (
-                <button
-                  type="button"
-                  onClick={() => copyToClipboard(customer.name, 'name')}
-                  className="opacity-0 group-hover:opacity-100 p-0.5 text-slate-400 hover:text-blue-600 transition-opacity cursor-pointer shrink-0"
-                  title="Copy Name"
-                >
-                  {copiedField === 'name' ? (
-                    <Check className="w-2.5 h-2.5 text-emerald-600" />
-                  ) : (
-                    <Copy className="w-2.5 h-2.5" />
-                  )}
-                </button>
-              )}
+      <aside
+        style={isDesktop ? { width: `${sidebarWidth}px` } : undefined}
+        className={`fixed inset-y-0 left-0 z-40 w-72 max-w-[85vw] md:relative md:inset-auto md:z-10 bg-white border-r border-slate-200 flex flex-col justify-start shrink-0 select-text shadow-xl md:shadow-none ${
+          isResizing ? 'transition-none' : 'transition-[width] duration-150 ease-out'
+        }`}
+      >
+        <div className="flex-1 overflow-y-auto p-3 space-y-2 w-full">
+          {/* Header */}
+          <div className="flex items-center justify-between pb-1.5 border-b border-slate-100 select-none">
+            <div className="flex items-center space-x-1.5 min-w-0">
+              <h2 className="text-xs font-bold text-slate-900 tracking-tight truncate">Customer Details</h2>
             </div>
-          </div>
-        </div>
 
-        {/* Core Profile Fields */}
-        <div className="space-y-0.5 text-[10px]">
-          <div className="flex justify-between items-baseline py-0.5 border-b border-slate-50 group">
-            <span className="text-slate-400 select-none">Customer ID</span>
-            <div className="flex items-center space-x-1">
-              <span
-                onClick={() => copyToClipboard(customer.id, 'id')}
-                className="font-semibold text-slate-800 font-mono select-text cursor-pointer hover:text-blue-600 transition-colors"
-                title={`${customer.id} (Click to copy)`}
-              >
-                {customer.id || '—'}
-              </span>
-              {customer.id && customer.id !== '—' && (
-                <button
-                  type="button"
-                  onClick={() => copyToClipboard(customer.id, 'id')}
-                  className="opacity-0 group-hover:opacity-100 p-0.5 text-slate-400 hover:text-blue-600 transition-opacity cursor-pointer shrink-0"
-                  title="Copy Customer ID"
-                >
-                  {copiedField === 'id' ? (
-                    <Check className="w-2.5 h-2.5 text-emerald-600" />
-                  ) : (
-                    <Copy className="w-2.5 h-2.5" />
-                  )}
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div className="flex justify-between items-baseline py-0.5 border-b border-slate-50 group">
-            <span className="text-slate-400 select-none">Mobile</span>
-            <div className="flex items-center space-x-1">
-              <span
-                onClick={() => copyToClipboard(displayMobile, 'mobile')}
-                className="font-semibold text-slate-800 font-mono truncate max-w-[125px] select-text cursor-pointer hover:text-blue-600 transition-colors"
-                title={`${displayMobile} (Click to copy)`}
-              >
-                {displayMobile}
-              </span>
-              {displayMobile && displayMobile !== '—' && (
-                <button
-                  type="button"
-                  onClick={() => copyToClipboard(displayMobile, 'mobile')}
-                  className="opacity-0 group-hover:opacity-100 p-0.5 text-slate-400 hover:text-blue-600 transition-opacity cursor-pointer shrink-0"
-                  title="Copy Mobile Number"
-                >
-                  {copiedField === 'mobile' ? (
-                    <Check className="w-2.5 h-2.5 text-emerald-600" />
-                  ) : (
-                    <Copy className="w-2.5 h-2.5" />
-                  )}
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div className="flex justify-between items-baseline py-0.5 border-b border-slate-50 group">
-            <span className="text-slate-400 select-none">Email</span>
-            <div className="flex items-center space-x-1">
-              <span
-                onClick={() => copyToClipboard(displayEmail, 'email')}
-                className="font-medium text-slate-800 truncate max-w-[125px] select-text cursor-pointer hover:text-blue-600 transition-colors"
-                title={`${displayEmail} (Click to copy)`}
-              >
-                {displayEmail}
-              </span>
-              {displayEmail && displayEmail !== '—' && (
-                <button
-                  type="button"
-                  onClick={() => copyToClipboard(displayEmail, 'email')}
-                  className="opacity-0 group-hover:opacity-100 p-0.5 text-slate-400 hover:text-blue-600 transition-opacity cursor-pointer shrink-0"
-                  title="Copy Email"
-                >
-                  {copiedField === 'email' ? (
-                    <Check className="w-2.5 h-2.5 text-emerald-600" />
-                  ) : (
-                    <Copy className="w-2.5 h-2.5" />
-                  )}
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div className="flex justify-between items-baseline py-0.5 border-b border-slate-50">
-            <span className="text-slate-400 select-none">Category</span>
-            <span className="font-medium text-slate-800 select-text">
-              {formatCategory(customer.contactCategory)}
-            </span>
-          </div>
-
-          <div className="flex justify-between items-baseline py-0.5 border-b border-slate-50 group">
-            <span className="text-slate-400 select-none">Location</span>
-            <div className="flex items-center space-x-1">
-              <span
-                onClick={() => copyToClipboard(customer.locationName || (customer.locationId ? `ID ${customer.locationId}` : ''), 'loc')}
-                className="font-medium text-slate-800 truncate max-w-[125px] select-text cursor-pointer hover:text-blue-600 transition-colors"
-                title={`${customer.locationName || (customer.locationId ? `ID ${customer.locationId}` : '—')} (Click to copy)`}
-              >
-                {customer.locationName || (customer.locationId ? `#${customer.locationId}` : '—')}
-              </span>
-              {customer.locationName && (
-                <button
-                  type="button"
-                  onClick={() => copyToClipboard(customer.locationName || '', 'loc')}
-                  className="opacity-0 group-hover:opacity-100 p-0.5 text-slate-400 hover:text-blue-600 transition-opacity cursor-pointer shrink-0"
-                  title="Copy Location"
-                >
-                  {copiedField === 'loc' ? (
-                    <Check className="w-2.5 h-2.5 text-emerald-600" />
-                  ) : (
-                    <Copy className="w-2.5 h-2.5" />
-                  )}
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-1 py-0.5 border-b border-slate-50">
-            <div>
-              <span className="text-slate-400 block text-[9px] select-none">Nationality</span>
-              <span className="font-medium text-slate-800 truncate block select-text">
-                {customer.nationality || '—'}
-              </span>
-            </div>
-            <div className="text-right">
-              <span className="text-slate-400 block text-[9px] select-none">DOB / Gender</span>
-              <span className="font-medium text-slate-800 select-text">
-                {formatDob(customer.dateOfBirth)} • {formatGender(customer.gender)}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex justify-between items-center py-0.5 border-b border-slate-50">
-            <span className="text-slate-400 select-none">Identity Docs</span>
-            {docsCount > 0 ? (
-              <button
-                type="button"
-                onClick={() => setIsDocDrawerOpen(true)}
-                className="text-[10px] font-medium text-blue-600 hover:text-blue-800 hover:underline flex items-center space-x-1 cursor-pointer"
-                title="Click to view identity documents"
-              >
-                <span>{docsCount} {docsCount === 1 ? 'Doc' : 'Docs'}</span>
-                <ExternalLink className="w-2.5 h-2.5 text-blue-600" />
-              </button>
-            ) : (
-              <span className="text-[10px] font-medium text-slate-500">No docs</span>
-            )}
-          </div>
-
-          {/* Address */}
-          <div className="py-0.5 border-b border-slate-50 group">
-            <div className="flex items-center justify-between text-slate-400 text-[9px]">
-              <div className="flex items-center space-x-1 select-none">
-                <MapPin className="w-2.5 h-2.5 shrink-0" />
-                <span>Address</span>
-              </div>
-              {formattedAddress && formattedAddress !== '—' && (
-                <button
-                  type="button"
-                  onClick={() => copyToClipboard(formattedAddress, 'addr')}
-                  className="opacity-0 group-hover:opacity-100 p-0.5 text-slate-400 hover:text-blue-600 transition-opacity cursor-pointer shrink-0"
-                  title="Copy Address"
-                >
-                  {copiedField === 'addr' ? (
-                    <Check className="w-2.5 h-2.5 text-emerald-600" />
-                  ) : (
-                    <Copy className="w-2.5 h-2.5" />
-                  )}
-                </button>
-              )}
-            </div>
-            <p
-              onClick={() => copyToClipboard(formattedAddress, 'addr')}
-              className="text-[10px] font-medium text-slate-700 leading-tight line-clamp-2 mt-0.5 select-text cursor-pointer hover:text-blue-600 transition-colors"
-              title={`${formattedAddress || 'No address on file'} (Click to copy)`}
+            <button
+              onClick={toggleLeftSidebar}
+              className="p-1 text-slate-400 hover:text-slate-600 rounded hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
+              title="Collapse Sidebar"
             >
-              {formattedAddress || '—'}
-            </p>
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
           </div>
 
-          {/* Contact Cards */}
-          <div className="py-0.5 border-b border-slate-50">
-            <div className="flex items-center justify-between text-slate-400 text-[9px] mb-0.5">
-              <span className="flex items-center space-x-1">
-                <CreditCard className="w-2.5 h-2.5 shrink-0" />
-                <span>Saved Cards</span>
-              </span>
-              <span className="font-semibold text-slate-500">{cards.length}</span>
+          {/* Profile Header */}
+          <div className="flex items-center space-x-2.5 py-0.5">
+            <div className="w-8 h-8 rounded-full bg-slate-600 text-white font-bold text-[11px] flex items-center justify-center shrink-0 shadow-2xs select-none">
+              {customer.avatarInitials}
             </div>
-            {cards.length > 0 ? (
-              <div className="space-y-0.5">
-                {cards.map((card, idx) => (
-                  <div
-                    key={card.id ?? idx}
-                    className="flex items-center justify-between bg-slate-50 border border-slate-100 rounded px-1.5 py-0.5 text-[9px]"
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center space-x-1 group min-w-0">
+                <h3
+                  className="text-xs font-bold text-slate-900 leading-snug truncate select-text cursor-pointer hover:text-blue-600 transition-colors"
+                  title={`${customer.name || ''} (Click to copy)`}
+                  onClick={() => copyToClipboard(customer.name, 'name')}
+                >
+                  {customer.name || '—'}
+                </h3>
+                {customer.name && customer.name !== '—' && (
+                  <button
+                    type="button"
+                    onClick={() => copyToClipboard(customer.name, 'name')}
+                    className="hidden group-hover:inline-flex p-0.5 text-slate-400 hover:text-blue-600 transition-opacity cursor-pointer shrink-0"
+                    title="Copy Name"
                   >
-                    <div className="min-w-0 truncate">
-                      <span className="font-mono font-bold text-slate-800">
-                        •••• {card.cardNoLastFourDigits}
-                      </span>
-                      <span className="text-slate-500 ml-1 truncate">
-                        {card.bankName || card.nameOnCard || ''}
-                      </span>
-                    </div>
-                    <div className="flex items-center space-x-1.5 shrink-0 ml-1">
-                      <span className="font-mono text-slate-500">
-                        {formatExpiry(card.expiry)}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => openEditCardModal(card)}
-                        className="text-blue-600 hover:text-blue-800 font-semibold hover:underline cursor-pointer"
-                        title="View card details"
-                      >
-                        View Card
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                    {copiedField === 'name' ? (
+                      <Check className="w-2.5 h-2.5 text-emerald-600" />
+                    ) : (
+                      <Copy className="w-2.5 h-2.5" />
+                    )}
+                  </button>
+                )}
               </div>
-            ) : (
-              <span className="text-[9px] text-slate-400">No cards on file</span>
+            </div>
+          </div>
+
+          {/* Core Profile Fields */}
+          <div className="space-y-1 text-[11px]">
+            <div className="flex justify-between items-center gap-2 py-1 border-b border-slate-100/80 group min-w-0">
+              <span className="text-slate-400 select-none shrink-0 text-[10px]">Customer ID</span>
+              <div className="flex items-center justify-end space-x-1 min-w-0 flex-1">
+                {customer.id && customer.id !== '—' && (
+                  <button
+                    type="button"
+                    onClick={() => copyToClipboard(customer.id, 'id')}
+                    className="hidden group-hover:inline-flex p-0.5 text-slate-400 hover:text-blue-600 cursor-pointer shrink-0"
+                    title="Copy Customer ID"
+                  >
+                    {copiedField === 'id' ? (
+                      <Check className="w-2.5 h-2.5 text-emerald-600" />
+                    ) : (
+                      <Copy className="w-2.5 h-2.5" />
+                    )}
+                  </button>
+                )}
+                <span
+                  onClick={() => copyToClipboard(customer.id, 'id')}
+                  className="font-semibold text-slate-800 font-mono truncate select-text cursor-pointer hover:text-blue-600 transition-colors"
+                  title={`${customer.id} (Click to copy)`}
+                >
+                  {customer.id || '—'}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex justify-between items-center gap-2 py-1 border-b border-slate-100/80 group min-w-0">
+              <span className="text-slate-400 select-none shrink-0 text-[10px]">Mobile</span>
+              <div className="flex items-center justify-end space-x-1 min-w-0 flex-1">
+                {displayMobile && displayMobile !== '—' && (
+                  <button
+                    type="button"
+                    onClick={() => copyToClipboard(displayMobile, 'mobile')}
+                    className="hidden group-hover:inline-flex p-0.5 text-slate-400 hover:text-blue-600 cursor-pointer shrink-0"
+                    title="Copy Mobile Number"
+                  >
+                    {copiedField === 'mobile' ? (
+                      <Check className="w-2.5 h-2.5 text-emerald-600" />
+                    ) : (
+                      <Copy className="w-2.5 h-2.5" />
+                    )}
+                  </button>
+                )}
+                <span
+                  onClick={() => copyToClipboard(displayMobile, 'mobile')}
+                  className="font-semibold text-slate-800 font-mono truncate select-text cursor-pointer hover:text-blue-600 transition-colors"
+                  title={`${displayMobile} (Click to copy)`}
+                >
+                  {displayMobile}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex justify-between items-center gap-2 py-1 border-b border-slate-100/80 group min-w-0">
+              <span className="text-slate-400 select-none shrink-0 text-[10px]">Email</span>
+              <div className="flex items-center justify-end space-x-1 min-w-0 flex-1">
+                {displayEmail && displayEmail !== '—' && (
+                  <button
+                    type="button"
+                    onClick={() => copyToClipboard(displayEmail, 'email')}
+                    className="hidden group-hover:inline-flex p-0.5 text-slate-400 hover:text-blue-600 cursor-pointer shrink-0"
+                    title="Copy Email"
+                  >
+                    {copiedField === 'email' ? (
+                      <Check className="w-2.5 h-2.5 text-emerald-600" />
+                    ) : (
+                      <Copy className="w-2.5 h-2.5" />
+                    )}
+                  </button>
+                )}
+                <span
+                  onClick={() => copyToClipboard(displayEmail, 'email')}
+                  className="font-medium text-slate-800 truncate select-text cursor-pointer hover:text-blue-600 transition-colors"
+                  title={`${displayEmail} (Click to copy)`}
+                >
+                  {displayEmail}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex justify-between items-center gap-2 py-1 border-b border-slate-100/80 min-w-0">
+              <span className="text-slate-400 select-none shrink-0 text-[10px]">Category</span>
+              <span className="font-medium text-slate-800 truncate select-text">
+                {formatCategory(customer.contactCategory)}
+              </span>
+            </div>
+
+            <div className="flex justify-between items-center gap-2 py-1 border-b border-slate-100/80 group min-w-0">
+              <span className="text-slate-400 select-none shrink-0 text-[10px]">Location</span>
+              <div className="flex items-center justify-end space-x-1 min-w-0 flex-1">
+                {customer.locationName && (
+                  <button
+                    type="button"
+                    onClick={() => copyToClipboard(customer.locationName || '', 'loc')}
+                    className="hidden group-hover:inline-flex p-0.5 text-slate-400 hover:text-blue-600 cursor-pointer shrink-0"
+                    title="Copy Location"
+                  >
+                    {copiedField === 'loc' ? (
+                      <Check className="w-2.5 h-2.5 text-emerald-600" />
+                    ) : (
+                      <Copy className="w-2.5 h-2.5" />
+                    )}
+                  </button>
+                )}
+                <span
+                  onClick={() => copyToClipboard(customer.locationName || (customer.locationId ? `ID ${customer.locationId}` : ''), 'loc')}
+                  className="font-medium text-slate-800 truncate select-text cursor-pointer hover:text-blue-600 transition-colors"
+                  title={`${customer.locationName || (customer.locationId ? `ID ${customer.locationId}` : '—')} (Click to copy)`}
+                >
+                  {customer.locationName || (customer.locationId ? `#${customer.locationId}` : '—')}
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 py-1 border-b border-slate-100/80">
+              <div className="min-w-0">
+                <span className="text-slate-400 block text-[9px] select-none">Nationality</span>
+                <span className="font-medium text-slate-800 truncate block select-text">
+                  {customer.nationality || '—'}
+                </span>
+              </div>
+              <div className="text-right min-w-0">
+                <span className="text-slate-400 block text-[9px] select-none">DOB / Gender</span>
+                <span className="font-medium text-slate-800 truncate block select-text">
+                  {formatDob(customer.dateOfBirth)} • {formatGender(customer.gender)}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex justify-between items-center gap-2 py-1 border-b border-slate-100/80">
+              <span className="text-slate-400 select-none text-[10px]">Identity Docs</span>
+              {docsCount > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setIsDocDrawerOpen(true)}
+                  className="text-[11px] font-medium text-blue-600 hover:text-blue-800 hover:underline flex items-center space-x-1 cursor-pointer shrink-0"
+                  title="Click to view identity documents"
+                >
+                  <span>{docsCount} {docsCount === 1 ? 'Doc' : 'Docs'}</span>
+                  <ExternalLink className="w-3 h-3 text-blue-600" />
+                </button>
+              ) : (
+                <span className="text-[11px] font-medium text-slate-500">No docs</span>
+              )}
+            </div>
+
+            {/* Address */}
+            <div className="py-1 border-b border-slate-100/80 group">
+              <div className="flex items-center justify-between text-slate-400 text-[9px]">
+                <div className="flex items-center space-x-1 select-none">
+                  <MapPin className="w-2.5 h-2.5 shrink-0" />
+                  <span>Address</span>
+                </div>
+                {formattedAddress && formattedAddress !== '—' && (
+                  <button
+                    type="button"
+                    onClick={() => copyToClipboard(formattedAddress, 'addr')}
+                    className="hidden group-hover:inline-flex p-0.5 text-slate-400 hover:text-blue-600 cursor-pointer shrink-0"
+                    title="Copy Address"
+                  >
+                    {copiedField === 'addr' ? (
+                      <Check className="w-2.5 h-2.5 text-emerald-600" />
+                    ) : (
+                      <Copy className="w-2.5 h-2.5" />
+                    )}
+                  </button>
+                )}
+              </div>
+              <p
+                onClick={() => copyToClipboard(formattedAddress, 'addr')}
+                className="text-[11px] font-medium text-slate-700 leading-snug break-words mt-0.5 select-text cursor-pointer hover:text-blue-600 transition-colors"
+                title={`${formattedAddress || 'No address on file'} (Click to copy)`}
+              >
+                {formattedAddress || '—'}
+              </p>
+            </div>
+
+            {/* Contact Cards */}
+            <div className="py-1 border-b border-slate-100/80">
+              <div className="flex items-center justify-between text-slate-400 text-[9px] mb-1">
+                <span className="flex items-center space-x-1">
+                  <CreditCard className="w-2.5 h-2.5 shrink-0" />
+                  <span>Saved Cards</span>
+                </span>
+                <span className="font-semibold text-slate-500">{cards.length}</span>
+              </div>
+              {cards.length > 0 ? (
+                <div className="space-y-1">
+                  {cards.map((card, idx) => (
+                    <div
+                      key={card.id ?? idx}
+                      className="flex items-center justify-between gap-1.5 bg-slate-50 border border-slate-100 rounded px-2 py-1 text-[10px]"
+                    >
+                      <div className="min-w-0 truncate">
+                        <span className="font-mono font-semibold text-slate-800">
+                          •••• {card.cardNoLastFourDigits}
+                        </span>
+                        <span className="text-slate-500 ml-1.5 truncate">
+                          {card.bankName || card.nameOnCard || ''}
+                        </span>
+                      </div>
+                      <div className="flex items-center shrink-0">
+                        <span className="font-mono text-slate-500">
+                          {formatExpiry(card.expiry)}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <span className="text-[10px] text-slate-400">No cards on file</span>
+              )}
+            </div>
+
+            {/* Rentals */}
+            {customer.activeRentalNo && (
+              <div className="flex justify-between items-center gap-2 py-1 border-b border-slate-100/80 min-w-0">
+                <span className="text-slate-400 shrink-0 text-[10px]">Active Rental</span>
+                <button
+                  onClick={() => setActiveNavTab('rentals')}
+                  className="font-mono font-semibold text-blue-600 hover:text-blue-800 hover:underline truncate cursor-pointer"
+                >
+                  {customer.activeRentalNo}
+                </button>
+              </div>
+            )}
+
+            {customer.previousRentalNo && (
+              <div className="flex justify-between items-center gap-2 py-1 border-b border-slate-100/80 min-w-0">
+                <span className="text-slate-400 shrink-0 text-[10px]">Previous Rental</span>
+                <button
+                  onClick={() => setActiveNavTab('billing')}
+                  className="font-mono font-medium text-slate-700 hover:text-blue-600 hover:underline truncate cursor-pointer"
+                >
+                  {customer.previousRentalNo}
+                </button>
+              </div>
             )}
           </div>
-
-          {/* Rentals & Tickets */}
-          {customer.activeRentalNo && (
-            <div className="flex justify-between items-center py-0.5 border-b border-slate-50">
-              <span className="text-slate-400">Active Rental</span>
-              <button
-                onClick={() => setActiveNavTab('rentals')}
-                className="font-semibold text-blue-600 hover:text-blue-800 hover:underline"
-              >
-                {customer.activeRentalNo}
-              </button>
-            </div>
-          )}
-
-          {customer.previousRentalNo && (
-            <div className="flex justify-between items-center py-0.5 border-b border-slate-50">
-              <span className="text-slate-400">Previous Rental</span>
-              <button
-                onClick={() => setActiveNavTab('billing')}
-                className="font-medium text-slate-700 hover:text-blue-600 hover:underline text-right"
-              >
-                {customer.previousRentalNo}
-              </button>
-            </div>
-          )}
         </div>
-      </div>
-    </aside>
+
+        {/* Draggable Resize Handle (Desktop) */}
+        <div
+          onMouseDown={startResizing}
+          onDoubleClick={resetWidth}
+          title="Drag to resize sidebar (double-click to reset)"
+          className={`hidden md:block absolute top-0 right-0 w-1.5 h-full cursor-col-resize z-20 transition-colors ${
+            isResizing ? 'bg-blue-500/70' : 'hover:bg-blue-400/50 bg-transparent'
+          }`}
+        />
+      </aside>
+    </>
   );
 };

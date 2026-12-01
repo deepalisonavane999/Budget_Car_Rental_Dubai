@@ -33,12 +33,12 @@ export const OperationsPage: React.FC = () => {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const subTabs: { id: OperationsSubTab; label: string; icon: any }[] = [
-    { id: 'roadside', label: 'Roadside Assistance', icon: Navigation },
+    // { id: 'roadside', label: 'Roadside Assistance', icon: Navigation },
     { id: 'accidents', label: 'Accidents / Police Reports', icon: AlertTriangle },
-    { id: 'maintenance', label: 'Maintenance', icon: Wrench },
-    { id: 'replacement', label: 'Replacement', icon: RotateCcw },
-    { id: 'delivery', label: 'Delivery / Collection', icon: Truck },
-    { id: 'lost_found', label: 'Lost & Found', icon: Luggage },
+    // { id: 'maintenance', label: 'Maintenance', icon: Wrench },
+    // { id: 'replacement', label: 'Replacement', icon: RotateCcw },
+    // { id: 'delivery', label: 'Delivery / Collection', icon: Truck },
+    // { id: 'lost_found', label: 'Lost & Found', icon: Luggage },
   ];
 
   const steps = [

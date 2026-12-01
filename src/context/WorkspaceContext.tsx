@@ -172,6 +172,8 @@ interface WorkspaceContextType {
   resetCustomer: () => void;
 
   // Fleet & Vehicle Selection
+  hasSelectedVehicle: boolean;
+  setHasSelectedVehicle: React.Dispatch<React.SetStateAction<boolean>>;
   selectVehicleForQuote: (vehicle: {
     model: string;
     group: string;
@@ -371,6 +373,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setIsAddCardOpen(true);
   };
   const [isFleetPickerOpen, setIsFleetPickerOpen] = useState(false);
+  const [hasSelectedVehicle, setHasSelectedVehicle] = useState(false);
   const [isExtensionOpen, setIsExtensionOpen] = useState(false);
   const [isReturnOpen, setIsReturnOpen] = useState(false);
   const [isCreateBookingOpen, setIsCreateBookingOpen] = useState(false);
@@ -486,15 +489,15 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const opParam = searchParams.get('op') as OperationsSubTab;
   const operationsSubTab: OperationsSubTab = [
-    'roadside',
+    // 'roadside',
     'accidents',
-    'maintenance',
-    'replacement',
-    'delivery',
-    'lost_found',
+    // 'maintenance',
+    // 'replacement',
+    // 'delivery',
+    // 'lost_found',
   ].includes(opParam)
     ? opParam
-    : 'roadside';
+    : 'accidents';
 
   const setOperationsSubTab = (sub: OperationsSubTab) => {
     setSearchParams((prev) => {
@@ -592,6 +595,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         activeRentalNo: undefined,
         previousRentalNo: undefined,
       });
+      setHasSelectedVehicle(false);
 
       const custId = c.id;
       if (custId) {
@@ -678,11 +682,93 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               },
             }));
           }
+        } else {
+          setAgreementResults([]);
         }
 
         if (bookRes.success && bookRes.result?.items) {
           const bItems = bookRes.result.items;
           setBookingResults(bItems);
+
+          // 1st item from GetBookingByDifferentFilters -> Active Rental
+          const firstBooking = bItems[0];
+          if (firstBooking) {
+            const [startDt, startTm] = (firstBooking.startDate || '').split(/T| /);
+            const [endDt, endTm] = (firstBooking.endDate || '').split(/T| /);
+            const days = calcRentalDays(firstBooking.startDate, firstBooking.endDate, 1);
+            const agrNo = firstBooking.agreementNo || firstBooking.bookingNo || `BKG-${firstBooking.id}`;
+            const resolvedPlate = firstBooking.vehicle?.plateNo || (firstBooking as any).plateNo || '';
+            const resolvedModel =
+              [firstBooking.vehicle?.make, firstBooking.vehicle?.model].filter(Boolean).join(' ') ||
+              firstBooking.vehicleGroup?.name ||
+              firstBooking.vehicleGroup?.description ||
+              firstBooking.vehicleType ||
+              '';
+            const resolvedCategory = firstBooking.vehicleGroup?.name || firstBooking.vehicleType || '';
+            const resolvedStatus = firstBooking.agreementStatus || firstBooking.bookingStatus || 'Open';
+            setCustomer((prev) => ({ ...prev, activeRentalNo: agrNo }));
+            setActiveRental((prev) => ({
+              ...prev,
+              agreementNo: agrNo,
+              pickupLocation: firstBooking.pickupLocation || firstBooking.location || '',
+              returnLocation: firstBooking.closingLocation || firstBooking.returnLocation || firstBooking.location || '',
+              pickupDate: startDt || '',
+              pickupTime: startTm ? startTm.slice(0, 5) : '',
+              returnDate: endDt || '',
+              returnTime: endTm ? endTm.slice(0, 5) : '',
+              rentalPeriodDays: days,
+              totalCharges: firstBooking.totalCharges ?? 0,
+              rentalCharges: firstBooking.totalCharges ?? 0,
+              estimatedCharges: firstBooking.totalCharges ?? 0,
+              status: resolvedStatus as any,
+              vehicle: {
+                ...prev.vehicle,
+                plateNo: resolvedPlate,
+                model: resolvedModel,
+                category: resolvedCategory,
+              },
+            }));
+          }
+
+          // 2nd item from GetBookingByDifferentFilters -> Previous Rental reference
+          const secondBooking = bItems[1];
+          if (secondBooking) {
+            const [startDt, startTm] = (secondBooking.startDate || '').split(/T| /);
+            const [endDt, endTm] = (secondBooking.endDate || '').split(/T| /);
+            const days = calcRentalDays(secondBooking.startDate, secondBooking.endDate, 1);
+            const agrNo = secondBooking.agreementNo || secondBooking.bookingNo || `BKG-${secondBooking.id}`;
+            const resolvedPlate = secondBooking.vehicle?.plateNo || (secondBooking as any).plateNo || '';
+            const resolvedModel =
+              [secondBooking.vehicle?.make, secondBooking.vehicle?.model].filter(Boolean).join(' ') ||
+              secondBooking.vehicleGroup?.name ||
+              secondBooking.vehicleGroup?.description ||
+              secondBooking.vehicleType ||
+              '';
+            const resolvedCategory = secondBooking.vehicleGroup?.name || secondBooking.vehicleType || '';
+            const resolvedStatus = secondBooking.agreementStatus || secondBooking.bookingStatus || 'Closed';
+            setCustomer((prev) => ({ ...prev, previousRentalNo: agrNo }));
+            setPreviousRental((prev) => ({
+              ...prev,
+              agreementNo: agrNo,
+              pickupLocation: secondBooking.pickupLocation || secondBooking.location || '',
+              returnLocation: secondBooking.closingLocation || secondBooking.returnLocation || secondBooking.location || '',
+              pickupDate: startDt || '',
+              pickupTime: startTm ? startTm.slice(0, 5) : '',
+              returnDate: endDt || '',
+              returnTime: endTm ? endTm.slice(0, 5) : '',
+              rentalPeriodDays: days,
+              totalCharges: secondBooking.totalCharges ?? 0,
+              rentalCharges: secondBooking.totalCharges ?? 0,
+              status: resolvedStatus as any,
+              vehicle: {
+                ...prev.vehicle,
+                plateNo: resolvedPlate,
+                model: resolvedModel,
+                category: resolvedCategory,
+              },
+            }));
+          }
+
           const book =
             bItems.find(
               (b) => (b.bookingStatus || (b as any).status || '').toLowerCase() === 'confirmed'
@@ -729,6 +815,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               };
             });
           }
+        } else {
+          setBookingResults([]);
         }
       }
     },
@@ -1304,6 +1392,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setPreviousRental(mockPreviousRental);
     setBillingSummary(mockBillingSummary);
     setReservationQuote(mockReservationQuote);
+    setHasSelectedVehicle(false);
     setCaseDetails(mockCaseDetails);
     setRoadsideAssistance(mockRoadsideAssistance);
     setSearchParams((prev) => {
@@ -1325,6 +1414,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     locationName?: string;
     tariffGroupId?: number;
   }) => {
+    setHasSelectedVehicle(true);
     setReservationQuote((prev) => {
       const newTotal = vehicle.rate ? vehicle.rate * (prev.rentalDays || 3) * 1.05 : prev.quoteBreakdown.totalAmount;
       return {
@@ -1961,6 +2051,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setReservationQuote,
         searchCustomer,
         resetCustomer,
+        hasSelectedVehicle,
+        setHasSelectedVehicle,
         selectVehicleForQuote,
         extendRentalAgreement,
         processEarlyReturn,
