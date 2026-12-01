@@ -8,22 +8,21 @@ import {
   CheckCircle2,
   XCircle,
   MapPin,
+  Gauge,
+  Fuel,
   Calendar,
-  ShieldCheck,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { apiService } from '../services/apiService';
 import { Badge } from '../components/common/Badge';
 import { CommunicationDock } from '../components/communication/CommunicationDock';
-// import { mockLeadHistory } from '../services/mockData';
-import { mockLeadHistory, mockReservationQuote } from '../services/mockDataAccCollection';
 
 export const ReservationsPage: React.FC = () => {
   const {
     reservationQuote,
-    setReservationQuote,
+    bookingResults,
     hasSelectedVehicle,
-    checkVehicleAvailability,
+    selectedVehicle,
     confirmReservationBooking,
     cancelReservationBooking,
     setIsFleetPickerOpen,
@@ -31,26 +30,8 @@ export const ReservationsPage: React.FC = () => {
     openUpdateBookingModal,
     setVehicleGroups,
   } = useWorkspace();
-  const [leadHistory] = useState(mockLeadHistory || []);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
-
-  // Safe normalized quote and vehicle data to prevent render crashes
-  const quote = reservationQuote || mockReservationQuote;
-  const vehicle = quote.vehicle || mockReservationQuote.vehicle || {
-    model: 'Small Sedan',
-    group: 'Group AZ',
-    seats: 5,
-    bags: 2,
-    transmission: 'Automatic',
-    plateNo: '',
-  };
-  const quoteBreakdown = quote.quoteBreakdown || mockReservationQuote.quoteBreakdown || {
-    rentalCharges: 190,
-    vatAmount: 9.5,
-    totalAmount: 199.5,
-  };
-  const refundableDeposit = quote.refundableDeposit ?? mockReservationQuote.refundableDeposit ?? 1000;
 
   const renderVehicleGroup = (vg: any): string => {
     if (!vg) return '—';
@@ -59,11 +40,12 @@ export const ReservationsPage: React.FC = () => {
     return String(vg);
   };
 
-  const getHistoryStatusVariant = (status?: string): 'green' | 'blue' | 'red' | 'gray' => {
+  const getHistoryStatusVariant = (status?: string): 'green' | 'amber' | 'blue' | 'red' | 'gray' => {
     const s = (status || '').toLowerCase();
-    if (s === 'confirmed') return 'green';
+    if (s === 'confirmed' || s === 'open' || s === 'active') return 'green';
+    if (s === 'preclosed' || s === 'new' || s === 'pending') return 'amber';
     if (s === 'quoted') return 'blue';
-    if (s === 'cancelled') return 'red';
+    if (s === 'cancelled' || s === 'voided' || s === 'noshow') return 'red';
     return 'gray';
   };
 
@@ -119,9 +101,6 @@ export const ReservationsPage: React.FC = () => {
               <h2 className="text-xs font-bold text-slate-900 tracking-tight">
                 Availability &amp; Quote
               </h2>
-              <span className="text-[10px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full font-medium">
-                Source: <span className="font-semibold text-slate-700">{quote.source || 'Direct'}</span>
-              </span>
             </div>
 
             {actionNotice && (
@@ -199,66 +178,65 @@ export const ReservationsPage: React.FC = () => {
             </button>
           </div>
 
-          {/* Quote & Vehicle Details (Shown only after a vehicle is selected) */}
-          {hasSelectedVehicle && (
+          {/* Selected Vehicle Details (100% Real API Data from GetVehicles — shown only after selecting a vehicle) */}
+          {hasSelectedVehicle && selectedVehicle && (
             <div className="bg-slate-50/70 border border-slate-200/80 rounded-lg px-2.5 py-2 space-y-2 animate-fade-in">
-              {/* Row 1: Compact Trip Schedule & Group Summary */}
+              {/* Row 1: Branch, Group, Fleet ID, Chassis & Availability */}
               <div className="grid grid-cols-2 sm:grid-cols-12 gap-2 pb-1.5 border-b border-slate-200/70 text-[10px] leading-tight items-center">
                 <div className="sm:col-span-3 min-w-0">
                   <span className="text-[9px] text-slate-400 font-medium flex items-center space-x-1">
                     <MapPin className="w-2.5 h-2.5 text-blue-500 shrink-0" />
-                    <span>Pick-up</span>
+                    <span>Branch</span>
                   </span>
-                  <div className="flex items-baseline space-x-1.5 truncate mt-0.5" title={`${quote.pickupLocation || '—'} • ${quote.pickupDate || ''} ${quote.pickupTime || ''}`}>
-                    <span className="font-semibold text-slate-700 truncate">{quote.pickupLocation || '—'}</span>
-                    <span className="text-[9px] font-mono text-slate-500 shrink-0">
-                      {quote.pickupDate || '—'} {quote.pickupTime || ''}
-                    </span>
+                  <div
+                    className="font-semibold text-slate-700 truncate mt-0.5"
+                    title={selectedVehicle.locationName || '—'}
+                  >
+                    {selectedVehicle.locationName || '—'}
                   </div>
                 </div>
 
-                <div className="sm:col-span-3 min-w-0 sm:border-l sm:border-slate-200/70 sm:pl-2">
-                  <span className="text-[9px] text-slate-400 font-medium flex items-center space-x-1">
-                    <MapPin className="w-2.5 h-2.5 text-slate-400 shrink-0" />
-                    <span>Return</span>
-                  </span>
-                  <div className="flex items-baseline space-x-1.5 truncate mt-0.5" title={`${quote.returnLocation || '—'} • ${quote.returnDate || ''} ${quote.returnTime || ''}`}>
-                    <span className="font-semibold text-slate-700 truncate">{quote.returnLocation || '—'}</span>
-                    <span className="text-[9px] font-mono text-slate-500 shrink-0">
-                      {quote.returnDate || '—'} {quote.returnTime || ''}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="sm:col-span-2 sm:border-l sm:border-slate-200/70 sm:pl-2">
-                  <span className="text-[9px] text-slate-400 font-medium flex items-center space-x-1">
-                    <Calendar className="w-2.5 h-2.5 text-slate-400 shrink-0" />
-                    <span>Rental Type</span>
-                  </span>
-                  <div className="font-semibold text-slate-700 mt-0.5 truncate">
-                    {quote.rentalType || 'Daily'} ({quote.rentalDays || 1}d)
-                  </div>
-                </div>
-
-                <div className="sm:col-span-2 sm:border-l sm:border-slate-200/70 sm:pl-2">
+                <div className="sm:col-span-2 sm:border-l sm:border-slate-200/70 sm:pl-2 min-w-0">
                   <span className="text-[9px] text-slate-400 font-medium block">Vehicle Group</span>
                   <div className="font-semibold text-slate-700 mt-0.5 truncate">
-                    {renderVehicleGroup(quote.vehicleGroup)}
+                    {selectedVehicle.vehicleGroupName
+                      ? `Group ${selectedVehicle.vehicleGroupName}`
+                      : renderVehicleGroup(reservationQuote?.vehicleGroup)}
+                  </div>
+                </div>
+
+                <div className="sm:col-span-2 sm:border-l sm:border-slate-200/70 sm:pl-2 min-w-0">
+                  <span className="text-[9px] text-slate-400 font-medium block">Fleet ID</span>
+                  <div className="font-mono font-semibold text-slate-700 mt-0.5 truncate">
+                    {selectedVehicle.fleetCode ? `#${selectedVehicle.fleetCode}` : '—'}
+                  </div>
+                </div>
+
+                <div className="sm:col-span-3 sm:border-l sm:border-slate-200/70 sm:pl-2 min-w-0">
+                  <span className="text-[9px] text-slate-400 font-medium block">Chassis (VIN)</span>
+                  <div
+                    className="font-mono font-medium text-slate-700 mt-0.5 truncate"
+                    title={selectedVehicle.chassisNo || '—'}
+                  >
+                    {selectedVehicle.chassisNo || '—'}
                   </div>
                 </div>
 
                 <div className="sm:col-span-2 sm:border-l sm:border-slate-200/70 sm:pl-2 flex items-center justify-between sm:block">
                   <span className="text-[9px] text-slate-400 font-medium block">Availability</span>
-                  <Badge variant="green" className="text-[9px] py-0 px-1.5 mt-0.5">
-                    {quote.availabilityStatus || 'Available'}
+                  <Badge
+                    variant={selectedVehicle.isBooked ? 'amber' : 'green'}
+                    className="text-[9px] py-0 px-1.5 mt-0.5"
+                  >
+                    {selectedVehicle.isBooked ? 'Booked' : selectedVehicle.status || 'Available'}
                   </Badge>
                 </div>
               </div>
 
-              {/* Row 2: Selected Vehicle & Pricing Breakdown */}
+              {/* Row 2: Selected Vehicle & Real API Specs */}
               <div className="grid grid-cols-12 gap-2 items-center">
                 {/* Selected Vehicle Card */}
-                <div className="col-span-12 md:col-span-5">
+                <div className="col-span-12 md:col-span-6">
                   <div
                     onClick={handleCheckAvailability}
                     className="flex items-center space-x-2.5 bg-white border border-slate-200/80 hover:border-blue-300 rounded-md px-2 py-1.5 cursor-pointer group transition-all"
@@ -270,102 +248,131 @@ export const ReservationsPage: React.FC = () => {
                     <div className="min-w-0 flex-1 leading-tight">
                       <div className="flex items-center gap-1.5">
                         <h3 className="font-medium text-slate-800 text-[11px] group-hover:text-blue-600 transition-colors truncate">
-                          {vehicle.model || 'Small Sedan'}
+                          {selectedVehicle.tariffGroupTitle ||
+                            [selectedVehicle.make, selectedVehicle.model].filter(Boolean).join(' ') ||
+                            '—'}
                         </h3>
-                        {vehicle.plateNo && (
+                        {selectedVehicle.plateNo && (
                           <span className="font-mono font-medium text-blue-700 bg-blue-50 px-1 py-0 rounded border border-blue-200 text-[9px] shrink-0">
-                            {vehicle.plateNo}
+                            {selectedVehicle.plateNo}
                           </span>
                         )}
                       </div>
-                      <div className="flex items-center space-x-1.5 text-slate-500 text-[9px] mt-0.5">
-                        <span>{vehicle.seats || 5} Seats</span>
-                        <span>•</span>
-                        <span>{vehicle.bags || 2} Bags</span>
-                        <span>•</span>
-                        <span>{vehicle.transmission || 'Automatic'}</span>
-                      </div>
+                      {(selectedVehicle.modelYear || selectedVehicle.exteriorColor) && (
+                        <div className="flex items-center space-x-1.5 text-slate-500 text-[9px] mt-0.5">
+                          {selectedVehicle.modelYear && <span>Year {selectedVehicle.modelYear}</span>}
+                          {selectedVehicle.modelYear && selectedVehicle.exteriorColor && <span>•</span>}
+                          {selectedVehicle.exteriorColor && <span>{selectedVehicle.exteriorColor}</span>}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
 
-                {/* Quote Total */}
-                <div className="col-span-4 md:col-span-3 bg-white border border-slate-200/80 rounded-md px-2.5 py-1.5 leading-tight">
-                  <span className="text-[9px] text-slate-400 font-medium block">
-                    Quote Total (Rental + VAT)
-                  </span>
-                  <span className="font-mono font-semibold text-blue-600 text-xs block mt-0.5">
-                    AED {Number(quoteBreakdown.totalAmount ?? 199.5).toLocaleString()}
-                  </span>
-                </div>
-
-                {/* Security Deposit */}
-                <div className="col-span-4 md:col-span-2 bg-white border border-slate-200/80 rounded-md px-2.5 py-1.5 leading-tight">
-                  <span className="text-[9px] text-slate-400 font-medium block">
-                    Deposit (Separate)
-                  </span>
-                  <span className="font-mono font-semibold text-slate-800 text-xs block mt-0.5">
-                    AED {refundableDeposit.toLocaleString()}
-                  </span>
-                </div>
-
-                {/* Eligibility */}
+                {/* Odometer */}
                 <div className="col-span-4 md:col-span-2 bg-white border border-slate-200/80 rounded-md px-2.5 py-1.5 leading-tight">
                   <span className="text-[9px] text-slate-400 font-medium flex items-center space-x-1">
-                    <ShieldCheck className="w-2.5 h-2.5 text-amber-500" />
-                    <span>Eligibility</span>
+                    <Gauge className="w-2.5 h-2.5 text-slate-400" />
+                    <span>Odometer</span>
                   </span>
-                  <div className="mt-0.5">
-                    <Badge variant="amber" className="text-[9px] py-0 px-1.5">
-                      {quote.eligibilityCheck || 'Pending'}
-                    </Badge>
-                  </div>
+                  <span className="font-mono font-semibold text-slate-800 text-xs block mt-0.5">
+                    {selectedVehicle.kMs !== undefined && selectedVehicle.kMs !== null
+                      ? `${Number(selectedVehicle.kMs).toLocaleString()} km`
+                      : '—'}
+                  </span>
+                </div>
+
+                {/* Fuel Level */}
+                <div className="col-span-4 md:col-span-2 bg-white border border-slate-200/80 rounded-md px-2.5 py-1.5 leading-tight">
+                  <span className="text-[9px] text-slate-400 font-medium flex items-center space-x-1">
+                    <Fuel className="w-2.5 h-2.5 text-slate-400" />
+                    <span>Fuel Level</span>
+                  </span>
+                  <span className="font-mono font-semibold text-slate-800 text-xs block mt-0.5">
+                    {selectedVehicle.fuelLevel !== undefined && selectedVehicle.fuelLevel !== null
+                      ? `${Math.round(
+                          selectedVehicle.fuelLevel <= 1
+                            ? selectedVehicle.fuelLevel * 100
+                            : selectedVehicle.fuelLevel
+                        )}%`
+                      : '—'}
+                  </span>
+                </div>
+
+                {/* Registration Expiry */}
+                <div className="col-span-4 md:col-span-2 bg-white border border-slate-200/80 rounded-md px-2.5 py-1.5 leading-tight">
+                  <span className="text-[9px] text-slate-400 font-medium flex items-center space-x-1">
+                    <Calendar className="w-2.5 h-2.5 text-slate-400" />
+                    <span>Reg. Expiry</span>
+                  </span>
+                  <span className="font-mono font-semibold text-slate-800 text-xs block mt-0.5">
+                    {selectedVehicle.nextRegistrationDate
+                      ? selectedVehicle.nextRegistrationDate.split('T')[0]
+                      : '—'}
+                  </span>
                 </div>
               </div>
             </div>
           )}
         </div>
 
-        {/* Booking / Lead History Card */}
+        {/* Booking History Card (Real API data from GetBookingByDifferentFilters) */}
         <div className="bg-white border border-slate-200/90 rounded-lg p-3.5 shadow-xs space-y-2.5">
           <div className="flex items-center justify-between pb-2 border-b border-slate-100">
             <div className="flex items-center space-x-2">
               <h3 className="font-bold text-slate-900 text-xs tracking-tight">
-                Booking / Lead History
+                Booking History
               </h3>
               <span className="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.2 rounded-full font-mono font-semibold">
-                {leadHistory.length}
+                {bookingResults.length}
               </span>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-            {leadHistory.map((item, idx) => (
-              <div
-                key={idx}
-                className="bg-slate-50/70 hover:bg-white border border-slate-200/80 hover:border-blue-200 rounded-md p-2.5 transition-all space-y-1.5"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono font-bold text-blue-600 text-xs truncate">
-                    {item.reference}
-                  </span>
-                  <Badge
-                    variant={getHistoryStatusVariant(item.status)}
-                    className="text-[10px] py-0 px-2 shrink-0"
-                  >
-                    {item.status}
-                  </Badge>
-                </div>
+          {bookingResults.length > 0 ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              {bookingResults.map((item, idx) => {
+                const refNo = item.agreementNo || item.bookingNo || `BKG-${item.id}`;
+                const status = item.agreementStatus || item.bookingStatus || '';
+                const branch = item.location || item.pickupLocation || item.vehicleGroup?.name || '';
+                const startDate = item.startDate ? item.startDate.split('T')[0] : '';
 
-                <div className="flex items-center justify-between text-[10px] text-slate-500">
-                  <span className="truncate">{item.branch || item.vehicleGroup || 'Direct'}</span>
-                  {item.pickupDate && item.pickupDate !== '—' && (
-                    <span className="font-mono text-slate-600 shrink-0 ml-2">{item.pickupDate}</span>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
+                return (
+                  <div
+                    key={item.id ?? idx}
+                    className="bg-slate-50/70 hover:bg-white border border-slate-200/80 hover:border-blue-200 rounded-md p-2.5 transition-all space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono font-semibold text-blue-600 text-xs truncate">
+                        {refNo}
+                      </span>
+                      {status && (
+                        <Badge
+                          variant={getHistoryStatusVariant(status)}
+                          className="text-[10px] py-0 px-2 shrink-0"
+                        >
+                          {status}
+                        </Badge>
+                      )}
+                    </div>
+
+                    {(branch || startDate) && (
+                      <div className="flex items-center justify-between text-[10px] text-slate-500">
+                        <span className="truncate">{branch}</span>
+                        {startDate && (
+                          <span className="font-mono text-slate-600 shrink-0 ml-2">{startDate}</span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="py-4 text-center text-slate-400 text-xs">
+              No booking history found.
+            </div>
+          )}
         </div>
       </div>
 

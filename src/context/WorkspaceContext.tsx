@@ -36,6 +36,7 @@ import {
   ContactCardItem,
   LocationItem,
   VehicleGroupItem,
+  VehicleItem,
   ChargeSettingItem,
   BookingTransactionPayload,
   VoucherItem,
@@ -174,6 +175,8 @@ interface WorkspaceContextType {
   // Fleet & Vehicle Selection
   hasSelectedVehicle: boolean;
   setHasSelectedVehicle: React.Dispatch<React.SetStateAction<boolean>>;
+  selectedVehicle: VehicleItem | null;
+  setSelectedVehicle: React.Dispatch<React.SetStateAction<VehicleItem | null>>;
   selectVehicleForQuote: (vehicle: {
     model: string;
     group: string;
@@ -182,6 +185,7 @@ interface WorkspaceContextType {
     locationId?: number;
     locationName?: string;
     tariffGroupId?: number;
+    vehicleItem?: VehicleItem;
   }) => void;
 
   // Agreement Extension & Return Actions
@@ -374,6 +378,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
   const [isFleetPickerOpen, setIsFleetPickerOpen] = useState(false);
   const [hasSelectedVehicle, setHasSelectedVehicle] = useState(false);
+  const [selectedVehicle, setSelectedVehicle] = useState<VehicleItem | null>(null);
   const [isExtensionOpen, setIsExtensionOpen] = useState(false);
   const [isReturnOpen, setIsReturnOpen] = useState(false);
   const [isCreateBookingOpen, setIsCreateBookingOpen] = useState(false);
@@ -596,6 +601,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         previousRentalNo: undefined,
       });
       setHasSelectedVehicle(false);
+      setSelectedVehicle(null);
 
       const custId = c.id;
       if (custId) {
@@ -1393,6 +1399,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setBillingSummary(mockBillingSummary);
     setReservationQuote(mockReservationQuote);
     setHasSelectedVehicle(false);
+    setSelectedVehicle(null);
     setCaseDetails(mockCaseDetails);
     setRoadsideAssistance(mockRoadsideAssistance);
     setSearchParams((prev) => {
@@ -1413,8 +1420,10 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     locationId?: number;
     locationName?: string;
     tariffGroupId?: number;
+    vehicleItem?: VehicleItem;
   }) => {
     setHasSelectedVehicle(true);
+    setSelectedVehicle(vehicle.vehicleItem || null);
     setReservationQuote((prev) => {
       const newTotal = vehicle.rate ? vehicle.rate * (prev.rentalDays || 3) * 1.05 : prev.quoteBreakdown.totalAmount;
       return {
@@ -2053,6 +2062,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         resetCustomer,
         hasSelectedVehicle,
         setHasSelectedVehicle,
+        selectedVehicle,
+        setSelectedVehicle,
         selectVehicleForQuote,
         extendRentalAgreement,
         processEarlyReturn,

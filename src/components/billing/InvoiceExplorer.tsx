@@ -198,7 +198,7 @@ export const InvoiceExplorer: React.FC = () => {
           <FileText className="w-6 h-6 mx-auto text-slate-300" />
           <p>
             {loading
-              ? 'Loading invoice details from ERP API...'
+              ? 'Loading...'
               : 'No invoice currently loaded. Enter an invoice voucher number above to lookup.'}
           </p>
         </div>

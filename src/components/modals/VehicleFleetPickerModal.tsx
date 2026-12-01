@@ -151,7 +151,7 @@ export const VehicleFleetPickerModal: React.FC = () => {
 
       if (groupId === 'all') {
         // Query vehicles across all available groups
-        setBackgroundLoadingText('Discovering fleet across all groups...');
+        setBackgroundLoadingText('Loading...');
         const targetGroups = grps.length > 0 ? grps : [{ id: 31, name: 'K' } as any];
 
         // Fetch Page 1 for all groups in parallel batches of 5
@@ -184,7 +184,7 @@ export const VehicleFleetPickerModal: React.FC = () => {
 
         // Fetch secondary pages for groups that had more records
         if (secondaryGroupJobs.length > 0) {
-          setBackgroundLoadingText(`Loading full inventory across ${targetGroups.length} groups...`);
+          setBackgroundLoadingText('Loading...');
           const allSecondaryPageRequests: Promise<any>[] = [];
           secondaryGroupJobs.forEach((job) => {
             const pages = Math.min(Math.ceil(job.totalCount / job.pageSize), 10);
@@ -227,7 +227,7 @@ export const VehicleFleetPickerModal: React.FC = () => {
           },
           (loaded, total) => {
             if (total > loaded) {
-              setBackgroundLoadingText(`Loading full ${groupName} fleet (${loaded} of ${total} vehicles)... `);
+              setBackgroundLoadingText('Loading...');
             } else {
               setBackgroundLoadingText(null);
             }
@@ -460,10 +460,14 @@ export const VehicleFleetPickerModal: React.FC = () => {
       model: vehicleTitle,
       group: vehicleCategory,
       plateNo: veh.plateNo,
-      rate: 145,
       locationId: resolvedLocationId,
       locationName: resolvedLocationName,
       tariffGroupId: veh.tariffGroupId,
+      vehicleItem: {
+        ...veh,
+        locationId: resolvedLocationId ?? veh.locationId,
+        locationName: resolvedLocationName || veh.locationName,
+      },
     });
     setIsFleetPickerOpen(false);
   };
@@ -528,7 +532,7 @@ export const VehicleFleetPickerModal: React.FC = () => {
                       );
                     })
                   ) : (
-                    <option value={selectedGroupId}>Loading groups...</option>
+                    <option value={selectedGroupId}>Loading...</option>
                   )}
                 </select>
                 {loadingVehicles && (
@@ -690,8 +694,7 @@ export const VehicleFleetPickerModal: React.FC = () => {
           {loadingVehicles ? (
             <div className="py-16 text-center text-slate-500 space-y-2.5">
               <RefreshCw className="w-7 h-7 animate-spin mx-auto text-blue-600" />
-              <p className="font-semibold text-sm">Loading Fleet Inventory...</p>
-              <p className="text-xs text-slate-400">Filtering vehicles across branch and group allocations</p>
+              <p className="font-semibold text-sm">Loading...</p>
             </div>
           ) : filteredVehicles.length === 0 ? (
             <div className="py-16 text-center text-slate-500 space-y-3 bg-white rounded-xl border border-dashed border-slate-300 p-8">
