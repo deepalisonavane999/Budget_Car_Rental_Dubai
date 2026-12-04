@@ -32,6 +32,7 @@ export const ReservationsPage: React.FC = () => {
   } = useWorkspace();
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
+  const hasExistingBooking = bookingResults.length > 0;
 
   const renderVehicleGroup = (vg: any): string => {
     if (!vg) return '—';
@@ -149,8 +150,9 @@ export const ReservationsPage: React.FC = () => {
             <button
               type="button"
               onClick={handleConfirmBooking}
-              disabled={isBusy}
-              className="h-7 px-3 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 disabled:opacity-60 text-emerald-700 rounded-md text-[11px] font-semibold flex items-center space-x-1 transition-colors cursor-pointer"
+              disabled={isBusy || !hasExistingBooking}
+              title={!hasExistingBooking ? 'Create a booking first' : 'Confirm booking'}
+              className="h-7 px-3 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 disabled:opacity-45 disabled:cursor-not-allowed text-emerald-700 rounded-md text-[11px] font-semibold flex items-center space-x-1 transition-colors cursor-pointer"
             >
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
               <span>Confirm</span>
@@ -159,9 +161,9 @@ export const ReservationsPage: React.FC = () => {
             <button
               type="button"
               onClick={handleUpdateBooking}
-              disabled={isBusy}
-              className="h-7 px-3 bg-white border border-slate-300 hover:border-blue-300 hover:bg-blue-50/50 hover:text-blue-700 text-slate-700 rounded-md text-[11px] font-semibold flex items-center space-x-1.5 transition-colors cursor-pointer"
-              title="Open Update Booking modal to modify dates, vehicle, branch or charges"
+              disabled={isBusy || !hasExistingBooking}
+              className="h-7 px-3 bg-white border border-slate-300 hover:border-blue-300 hover:bg-blue-50/50 hover:text-blue-700 disabled:opacity-45 disabled:cursor-not-allowed text-slate-700 rounded-md text-[11px] font-semibold flex items-center space-x-1.5 transition-colors cursor-pointer"
+              title={!hasExistingBooking ? 'Create a booking first' : 'Open Update Booking modal to modify dates, vehicle, branch or charges'}
             >
               <Edit3 className="w-3.5 h-3.5 text-blue-600" />
               <span>Update</span>
@@ -170,8 +172,9 @@ export const ReservationsPage: React.FC = () => {
             <button
               type="button"
               onClick={handleCancelBooking}
-              disabled={isBusy}
-              className="h-7 px-3 bg-white border border-rose-200 hover:bg-rose-50 disabled:opacity-60 text-rose-600 rounded-md text-[11px] font-semibold flex items-center space-x-1 transition-colors cursor-pointer"
+              disabled={isBusy || !hasExistingBooking}
+              title={!hasExistingBooking ? 'Create a booking first' : 'Cancel booking'}
+              className="h-7 px-3 bg-white border border-rose-200 hover:bg-rose-50 disabled:opacity-45 disabled:cursor-not-allowed text-rose-600 rounded-md text-[11px] font-semibold flex items-center space-x-1 transition-colors cursor-pointer"
             >
               <XCircle className="w-3.5 h-3.5 text-rose-500" />
               <span>Cancel Booking</span>
@@ -316,20 +319,20 @@ export const ReservationsPage: React.FC = () => {
           )}
         </div>
 
-        {/* Booking History Card (Real API data from GetBookingByDifferentFilters) */}
-        <div className="bg-white border border-slate-200/90 rounded-lg p-3.5 shadow-xs space-y-2.5">
-          <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-            <div className="flex items-center space-x-2">
-              <h3 className="font-bold text-slate-900 text-xs tracking-tight">
-                Booking History
-              </h3>
-              <span className="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.2 rounded-full font-mono font-semibold">
-                {bookingResults.length}
-              </span>
+        {/* Booking History Card (Real API data from GetBookingByDifferentFilters — shown only when bookings exist) */}
+        {bookingResults.length > 0 && (
+          <div className="bg-white border border-slate-200/90 rounded-lg p-3.5 shadow-xs space-y-2.5">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+              <div className="flex items-center space-x-2">
+                <h3 className="font-bold text-slate-900 text-xs tracking-tight">
+                  Booking History
+                </h3>
+                <span className="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.2 rounded-full font-mono font-semibold">
+                  {bookingResults.length}
+                </span>
+              </div>
             </div>
-          </div>
 
-          {bookingResults.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
               {bookingResults.map((item, idx) => {
                 const refNo = item.agreementNo || item.bookingNo || `BKG-${item.id}`;
@@ -368,12 +371,8 @@ export const ReservationsPage: React.FC = () => {
                 );
               })}
             </div>
-          ) : (
-            <div className="py-4 text-center text-slate-400 text-xs">
-              No booking history found.
-            </div>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Lower Area: Customer Communication Dock with Chat Active */}

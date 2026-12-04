@@ -5,8 +5,6 @@ import {
   CreditCard,
   Settings,
   FolderCheck,
-  PanelLeftClose,
-  PanelLeftOpen,
   Search,
   X,
   Loader2,
@@ -24,12 +22,11 @@ export const NavigationTabs: React.FC = () => {
   const {
     activeNavTab,
     setActiveNavTab,
-    isLeftSidebarOpen,
-    toggleLeftSidebar,
     searchCustomer,
     resetCustomer,
     isLoadingCustomer,
     customer,
+    customerMode,
     searchBookingOrAgreement,
     executeBookingFilter,
     executeAgreementFilter,
@@ -67,15 +64,16 @@ export const NavigationTabs: React.FC = () => {
     };
   }, [isFilterOpen]);
 
-  const tabs = [
-    { id: 'rentals', label: 'Rentals', icon: Car },
-    { id: 'reservations', label: 'Reservations', icon: Calendar },
-    { id: 'billing', label: 'Billing', icon: CreditCard },
-    { id: 'operations', label: 'Operations', icon: Settings },
-    // { id: 'cases', label: 'Cases', icon: FolderCheck },
-    { id: 'cx-pulse', label: 'CX Pulse', icon: Activity },
-    { id: 'funnel-flow', label: 'Funnel Flow', icon: GitFork },
+  const allTabs = [
+    { id: 'rentals', label: 'Rentals', icon: Car, existingOnly: true },
+    { id: 'reservations', label: 'Reservations', icon: Calendar, existingOnly: false },
+    { id: 'billing', label: 'Billing', icon: CreditCard, existingOnly: true },
+    { id: 'operations', label: 'Operations', icon: Settings, existingOnly: true },
+    // { id: 'cases', label: 'Cases', icon: FolderCheck, existingOnly: false },
+    { id: 'cx-pulse', label: 'CX Pulse', icon: Activity, existingOnly: false },
+    { id: 'funnel-flow', label: 'Funnel Flow', icon: GitFork, existingOnly: false },
   ];
+  const tabs = customerMode === 'new' ? allTabs.filter((t) => !t.existingOnly) : allTabs;
 
   // Standard Customer Search
   const handleSearchSubmit = async (e: React.FormEvent) => {
@@ -138,36 +136,25 @@ export const NavigationTabs: React.FC = () => {
 
   return (
     <div className="relative flex items-center justify-between border-b border-slate-200 bg-white h-9 px-3 shrink-0 select-none shadow-2xs">
-      {/* Flush Left: Toggle Left Sidebar */}
+      {/* Flush Left: Customer ID */}
       <div className="flex items-center space-x-2">
-        <button
-          onClick={toggleLeftSidebar}
-          className="p-1 rounded text-slate-400 hover:text-blue-600 hover:bg-slate-100 transition-colors"
-          title={isLeftSidebarOpen ? 'Collapse Customer Details' : 'Expand Customer Details'}
-        >
-          {isLeftSidebarOpen ? (
-            <PanelLeftClose className="w-4 h-4" />
-          ) : (
-            <PanelLeftOpen className="w-4 h-4 text-blue-600" />
-          )}
-        </button>
-        <span className="text-[10px] font-bold tracking-wider text-slate-400 uppercase hidden lg:inline select-text">
-          Customer:{' '}
-          <span
-            onClick={() => {
-              if (customer.id && customer.id !== '—') {
+        {customerMode === 'existing' && customer.id && customer.id !== '—' && (
+          <span className="text-[10px] font-bold tracking-wider text-slate-400 uppercase hidden lg:inline select-text">
+            Customer:{' '}
+            <span
+              onClick={() => {
                 const clean = String(customer.id).replace(/\D/g, '');
                 navigator.clipboard.writeText(clean);
                 setBookingFeedback('ID copied!');
                 setTimeout(() => setBookingFeedback(null), 2000);
-              }
-            }}
-            className="text-slate-800 font-mono select-text cursor-pointer hover:text-blue-600 transition-colors"
-            title="Click to copy Customer ID"
-          >
-            #{customer.id}
+              }}
+              className="text-slate-800 font-mono select-text cursor-pointer hover:text-blue-600 transition-colors"
+              title="Click to copy Customer ID"
+            >
+              #{customer.id}
+            </span>
           </span>
-        </span>
+        )}
       </div>
 
       {/* Center: Module Tabs */}

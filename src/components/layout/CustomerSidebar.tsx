@@ -7,6 +7,10 @@ import {
   MapPin,
   Copy,
   Check,
+  UserPlus,
+  Plus,
+  Search,
+  Pencil,
 } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 
@@ -46,10 +50,12 @@ const SIDEBAR_WIDTH_STORAGE_KEY = 'budget_customer_sidebar_width';
 export const CustomerSidebar: React.FC = () => {
   const {
     customer,
+    customerMode,
     customerCards,
     isLeftSidebarOpen,
     toggleLeftSidebar,
     setIsDocDrawerOpen,
+    setIsCustomerEditOpen,
     setActiveNavTab,
   } = useWorkspace();
   const [copiedField, setCopiedField] = useState<string | null>(null);
@@ -148,8 +154,12 @@ export const CustomerSidebar: React.FC = () => {
           <ChevronRight className="w-3.5 h-3.5 text-blue-600" />
         </button>
 
-        <div className="w-5 h-5 rounded-full bg-slate-500 text-white font-bold text-[8px] flex items-center justify-center shrink-0 shadow-2xs">
-          {customer.avatarInitials}
+        <div
+          className={`w-5 h-5 rounded-full text-white font-bold text-[8px] flex items-center justify-center shrink-0 shadow-2xs ${
+            customerMode === 'new' ? 'bg-amber-500' : 'bg-slate-500'
+          }`}
+        >
+          {customerMode === 'new' ? 'NC' : customer.avatarInitials}
         </div>
 
         <div className="flex-1 flex items-center justify-center py-2">
@@ -220,6 +230,162 @@ export const CustomerSidebar: React.FC = () => {
             </button>
           </div>
 
+          {customerMode === 'new' && (!customer.name || customer.name === '—') ? (
+            /* Option 1: Clean Minimalist New Customer Card */
+            <div className="pt-4 pb-2 space-y-4">
+              <div className="text-center space-y-2">
+                <div className="w-11 h-11 mx-auto rounded-full bg-blue-50 border border-blue-100 text-blue-600 flex items-center justify-center select-none">
+                  <UserPlus className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">New Customer</h3>
+                  <p className="text-[11px] text-slate-400 mt-0.5">No profile found</p>
+                </div>
+              </div>
+
+              {(displayMobile !== '—' || displayEmail !== '—') && (
+                <div className="space-y-1 text-[11px] bg-slate-50 border border-slate-200/80 rounded-lg px-2.5 py-2">
+                  {displayMobile !== '—' && (
+                    <div className="flex justify-between items-center gap-2 py-0.5 group min-w-0">
+                      <span className="text-slate-400 select-none shrink-0 text-[10px]">Mobile</span>
+                      <div className="flex items-center justify-end space-x-1 min-w-0 flex-1">
+                        <button
+                          type="button"
+                          onClick={() => copyToClipboard(displayMobile, 'mobile')}
+                          className="hidden group-hover:inline-flex p-0.5 text-slate-400 hover:text-blue-600 cursor-pointer shrink-0"
+                          title="Copy Mobile Number"
+                        >
+                          {copiedField === 'mobile' ? (
+                            <Check className="w-2.5 h-2.5 text-emerald-600" />
+                          ) : (
+                            <Copy className="w-2.5 h-2.5" />
+                          )}
+                        </button>
+                        <span
+                          onClick={() => copyToClipboard(displayMobile, 'mobile')}
+                          className="font-semibold text-slate-800 font-mono truncate cursor-pointer hover:text-blue-600"
+                          title={`${displayMobile} (Click to copy)`}
+                        >
+                          {displayMobile}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {displayEmail !== '—' && (
+                    <div className="flex justify-between items-center gap-2 py-0.5 group min-w-0">
+                      <span className="text-slate-400 select-none shrink-0 text-[10px]">Email</span>
+                      <div className="flex items-center justify-end space-x-1 min-w-0 flex-1">
+                        <button
+                          type="button"
+                          onClick={() => copyToClipboard(displayEmail, 'email')}
+                          className="hidden group-hover:inline-flex p-0.5 text-slate-400 hover:text-blue-600 cursor-pointer shrink-0"
+                          title="Copy Email"
+                        >
+                          {copiedField === 'email' ? (
+                            <Check className="w-2.5 h-2.5 text-emerald-600" />
+                          ) : (
+                            <Copy className="w-2.5 h-2.5" />
+                          )}
+                        </button>
+                        <span
+                          onClick={() => copyToClipboard(displayEmail, 'email')}
+                          className="font-medium text-slate-800 truncate cursor-pointer hover:text-blue-600"
+                          title={`${displayEmail} (Click to copy)`}
+                        >
+                          {displayEmail}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setIsCustomerEditOpen(true)}
+                className="w-full py-2 px-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold flex items-center justify-center space-x-1.5 transition-colors cursor-pointer shadow-xs"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add New Customer</span>
+              </button>
+            </div>
+          ) : customerMode === 'new' ? (
+            /* New Customer with Details Added */
+            <div className="space-y-2 pt-1">
+              <div className="flex items-center justify-between gap-2 py-0.5">
+                <div className="flex items-center space-x-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-full bg-blue-600 text-white font-bold text-[11px] flex items-center justify-center shrink-0 select-none">
+                    {customer.avatarInitials}
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-xs font-bold text-slate-900 leading-snug truncate">
+                      {customer.name}
+                    </h3>
+                    <span className="text-[10px] text-slate-400">New Customer</span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsCustomerEditOpen(true)}
+                  className="p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors cursor-pointer shrink-0"
+                  title="Edit Customer Details"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="space-y-1 text-[11px]">
+                <div className="flex justify-between items-center gap-2 py-1 border-b border-slate-100/80 min-w-0">
+                  <span className="text-slate-400 shrink-0 text-[10px]">Mobile</span>
+                  <span className="font-semibold text-slate-800 font-mono truncate">{displayMobile}</span>
+                </div>
+                <div className="flex justify-between items-center gap-2 py-1 border-b border-slate-100/80 min-w-0">
+                  <span className="text-slate-400 shrink-0 text-[10px]">Email</span>
+                  <span className="font-medium text-slate-800 truncate">{displayEmail}</span>
+                </div>
+                {customer.nationality && (
+                  <div className="flex justify-between items-center gap-2 py-1 border-b border-slate-100/80 min-w-0">
+                    <span className="text-slate-400 shrink-0 text-[10px]">Nationality</span>
+                    <span className="font-medium text-slate-800 truncate">{customer.nationality}</span>
+                  </div>
+                )}
+                {(customer.dateOfBirth || customer.gender) && (
+                  <div className="flex justify-between items-center gap-2 py-1 border-b border-slate-100/80 min-w-0">
+                    <span className="text-slate-400 shrink-0 text-[10px]">DOB / Gender</span>
+                    <span className="font-medium text-slate-800 truncate">
+                      {formatDob(customer.dateOfBirth)} • {formatGender(customer.gender)}
+                    </span>
+                  </div>
+                )}
+                {formattedAddress && (
+                  <div className="py-1 border-b border-slate-100/80">
+                    <span className="text-slate-400 text-[9px] flex items-center space-x-1">
+                      <MapPin className="w-2.5 h-2.5 shrink-0" />
+                      <span>Address</span>
+                    </span>
+                    <p className="text-[11px] font-medium text-slate-700 leading-snug break-words mt-0.5">
+                      {formattedAddress}
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : customerMode === 'idle' ? (
+            /* Idle State (Before Any Lookup) */
+            <div className="py-6 px-2 text-center space-y-2.5">
+              <div className="w-9 h-9 mx-auto rounded-full bg-slate-100 text-slate-400 flex items-center justify-center">
+                <Search className="w-4 h-4" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-xs font-bold text-slate-700">No Customer Loaded</h3>
+                <p className="text-[10px] text-slate-400 leading-relaxed">
+                  Search a customer by mobile number or email in the top bar to load their profile and history.
+                </p>
+              </div>
+            </div>
+          ) : (
+          <>
           {/* Profile Header */}
           <div className="flex items-center space-x-2.5 py-0.5">
             <div className="w-8 h-8 rounded-full bg-slate-600 text-white font-bold text-[11px] flex items-center justify-center shrink-0 shadow-2xs select-none">
@@ -494,6 +660,8 @@ export const CustomerSidebar: React.FC = () => {
               </div>
             )}
           </div>
+          </>
+          )}
         </div>
 
         {/* Draggable Resize Handle (Desktop) */}

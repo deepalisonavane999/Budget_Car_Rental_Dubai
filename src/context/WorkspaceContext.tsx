@@ -46,6 +46,7 @@ import {
 export type CommMode = 'phone' | 'chat' | 'email';
 export type ActivityTab = 'all' | 'calls' | 'chats' | 'emails' | 'tickets';
 export type OperationsSubTab = 'roadside' | 'accidents' | 'maintenance' | 'replacement' | 'delivery' | 'lost_found';
+export type CustomerMode = 'idle' | 'existing' | 'new';
 
 interface WorkspaceContextType {
   // Agent
@@ -57,6 +58,7 @@ interface WorkspaceContextType {
   ivrPath: string;
 
   // Customer & Entities
+  customerMode: CustomerMode;
   customer: CustomerProfile;
   customerCards: ContactCardItem[];
   updateCustomer: (updated: Partial<CustomerProfile>) => void;
@@ -345,14 +347,11 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     estimatedCharges: 0,
   };
 
-  const [customer, setCustomer] = useState<CustomerProfile>(() =>
-    hasUrlSearch ? emptyCustomer : mockCustomer
-  );
-  const [customerCards, setCustomerCards] = useState<ContactCardItem[]>(() =>
-    hasUrlSearch ? [] : (mockCustomer.contactCards || [])
-  );
-  const [activeRental, setActiveRental] = useState<RentalAgreement>(mockActiveRental);
-  const [previousRental, setPreviousRental] = useState<RentalAgreement>(mockPreviousRental);
+  const [customerMode, setCustomerMode] = useState<CustomerMode>('idle');
+  const [customer, setCustomer] = useState<CustomerProfile>(emptyCustomer);
+  const [customerCards, setCustomerCards] = useState<ContactCardItem[]>([]);
+  const [activeRental, setActiveRental] = useState<RentalAgreement>(emptyRental);
+  const [previousRental, setPreviousRental] = useState<RentalAgreement>(emptyRental);
   const [billingSummary, setBillingSummary] = useState<BillingSummary>(mockBillingSummary);
   const [reservationQuote, setReservationQuote] = useState<ReservationQuote>(mockReservationQuote);
   const [caseDetails, setCaseDetails] = useState<CaseDetails>(mockCaseDetails);
@@ -363,6 +362,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [vehicleGroups, setVehicleGroups] = useState<VehicleGroupItem[]>([]);
   const [chargesSettings, setChargesSettings] = useState<ChargeSettingItem[]>([]);
   const [isLoadingCustomer, setIsLoadingCustomer] = useState(false);
+  const [bookingResults, setBookingResults] = useState<BookingItem[]>([]);
+  const [agreementResults, setAgreementResults] = useState<AgreementItem[]>([]);
+  const [isSearchingBooking, setIsSearchingBooking] = useState(false);
+  const [isSearchingAgreement, setIsSearchingAgreement] = useState(false);
+  const [selectedAgreementVouchers, setSelectedAgreementVouchers] = useState<VoucherItem[]>([]);
+  const [selectedInvoiceLines, setSelectedInvoiceLines] = useState<InvoiceLineItem[]>([]);
+  const [isLoadingBillingAgreement, setIsLoadingBillingAgreement] = useState(false);
+  const lastLoadedAgreementRef = useRef<string | null>(null);
 
   const [isLeftSidebarOpen, setIsLeftSidebarOpen] = useState(true);
   const [isRightSidebarOpen, setIsRightSidebarOpen] = useState(true);
@@ -529,6 +536,13 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   }, [currentPath, searchParams, setSearchParams]);
 
+  // Route guard: New customers cannot view Rentals, Billing, or Operations before a booking registers them
+  useEffect(() => {
+    if (customerMode === 'new' && ['rentals', 'billing', 'operations'].includes(currentPath)) {
+      navigate(`/reservations${location.search}`, { replace: true });
+    }
+  }, [customerMode, currentPath, location.search, navigate]);
+
 
   const lastFetchedUrlKeyRef = useRef<string | null>(null);
 
@@ -574,6 +588,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         finalEmail = undefined;
       }
 
+      setCustomerMode('existing');
       setCustomerCards(cards);
       setCustomer({
         id: c.id !== undefined && c.id !== null ? String(c.id) : '—',
@@ -829,6 +844,48 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [locations]
   );
 
+  const applyNewCustomerState = useCallback(
+    (incomingMobile?: string, incomingEmail?: string) => {
+      setCustomerMode('new');
+      setCustomerCards([]);
+      setBookingResults([]);
+      setAgreementResults([]);
+      setSelectedAgreementVouchers([]);
+      setSelectedInvoiceLines([]);
+      lastLoadedAgreementRef.current = null;
+      setHasSelectedVehicle(false);
+      setSelectedVehicle(null);
+      setActiveRental(emptyRental);
+      setPreviousRental(emptyRental);
+      setCustomer({
+        id: '—',
+        tenantId: undefined,
+        firstName: null,
+        lastName: null,
+        name: '—',
+        avatarInitials: 'NC',
+        isVerified: false,
+        mobile: incomingMobile || '—',
+        email: incomingEmail || '—',
+        contactCategory: null,
+        locationId: null,
+        locationName: undefined,
+        nationality: null,
+        dateOfBirth: null,
+        gender: null,
+        address: null,
+        identityDocuments: [],
+        contactCards: [],
+        preferredLanguage: '—',
+        idLicenseStatus: 'No docs',
+        openTicketsCount: 0,
+        activeRentalNo: undefined,
+        previousRentalNo: undefined,
+      });
+    },
+    []
+  );
+
   const fetchCustomerData = useCallback(async () => {
     if (!urlMobile && !urlEmail) {
       return;
@@ -851,35 +908,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (custRes.success && custRes.result) {
         await applyCustomerResultToState(custRes.result, urlMobile || undefined, urlEmail || undefined);
       } else {
-        // Customer lookup returned no record in live database — clear customer details cleanly but keep sample cards for agent review
-        setCustomerCards([]);
-        setCustomer({
-          id: '—',
-          tenantId: undefined,
-          firstName: null,
-          lastName: null,
-          name: 'Customer Record Not Found',
-          avatarInitials: '?',
-          isVerified: false,
-          mobile: urlMobile || '—',
-          email: urlEmail || '—',
-          contactCategory: null,
-          locationId: null,
-          locationName: undefined,
-          nationality: null,
-          dateOfBirth: null,
-          gender: null,
-          address: null,
-          identityDocuments: [],
-          contactCards: [],
-          preferredLanguage: '—',
-          idLicenseStatus: 'No docs',
-          openTicketsCount: 0,
-          activeRentalNo: mockActiveRental.agreementNo,
-          previousRentalNo: mockPreviousRental.agreementNo,
-        });
-        setActiveRental(mockActiveRental);
-        setPreviousRental(mockPreviousRental);
+        // Customer not found in Speed -> enter New Customer mode with zero mock data
+        applyNewCustomerState(urlMobile || undefined, urlEmail || undefined);
       }
     } catch {
       setCustomer((prev) => ({
@@ -890,7 +920,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     } finally {
       setIsLoadingCustomer(false);
     }
-  }, [urlMobile, urlEmail, applyCustomerResultToState]);
+  }, [urlMobile, urlEmail, applyCustomerResultToState, applyNewCustomerState]);
 
   useEffect(() => {
     fetchCustomerData();
@@ -1091,18 +1121,67 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             locationId: payload.booking.locationId,
             vehicleGroup: {
               id: payload.booking.tariffGroupId || 35,
-              name: 'Sedan',
-              groupNo: 'Group AZ',
+              name: selectedVehicle?.vehicleGroupName || '—',
+              groupNo: selectedVehicle?.vehicleGroupName || '',
             },
             customer: {
-              id: payload.booking.customerId,
-              name: `${payload.booking.customer.firstName} ${payload.booking.customer.lastName}`,
+              id: res.result?.customerId || payload.booking.customerId,
+              name: `${payload.booking.customer.firstName} ${payload.booking.customer.lastName}`.trim(),
               email: payload.booking.customer.email,
               mobileNo: payload.booking.customer.mobileNo,
             },
           } as any,
           ...prev,
         ]);
+      }
+
+      // Auto-promote New Customer -> Existing Customer after CreateBooking registers them in Speed
+      if (customerMode === 'new' || !customer.id || customer.id === '—') {
+        const lookupMobile = payload.booking.customer.mobileNo?.trim() || undefined;
+        const lookupEmail = payload.booking.customer.email?.trim() || undefined;
+        let promoted = false;
+
+        if (lookupMobile || lookupEmail) {
+          try {
+            let custRes = await apiService.getCustomerDetail({
+              mobileNo: lookupMobile,
+              email: !lookupMobile ? lookupEmail : undefined,
+            });
+            if ((!custRes.success || !custRes.result) && lookupMobile && lookupEmail) {
+              custRes = await apiService.getCustomerDetail({ email: lookupEmail });
+            }
+            if (custRes.success && custRes.result) {
+              await applyCustomerResultToState(custRes.result, lookupMobile, lookupEmail);
+              promoted = true;
+            }
+          } catch {
+            // fallback to local promotion below
+          }
+        }
+
+        if (!promoted) {
+          const fullName = [payload.booking.customer.firstName, payload.booking.customer.lastName]
+            .filter(Boolean)
+            .join(' ')
+            .trim();
+          const newCustId = res.result?.customerId || res.result?.contactId || payload.booking.customerId;
+          setCustomerMode('existing');
+          setCustomer((prev) => ({
+            ...prev,
+            id: newCustId ? String(newCustId) : prev.id,
+            firstName: payload.booking.customer.firstName || prev.firstName,
+            lastName: payload.booking.customer.lastName || prev.lastName,
+            name: fullName || prev.name,
+            avatarInitials: getInitials(fullName || lookupEmail || 'CU'),
+            mobile: lookupMobile || prev.mobile,
+            email: lookupEmail || prev.email,
+            nationality: payload.booking.customer.nationality || prev.nationality,
+            dateOfBirth: payload.booking.customer.dateOfBirth || prev.dateOfBirth,
+            gender: payload.booking.customer.gender ?? prev.gender,
+            locationId: payload.booking.customer.locationId ?? prev.locationId,
+            address: payload.booking.customer.address ?? prev.address,
+          }));
+        }
       }
 
       const successMsg = `Booking ${assignedNo} created successfully in ERP`;
@@ -1351,38 +1430,19 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         return { success: true, message: `Loaded customer ${displayName}` };
       }
 
-      // Record not found: update customer cleanly with searched email in Email, or searched phone in Mobile
-      setCustomerCards([]);
-      setCustomer({
-        id: '—',
-        tenantId: undefined,
-        firstName: null,
-        lastName: null,
-        name: 'Customer Record Not Found',
-        avatarInitials: '?',
-        isVerified: false,
-        mobile: isEmail ? '—' : trimmed,
-        email: isEmail ? trimmed : '—',
-        contactCategory: null,
-        locationId: null,
-        locationName: undefined,
-        nationality: null,
-        dateOfBirth: null,
-        gender: null,
-        address: null,
-        identityDocuments: [],
-        contactCards: [],
-        preferredLanguage: '—',
-        idLicenseStatus: 'No docs',
-        openTicketsCount: 0,
-        activeRentalNo: mockActiveRental.agreementNo,
-        previousRentalNo: mockPreviousRental.agreementNo,
-      });
+      // Record not found -> switch cleanly to New Customer mode and route to Reservations if on an existing-only tab
+      applyNewCustomerState(
+        isEmail ? undefined : trimmed,
+        isEmail ? trimmed : undefined
+      );
 
       const paramKey = isEmail ? 'email' : 'mobile';
-      navigate(`${location.pathname}?${paramKey}=${encodeURIComponent(trimmed)}`, { replace: true });
+      const targetPath = ['rentals', 'billing', 'operations'].includes(currentPath)
+        ? '/reservations'
+        : location.pathname;
+      navigate(`${targetPath}?${paramKey}=${encodeURIComponent(trimmed)}`, { replace: true });
 
-      return { success: false, message: `No record found for "${trimmed}"` };
+      return { success: false, message: `New customer — no Speed record for "${trimmed}"` };
     } catch {
       return { success: false, message: 'Network or lookup error' };
     } finally {
@@ -1392,16 +1452,18 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const resetCustomer = () => {
     lastFetchedUrlKeyRef.current = null;
-    setCustomer(mockCustomer);
-    setCustomerCards(mockCustomer.contactCards || []);
-    setActiveRental(mockActiveRental);
-    setPreviousRental(mockPreviousRental);
-    setBillingSummary(mockBillingSummary);
-    setReservationQuote(mockReservationQuote);
+    lastLoadedAgreementRef.current = null;
+    setCustomerMode('idle');
+    setCustomer(emptyCustomer);
+    setCustomerCards([]);
+    setBookingResults([]);
+    setAgreementResults([]);
+    setSelectedAgreementVouchers([]);
+    setSelectedInvoiceLines([]);
+    setActiveRental(emptyRental);
+    setPreviousRental(emptyRental);
     setHasSelectedVehicle(false);
     setSelectedVehicle(null);
-    setCaseDetails(mockCaseDetails);
-    setRoadsideAssistance(mockRoadsideAssistance);
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       next.delete('email');
@@ -1623,15 +1685,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return { success: false, message: 'Network or lookup error' };
     }
   };
-
-  const [bookingResults, setBookingResults] = useState<BookingItem[]>([]);
-  const [agreementResults, setAgreementResults] = useState<AgreementItem[]>([]);
-  const [isSearchingBooking, setIsSearchingBooking] = useState(false);
-  const [isSearchingAgreement, setIsSearchingAgreement] = useState(false);
-  const [selectedAgreementVouchers, setSelectedAgreementVouchers] = useState<VoucherItem[]>([]);
-  const [selectedInvoiceLines, setSelectedInvoiceLines] = useState<InvoiceLineItem[]>([]);
-  const [isLoadingBillingAgreement, setIsLoadingBillingAgreement] = useState(false);
-  const lastLoadedAgreementRef = useRef<string | null>(null);
 
   const loadBillingForAgreement = async (
     agreementNo: string,
@@ -1978,6 +2031,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         agentInitials,
         queueName,
         ivrPath,
+        customerMode,
         customer,
         customerCards,
         updateCustomer,
