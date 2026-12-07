@@ -225,30 +225,6 @@ export const FunnelFlowPage: React.FC = () => {
             </span>
           </button>
         </div>
-
-        {/* Quick Actions */}
-        <div className="flex items-center space-x-2 text-xs">
-          <button
-            type="button"
-            onClick={() => setIframeKey((k) => k + 1)}
-            className="flex items-center space-x-1 px-2.5 py-1 text-slate-600 hover:text-blue-600 hover:bg-slate-50 rounded-lg font-medium transition-colors cursor-pointer"
-            title="Reload Frame"
-          >
-            <RefreshCw className="w-3 h-3" />
-            <span className="hidden sm:inline">Reload</span>
-          </button>
-
-          <a
-            href={iframeSrc}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center space-x-1 px-2.5 py-1 text-blue-600 hover:text-blue-700 hover:bg-blue-50 rounded-lg font-medium transition-colors"
-            title="Open in new window"
-          >
-            <span className="hidden sm:inline">Open in Tab</span>
-            <ExternalLink className="w-3 h-3" />
-          </a>
-        </div>
       </div>
 
       {/* VIEW 1: Create Lead Tab (Form commented out, Official FunnelFlow Iframe active) */}

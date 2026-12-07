@@ -536,12 +536,19 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   }, [currentPath, searchParams, setSearchParams]);
 
-  // Route guard: New customers cannot view Rentals, Billing, or Operations before a booking registers them
+  // Route guard: New customers cannot view Rentals/Billing/Operations; existing customers with no rentals redirect from Rentals to Reservations
   useEffect(() => {
     if (customerMode === 'new' && ['rentals', 'billing', 'operations'].includes(currentPath)) {
       navigate(`/reservations${location.search}`, { replace: true });
+    } else if (
+      customerMode === 'existing' &&
+      !isLoadingCustomer &&
+      bookingResults.length === 0 &&
+      currentPath === 'rentals'
+    ) {
+      navigate(`/reservations${location.search}`, { replace: true });
     }
-  }, [customerMode, currentPath, location.search, navigate]);
+  }, [customerMode, isLoadingCustomer, bookingResults.length, currentPath, location.search, navigate]);
 
 
   const lastFetchedUrlKeyRef = useRef<string | null>(null);

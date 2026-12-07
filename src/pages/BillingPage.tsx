@@ -528,7 +528,8 @@ export const BillingPage: React.FC = () => {
               </div>
             </div>
 
-            {/* 3. Available Actions Bar */}
+            {/* 3. Available Actions Bar (Hidden for now) */}
+            {/*
             <div className="bg-white border border-slate-200 rounded p-1.5 shadow-2xs flex flex-wrap items-center gap-1.5 text-[10px]">
               <span className="font-bold text-slate-800 mr-1">Actions:</span>
               <button
@@ -604,6 +605,7 @@ export const BillingPage: React.FC = () => {
                 <span className="text-emerald-700 font-bold ml-2 animate-fade-in">{actionSuccessMsg}</span>
               )}
             </div>
+            */}
 
             {/* 4. Single Clean Tabbed Container for Connected Billing Flow */}
             {isSearchingBooking || isSearchingAgreement || isLoadingBillingAgreement ? (

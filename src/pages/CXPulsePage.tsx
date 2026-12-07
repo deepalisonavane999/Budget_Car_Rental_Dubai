@@ -5,12 +5,7 @@ import {
   CheckCircle2,
   AlertCircle,
   Loader2,
-  ExternalLink,
-  RefreshCw,
-  Clock,
-  ShieldCheck,
   ChevronDown,
-  X,
   User,
   Tag,
   FileText,
@@ -20,10 +15,9 @@ import {
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { apiService } from '../services/apiService';
-import { Badge } from '../components/common/Badge';
 
 export const CXPulsePage: React.FC = () => {
-  const { customer, agentName } = useWorkspace();
+  const { customer } = useWorkspace();
 
   // Active tab: 'create' (Create Ticket) by default, or 'status' (Ticket Status)
   const [activeAction, setActiveAction] = useState<'create' | 'status'>('create');
@@ -45,6 +39,12 @@ export const CXPulsePage: React.FC = () => {
   // Status Lookup Form State
   const [lookupTicketId, setLookupTicketId] = useState('');
   const [lookupError, setLookupError] = useState<string | null>(null);
+  const [isFetchingStatus, setIsFetchingStatus] = useState(false);
+  const [statusResult, setStatusResult] = useState<{
+    success: boolean;
+    message?: string;
+    data?: any;
+  } | null>(null);
 
   // Copy feedback state
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -57,15 +57,7 @@ export const CXPulsePage: React.FC = () => {
       setCopiedKey(null);
     }, 2000);
   };
-  const [isFetchingStatus, setIsFetchingStatus] = useState(false);
-  const [statusResult, setStatusResult] = useState<{
-    success: boolean;
-    message?: string;
-    data?: any;
-  } | null>(null);
 
-  // Iframe state
-  const [iframeKey, setIframeKey] = useState(0);
   const iframeUrl = 'https://cxpulse.agmcgroup.ae/login';
 
   // Sync active customer name
@@ -76,12 +68,10 @@ export const CXPulsePage: React.FC = () => {
         : customer.email && customer.email !== '—'
         ? customer.email.split('@')[0]
         : '';
-    if (validName) {
-      setCustomerName(validName);
-    }
+    setCustomerName(validName);
   }, [customer.name, customer.email]);
 
-  // Handle Create Lead / Ticket Submission
+  // Handle Create Ticket Submission
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const errors: { [key: string]: string } = {};
@@ -99,7 +89,7 @@ export const CXPulsePage: React.FC = () => {
     setCreateResult(null);
 
     const res = await apiService.createCXPulseTicket({
-      customerName: customerName.trim() || 'Valued Customer',
+      customerName: customerName.trim(),
       subject: subject.trim(),
       description: description.trim(),
       priority,
@@ -157,9 +147,8 @@ export const CXPulsePage: React.FC = () => {
 
   return (
     <div className="flex-1 w-full h-full bg-slate-50/70 p-3 flex flex-col overflow-hidden select-text">
-      {/* Top Action Header Bar */}
+      {/* Top Action Switcher Bar */}
       <div className="bg-white border border-slate-200 rounded-xl px-3.5 py-2 flex items-center justify-between shadow-2xs shrink-0 mb-3">
-        {/* The 2 Requested Buttons: 'Create Ticket' & 'Ticket Status' */}
         <div className="inline-flex bg-slate-100 p-1 rounded-lg border border-slate-200/60 space-x-1">
           <button
             type="button"
@@ -187,57 +176,29 @@ export const CXPulsePage: React.FC = () => {
             <span>Ticket Status</span>
           </button>
         </div>
-
-        {/* Right: Quick actions for the embedded portal (Only when Create Ticket is active) */}
-        {activeAction === 'create' && (
-          <div className="flex items-center space-x-2 text-xs">
-            <button
-              type="button"
-              onClick={() => setIframeKey((k) => k + 1)}
-              className="flex items-center space-x-1 px-2.5 py-1 text-slate-600 hover:text-blue-600 hover:bg-slate-50 rounded-lg font-medium transition-colors cursor-pointer"
-              title="Reload Frame"
-            >
-              <RefreshCw className="w-3 h-3" />
-              <span className="hidden sm:inline">Reload</span>
-            </button>
-
-            <a
-              href={iframeUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center space-x-1 px-2.5 py-1 text-blue-600 hover:text-blue-700 hover:bg-blue-50 rounded-lg font-medium transition-colors"
-              title="Open in new window"
-            >
-              <span className="hidden sm:inline">Open in Tab</span>
-              <ExternalLink className="w-3 h-3" />
-            </a>
-          </div>
-        )}
       </div>
 
-      {/* Action Drawer 1: Create Lead / Ticket Form */}
+      {/* VIEW 1: Side-by-Side Split (Left: Create Ticket Form, Right: Full-Height CXPulse Portal) */}
       {activeAction === 'create' && (
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs mb-3 animate-fade-in shrink-0">
-          {/* Header */}
-          <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-100">
-            <div className="flex items-center space-x-2.5">
-              <div className="w-7 h-7 rounded-lg bg-blue-50 border border-blue-200/80 flex items-center justify-center text-blue-600 shadow-2xs">
-                <UserPlus className="w-3.5 h-3.5" />
+        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3 overflow-y-auto lg:overflow-hidden animate-fade-in">
+          {/* Left Panel: Structured Create Ticket Form */}
+          <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl shadow-2xs flex flex-col min-h-0 overflow-hidden">
+            {/* Card Header */}
+            <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between shrink-0">
+              <div className="flex items-center space-x-2.5 min-w-0">
+                <div className="w-7 h-7 rounded-lg bg-blue-50 border border-blue-200/80 flex items-center justify-center text-blue-600 shrink-0">
+                  <UserPlus className="w-3.5 h-3.5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-xs font-bold text-slate-900 tracking-tight truncate">
+                    Create CXPulse Ticket
+                  </h3>
+                  <p className="text-[10px] text-slate-500 truncate">
+                    Log customer inquiries or support requests
+                  </p>
+                </div>
               </div>
-              <div>
-                <h3 className="text-xs font-bold text-slate-900 tracking-tight">
-                  Create CXPulse Ticket
-                </h3>
-                <p className="text-[10px] text-slate-500">
-                  Log customer grievances, inquiries, or support requests directly into CXPulse
-                </p>
-              </div>
-            </div>
 
-            <div className="flex items-center space-x-2">
-              <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
-                Agent: <span className="font-semibold text-slate-800 ml-1">{agentName || 'Agent'}</span>
-              </span>
               {(customerName || subject || description) && (
                 <button
                   type="button"
@@ -248,7 +209,7 @@ export const CXPulsePage: React.FC = () => {
                     setFormErrors({});
                     setCreateResult(null);
                   }}
-                  className="flex items-center space-x-1 text-[10px] text-slate-400 hover:text-slate-600 px-2 py-0.5 rounded hover:bg-slate-50 transition-colors cursor-pointer"
+                  className="flex items-center space-x-1 text-[10px] text-slate-400 hover:text-slate-600 px-2 py-1 rounded hover:bg-slate-50 transition-colors cursor-pointer shrink-0"
                   title="Reset form fields"
                 >
                   <RotateCcw className="w-3 h-3" />
@@ -256,136 +217,138 @@ export const CXPulsePage: React.FC = () => {
                 </button>
               )}
             </div>
-          </div>
 
-          <form onSubmit={handleCreateSubmit} className="space-y-3">
-            {/* Form Fields Grid: 2 balanced rows */}
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-              {/* Customer Name (4 cols) */}
-              <div className="sm:col-span-4">
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                  Customer Name <span className="text-rose-500 font-bold">*</span>
-                </label>
-                <div className="relative">
-                  <User className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2 pointer-events-none" />
-                  <input
-                    type="text"
-                    required
-                    value={customerName}
-                    onChange={(e) => {
-                      setCustomerName(e.target.value);
-                      if (formErrors.customerName) setFormErrors((p) => ({ ...p, customerName: '' }));
-                    }}
-                    placeholder="Customer full name"
-                    className={`w-full text-xs pl-8 pr-3 py-1.5 bg-slate-50/60 border rounded-lg transition-all focus:bg-white focus:outline-hidden ${
-                      formErrors.customerName
-                        ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
-                        : 'border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100'
-                    }`}
-                  />
+            {/* Form Body + Pinned Footer */}
+            <form onSubmit={handleCreateSubmit} className="flex-1 min-h-0 flex flex-col">
+              <div className="flex-1 overflow-y-auto p-4 space-y-3">
+                {/* Customer Name */}
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    Customer Name <span className="text-rose-500 font-bold">*</span>
+                  </label>
+                  <div className="relative">
+                    <User className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2 pointer-events-none" />
+                    <input
+                      type="text"
+                      required
+                      value={customerName}
+                      onChange={(e) => {
+                        setCustomerName(e.target.value);
+                        if (formErrors.customerName) setFormErrors((p) => ({ ...p, customerName: '' }));
+                      }}
+                      placeholder="Customer name"
+                      className={`w-full text-xs pl-8 pr-3 py-1.5 bg-slate-50/60 border rounded-lg transition-all focus:bg-white focus:outline-hidden ${
+                        formErrors.customerName
+                          ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
+                          : 'border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100'
+                      }`}
+                    />
+                  </div>
                 </div>
-              </div>
 
-              {/* Subject (8 cols) */}
-              <div className="sm:col-span-8">
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                  Subject / Summary <span className="text-rose-500 font-bold">*</span>
-                </label>
-                <div className="relative">
-                  <Tag className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2 pointer-events-none" />
-                  <input
-                    type="text"
-                    required
-                    value={subject}
-                    onChange={(e) => {
-                      setSubject(e.target.value);
-                      if (formErrors.subject) setFormErrors((p) => ({ ...p, subject: '' }));
-                    }}
-                    placeholder="e.g. Deposit Refund Status or Booking Modification Inquiry"
-                    className={`w-full text-xs pl-8 pr-3 py-1.5 bg-slate-50/60 border rounded-lg transition-all focus:bg-white focus:outline-hidden ${
-                      formErrors.subject
-                        ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
-                        : 'border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100'
-                    }`}
-                  />
+                {/* Subject */}
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    Subject <span className="text-rose-500 font-bold">*</span>
+                  </label>
+                  <div className="relative">
+                    <Tag className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2 pointer-events-none" />
+                    <input
+                      type="text"
+                      required
+                      value={subject}
+                      onChange={(e) => {
+                        setSubject(e.target.value);
+                        if (formErrors.subject) setFormErrors((p) => ({ ...p, subject: '' }));
+                      }}
+                      placeholder="Subject"
+                      className={`w-full text-xs pl-8 pr-3 py-1.5 bg-slate-50/60 border rounded-lg transition-all focus:bg-white focus:outline-hidden ${
+                        formErrors.subject
+                          ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
+                          : 'border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100'
+                      }`}
+                    />
+                  </div>
                 </div>
-              </div>
 
-              {/* Priority Dropdown (4 cols) */}
-              <div className="sm:col-span-4">
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                  Priority
-                </label>
-                <div className="relative">
-                  <AlertCircle className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2 pointer-events-none" />
-                  <select
-                    value={priority}
-                    onChange={(e) => setPriority(e.target.value as 'low' | 'medium' | 'high')}
-                    className="w-full text-xs pl-8 pr-7 py-1.5 bg-slate-50/60 border border-slate-300 rounded-lg text-slate-800 font-medium focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all appearance-none cursor-pointer outline-hidden"
-                  >
-                    <option value="low">Low</option>
-                    <option value="medium">Medium</option>
-                    <option value="high">High</option>
-                  </select>
-                  <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-2 pointer-events-none" />
+                {/* Priority */}
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    Priority
+                  </label>
+                  <div className="relative">
+                    <AlertCircle className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2 pointer-events-none" />
+                    <select
+                      value={priority}
+                      onChange={(e) => setPriority(e.target.value as 'low' | 'medium' | 'high')}
+                      className="w-full text-xs pl-8 pr-7 py-1.5 bg-slate-50/60 border border-slate-300 rounded-lg text-slate-800 font-medium focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all appearance-none cursor-pointer outline-hidden"
+                    >
+                      <option value="low">Low</option>
+                      <option value="medium">Medium</option>
+                      <option value="high">High</option>
+                    </select>
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-2 pointer-events-none" />
+                  </div>
                 </div>
-              </div>
 
-              {/* Description / Details (8 cols) */}
-              <div className="sm:col-span-8">
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                  Description / Complaint Details <span className="text-rose-500 font-bold">*</span>
-                </label>
-                <div className="relative">
-                  <FileText className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2 pointer-events-none" />
-                  <textarea
-                    rows={2}
-                    required
-                    value={description}
-                    onChange={(e) => {
-                      setDescription(e.target.value);
-                      if (formErrors.description) setFormErrors((p) => ({ ...p, description: '' }));
-                    }}
-                    placeholder="Enter detailed description of complaint or customer inquiry..."
-                    className={`w-full text-xs pl-8 pr-3 py-1.5 bg-slate-50/60 border rounded-lg transition-all focus:bg-white focus:outline-hidden resize-none ${
-                      formErrors.description
-                        ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
-                        : 'border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100'
-                    }`}
-                  />
+                {/* Description */}
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    Description <span className="text-rose-500 font-bold">*</span>
+                  </label>
+                  <div className="relative">
+                    <FileText className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2 pointer-events-none" />
+                    <textarea
+                      rows={5}
+                      required
+                      value={description}
+                      onChange={(e) => {
+                        setDescription(e.target.value);
+                        if (formErrors.description) setFormErrors((p) => ({ ...p, description: '' }));
+                      }}
+                      placeholder="Description"
+                      className={`w-full text-xs pl-8 pr-3 py-1.5 bg-slate-50/60 border rounded-lg transition-all focus:bg-white focus:outline-hidden resize-none ${
+                        formErrors.description
+                          ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
+                          : 'border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100'
+                      }`}
+                    />
+                  </div>
                 </div>
-              </div>
-            </div>
 
-            {/* Submit Action Footer */}
-            <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-              <div className="text-xs">
+                {/* Result Banner */}
                 {createResult && (
                   <div
-                    className={`flex items-center space-x-2 font-medium px-2.5 py-1 rounded-lg ${
-                      createResult.success ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'
+                    className={`flex items-center justify-between gap-2 text-xs font-medium px-3 py-2 rounded-lg ${
+                      createResult.success
+                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                        : 'bg-rose-50 text-rose-700 border border-rose-200'
                     }`}
                   >
-                    {createResult.success ? (
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    ) : (
-                      <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                    )}
-                    <span className="select-text font-semibold">{createResult.message}</span>
+                    <div className="flex items-center space-x-2 min-w-0">
+                      {createResult.success ? (
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      ) : (
+                        <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                      )}
+                      <span className="select-text font-semibold truncate">{createResult.message}</span>
+                    </div>
                     {createResult.success && (
                       <button
                         type="button"
                         onClick={() => {
-                          const tNo = createResult.ticketNumber || createResult.message.replace(/^Ticket\s*/, '').trim();
+                          const tNo =
+                            createResult.ticketNumber ||
+                            createResult.message.replace(/^Ticket\s*/, '').trim();
                           handleCopy(tNo, 'created-ticket');
                         }}
-                        className="p-1 rounded-md bg-white hover:bg-emerald-100 text-emerald-700 border border-emerald-300 transition-all shadow-2xs cursor-pointer flex items-center justify-center"
+                        className="p-1 rounded-md bg-white hover:bg-emerald-100 text-emerald-700 border border-emerald-300 transition-all cursor-pointer shrink-0"
                         title="Copy ticket number"
                       >
                         {copiedKey === 'created-ticket' ? (
                           <Check className="w-3.5 h-3.5 text-emerald-600" />
                         ) : (
-                          <Copy className="w-3.5 h-3.5 text-emerald-600 hover:text-emerald-800" />
+                          <Copy className="w-3.5 h-3.5 text-emerald-600" />
                         )}
                       </button>
                     )}
@@ -393,31 +356,43 @@ export const CXPulsePage: React.FC = () => {
                 )}
               </div>
 
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-lg text-xs font-bold transition-all shadow-xs flex items-center space-x-1.5 cursor-pointer ml-auto"
-              >
-                {isSubmitting ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Submitting...</span>
-                  </>
-                ) : (
-                  <>
-                    <UserPlus className="w-3.5 h-3.5" />
-                    <span>Create Ticket</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </form>
+              {/* Pinned Submit Footer */}
+              <div className="px-4 py-3 border-t border-slate-100 bg-slate-50/60 shrink-0">
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="w-full py-2 px-4 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-lg text-xs font-bold transition-all shadow-xs flex items-center justify-center space-x-1.5 cursor-pointer"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Loading...</span>
+                    </>
+                  ) : (
+                    <>
+                      <UserPlus className="w-3.5 h-3.5" />
+                      <span>Create Ticket</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+
+          {/* Right Panel: Full-Height CXPulse Portal */}
+          <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden min-h-[420px] lg:min-h-0 flex flex-col">
+            <iframe
+              src={iframeUrl}
+              title="CX Pulse"
+              className="w-full h-full flex-1 border-0"
+            />
+          </div>
         </div>
       )}
 
-      {/* Action Drawer 2: Ticket Status Lookup Form */}
+      {/* VIEW 2: Ticket Status Lookup */}
       {activeAction === 'status' && (
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs mb-3 animate-fade-in flex-1 overflow-y-auto">
+        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs animate-fade-in flex-1 overflow-y-auto">
           <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-100">
             <div className="flex items-center space-x-2.5">
               <div className="w-7 h-7 rounded-lg bg-blue-50 border border-blue-200/80 flex items-center justify-center text-blue-600 shadow-2xs">
@@ -446,7 +421,7 @@ export const CXPulsePage: React.FC = () => {
                     setLookupTicketId(e.target.value);
                     if (lookupError) setLookupError(null);
                   }}
-                  placeholder="e.g. TKT-2026-11-0019 or TKT-2026-09-0003"
+                  placeholder="Ticket ID"
                   className={`w-full text-xs pl-8 pr-3 py-1.5 bg-slate-50/60 border rounded-lg font-mono transition-all focus:bg-white focus:outline-hidden ${
                     lookupError
                       ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
@@ -462,7 +437,7 @@ export const CXPulsePage: React.FC = () => {
                 {isFetchingStatus ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Checking...</span>
+                    <span>Loading...</span>
                   </>
                 ) : (
                   <>
@@ -509,8 +484,8 @@ export const CXPulsePage: React.FC = () => {
                     <span className="text-[10px] text-slate-400 uppercase font-bold tracking-wide block">
                       Status
                     </span>
-                    <span className="font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 inline-block text-[11px]">
-                      {statusResult.data.status || 'Active'}
+                    <span className="font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 inline-block text-[11px] mt-0.5">
+                      {statusResult.data.status || '—'}
                     </span>
                   </div>
 
@@ -518,8 +493,8 @@ export const CXPulsePage: React.FC = () => {
                     <span className="text-[10px] text-slate-400 uppercase font-bold tracking-wide block">
                       Priority
                     </span>
-                    <span className="font-semibold text-slate-700 capitalize text-[11px]">
-                      {statusResult.data.priority || 'High'}
+                    <span className="font-semibold text-slate-700 capitalize text-[11px] block mt-0.5">
+                      {statusResult.data.priority || '—'}
                     </span>
                   </div>
 
@@ -527,8 +502,8 @@ export const CXPulsePage: React.FC = () => {
                     <span className="text-[10px] text-slate-400 uppercase font-bold tracking-wide block">
                       Department
                     </span>
-                    <span className="font-semibold text-slate-700 uppercase text-[11px]">
-                      {statusResult.data.department || 'CRM'}
+                    <span className="font-semibold text-slate-700 uppercase text-[11px] block mt-0.5">
+                      {statusResult.data.department || '—'}
                     </span>
                   </div>
 
@@ -536,7 +511,11 @@ export const CXPulsePage: React.FC = () => {
                     <span className="text-[10px] text-slate-400 uppercase font-bold tracking-wide block">
                       SLA Status
                     </span>
-                    <span className={`font-semibold ${statusResult.data.slaBreached ? 'text-rose-600' : 'text-emerald-600'}`}>
+                    <span
+                      className={`font-semibold block mt-0.5 ${
+                        statusResult.data.slaBreached ? 'text-rose-600' : 'text-emerald-600'
+                      }`}
+                    >
                       {statusResult.data.slaBreached ? 'Breached' : 'On Target'}
                     </span>
                   </div>
@@ -549,20 +528,6 @@ export const CXPulsePage: React.FC = () => {
               )}
             </div>
           )}
-        </div>
-      )}
-
-      {/* Embedded Iframe Below that - Only displayed on 'Create Ticket' */}
-      {activeAction === 'create' && (
-        <div className="flex-1 w-full h-full bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden relative">
-          <iframe
-            key={iframeKey}
-            src={iframeUrl}
-            title="CX Pulse"
-            height="100%"
-            width="100%"
-            style={{ overflow: 'auto', border: 'none', minHeight: '100%' }}
-          />
         </div>
       )}
     </div>

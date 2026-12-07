@@ -27,6 +27,7 @@ export const NavigationTabs: React.FC = () => {
     isLoadingCustomer,
     customer,
     customerMode,
+    bookingResults,
     searchBookingOrAgreement,
     executeBookingFilter,
     executeAgreementFilter,
@@ -73,7 +74,13 @@ export const NavigationTabs: React.FC = () => {
     { id: 'cx-pulse', label: 'CX Pulse', icon: Activity, existingOnly: false },
     { id: 'funnel-flow', label: 'Funnel Flow', icon: GitFork, existingOnly: false },
   ];
-  const tabs = customerMode === 'new' ? allTabs.filter((t) => !t.existingOnly) : allTabs;
+  const hideRentalsForEmptyExisting =
+    customerMode === 'existing' && !isLoadingCustomer && bookingResults.length === 0;
+  const tabs = allTabs.filter((t) => {
+    if (customerMode === 'new' && t.existingOnly) return false;
+    if (hideRentalsForEmptyExisting && t.id === 'rentals') return false;
+    return true;
+  });
 
   // Standard Customer Search
   const handleSearchSubmit = async (e: React.FormEvent) => {
@@ -136,26 +143,8 @@ export const NavigationTabs: React.FC = () => {
 
   return (
     <div className="relative flex items-center justify-between border-b border-slate-200 bg-white h-9 px-3 shrink-0 select-none shadow-2xs">
-      {/* Flush Left: Customer ID */}
-      <div className="flex items-center space-x-2">
-        {customerMode === 'existing' && customer.id && customer.id !== '—' && (
-          <span className="text-[10px] font-bold tracking-wider text-slate-400 uppercase hidden lg:inline select-text">
-            Customer:{' '}
-            <span
-              onClick={() => {
-                const clean = String(customer.id).replace(/\D/g, '');
-                navigator.clipboard.writeText(clean);
-                setBookingFeedback('ID copied!');
-                setTimeout(() => setBookingFeedback(null), 2000);
-              }}
-              className="text-slate-800 font-mono select-text cursor-pointer hover:text-blue-600 transition-colors"
-              title="Click to copy Customer ID"
-            >
-              #{customer.id}
-            </span>
-          </span>
-        )}
-      </div>
+      {/* Flush Left Spacer */}
+      <div className="flex items-center space-x-2" />
 
       {/* Center: Module Tabs */}
       <div className="flex items-center space-x-1 h-full">
