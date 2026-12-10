@@ -27,7 +27,7 @@ export const NavigationTabs: React.FC = () => {
     isLoadingCustomer,
     customer,
     customerMode,
-    bookingResults,
+    agreementResults,
     searchBookingOrAgreement,
     executeBookingFilter,
     executeAgreementFilter,
@@ -44,8 +44,9 @@ export const NavigationTabs: React.FC = () => {
   const [filterStatus, setFilterStatus] = useState<string>('NA');
   const [filterCustomerId, setFilterCustomerId] = useState<string>('');
   const [filterConfirmationNo, setFilterConfirmationNo] = useState<string>('');
-  const [filterFromDate, setFilterFromDate] = useState<any>();
-  const [filterToDate, setFilterToDate] = useState<any>();
+  const [filterFromDate, setFilterFromDate] = useState<string>('');
+  const [filterToDate, setFilterToDate] = useState<string>('');
+  const [filterDateError, setFilterDateError] = useState<string | null>(null);
   const [bookingFeedback, setBookingFeedback] = useState<string | null>(null);
 
   const filterRef = useRef<HTMLDivElement>(null);
@@ -75,12 +76,17 @@ export const NavigationTabs: React.FC = () => {
     { id: 'funnel-flow', label: 'Funnel Flow', icon: GitFork, existingOnly: false },
   ];
   const hideRentalsForEmptyExisting =
-    customerMode === 'existing' && !isLoadingCustomer && bookingResults.length === 0;
-  const tabs = allTabs.filter((t) => {
-    if (customerMode === 'new' && t.existingOnly) return false;
-    if (hideRentalsForEmptyExisting && t.id === 'rentals') return false;
-    return true;
-  });
+    customerMode === 'existing' && !isLoadingCustomer && agreementResults.length === 0;
+  const isPendingRedirect =
+    (customerMode === 'new' && ['rentals', 'billing', 'operations'].includes(activeNavTab)) ||
+    (customerMode === 'existing' && agreementResults.length === 0 && activeNavTab === 'rentals');
+  const tabs = isLoadingCustomer || isPendingRedirect
+    ? []
+    : allTabs.filter((t) => {
+        if (customerMode === 'new' && t.existingOnly) return false;
+        if (hideRentalsForEmptyExisting && t.id === 'rentals') return false;
+        return true;
+      });
 
   // Standard Customer Search
   const handleSearchSubmit = async (e: React.FormEvent) => {
@@ -121,6 +127,17 @@ export const NavigationTabs: React.FC = () => {
   };
 
   const handleApplyFilters = async () => {
+    if (!filterFromDate || !filterToDate) {
+      setFilterDateError('Please select both From Date and To Date.');
+      setIsFilterOpen(true);
+      return;
+    }
+    if (filterToDate < filterFromDate) {
+      setFilterDateError('To Date must be on or after From Date.');
+      setIsFilterOpen(true);
+      return;
+    }
+    setFilterDateError(null);
     setBookingFeedback(null);
     const parsedId = parseInt(filterCustomerId.trim(), 10);
     // Only pass customerId if explicitly specified; otherwise send 0 (do not auto-inject current customer)
@@ -132,8 +149,8 @@ export const NavigationTabs: React.FC = () => {
       bookingNo: bookingQuery.trim() || undefined,
       bookingConfirmationNumber: filterConfirmationNo.trim() || undefined,
       status: filterStatus && filterStatus !== 'all' ? filterStatus : 'NA',
-      fromDate: filterFromDate ? `${filterFromDate}T00:00:00` : undefined,
-      toDate: filterToDate ? `${filterToDate}T23:59:59` : undefined,
+      fromDate: `${filterFromDate}T00:00:00`,
+      toDate: `${filterToDate}T23:59:59`,
     });
 
     setBookingFeedback(res.message);
@@ -285,25 +302,48 @@ export const NavigationTabs: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="text-[9px] text-slate-500 font-semibold block mb-0.5">From Date</label>
+                    <label className="text-[9px] text-slate-500 font-semibold block mb-0.5">
+                      From Date <span className="text-rose-500">*</span>
+                    </label>
                     <input
                       type="date"
-                      value={filterFromDate || ''}
-                      onChange={(e) => setFilterFromDate(e.target.value)}
-                      className="w-full px-1 py-0.5 bg-slate-50 border border-slate-300 rounded text-[10px]"
+                      required
+                      value={filterFromDate}
+                      onChange={(e) => {
+                        setFilterFromDate(e.target.value);
+                        if (filterDateError) setFilterDateError(null);
+                      }}
+                      className={`w-full px-1 py-0.5 bg-slate-50 border rounded text-[10px] ${
+                        filterDateError && !filterFromDate ? 'border-rose-400 bg-rose-50/40' : 'border-slate-300'
+                      }`}
                     />
                   </div>
 
                   <div>
-                    <label className="text-[9px] text-slate-500 font-semibold block mb-0.5">To Date</label>
+                    <label className="text-[9px] text-slate-500 font-semibold block mb-0.5">
+                      To Date <span className="text-rose-500">*</span>
+                    </label>
                     <input
                       type="date"
-                      value={filterToDate || ''}
-                      onChange={(e) => setFilterToDate(e.target.value)}
-                      className="w-full px-1 py-0.5 bg-slate-50 border border-slate-300 rounded text-[10px]"
+                      required
+                      min={filterFromDate || undefined}
+                      value={filterToDate}
+                      onChange={(e) => {
+                        setFilterToDate(e.target.value);
+                        if (filterDateError) setFilterDateError(null);
+                      }}
+                      className={`w-full px-1 py-0.5 bg-slate-50 border rounded text-[10px] ${
+                        filterDateError && (!filterToDate || filterToDate < filterFromDate)
+                          ? 'border-rose-400 bg-rose-50/40'
+                          : 'border-slate-300'
+                      }`}
                     />
                   </div>
                 </div>
+
+                {filterDateError && (
+                  <p className="text-[10px] font-medium text-rose-600">{filterDateError}</p>
+                )}
 
                 <div className="flex items-center justify-between pt-1 border-t border-slate-100">
                   <button
@@ -314,6 +354,7 @@ export const NavigationTabs: React.FC = () => {
                       setFilterStatus('NA');
                       setFilterFromDate('');
                       setFilterToDate('');
+                      setFilterDateError(null);
                     }}
                     className="text-[10px] text-slate-500 hover:text-slate-700 underline cursor-pointer"
                   >

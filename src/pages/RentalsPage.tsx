@@ -6,7 +6,7 @@ import {
 import { useWorkspace } from '../context/WorkspaceContext';
 import { Badge } from '../components/common/Badge';
 import { CommunicationDock } from '../components/communication/CommunicationDock';
-import { BookingItem } from '../services/apiService';
+import { AgreementItem } from '../services/apiService';
 
 const formatDateTime = (iso?: string | null): string => {
   if (!iso) return '—';
@@ -31,10 +31,13 @@ const getStatusVariant = (status?: string | null): 'green' | 'amber' | 'red' | '
   return 'gray';
 };
 
-const getAgreementLabel = (item: BookingItem): string =>
+const isAgreementOpen = (item: AgreementItem): boolean =>
+  (item.agreementStatus || '').trim().toLowerCase() === 'open';
+
+const getAgreementLabel = (item: AgreementItem): string =>
   item.agreementNo || item.bookingNo || `#${item.id}`;
 
-const getVehicleTitle = (item: BookingItem): string => {
+const getVehicleTitle = (item: AgreementItem): string => {
   const makeModel = [item.vehicle?.make, item.vehicle?.model].filter(Boolean).join(' ').trim();
   if (makeModel) return makeModel;
   return (
@@ -45,7 +48,7 @@ const getVehicleTitle = (item: BookingItem): string => {
   );
 };
 
-const getVehicleGroupSubtitle = (item: BookingItem, title: string): string => {
+const getVehicleGroupSubtitle = (item: AgreementItem, title: string): string => {
   const groupName = item.vehicleGroup?.name || item.vehicleGroup?.description || '';
   if (groupName && groupName.toLowerCase() !== title.toLowerCase()) {
     return groupName;
@@ -53,135 +56,131 @@ const getVehicleGroupSubtitle = (item: BookingItem, title: string): string => {
   return '';
 };
 
-const getPlateNo = (item: BookingItem): string =>
+const getPlateNo = (item: AgreementItem): string =>
   item.vehicle?.plateNo || (item as any).plateNo || '';
 
-const getPickupLocation = (item: BookingItem): string =>
+const getPickupLocation = (item: AgreementItem): string =>
   item.pickupLocation || item.location || '';
 
-const getReturnLocation = (item: BookingItem): string =>
+const getReturnLocation = (item: AgreementItem): string =>
   item.closingLocation || item.returnLocation || item.location || '';
 
 export const RentalsPage: React.FC = () => {
   const {
-    bookingResults,
+    agreementResults,
     commMode,
   } = useWorkspace();
-  const [selectedRentalModal, setSelectedRentalModal] = useState<BookingItem | null>(null);
+  const [selectedRentalModal, setSelectedRentalModal] = useState<AgreementItem | null>(null);
 
-  const activeBooking: BookingItem | null = bookingResults[0] || null;
-  const previousBookings: BookingItem[] = bookingResults.slice(1);
+  const activeAgreements: AgreementItem[] = agreementResults.filter(isAgreementOpen);
+  const previousAgreements: AgreementItem[] = agreementResults.filter((a) => !isAgreementOpen(a));
 
   return (
     <div className="flex-1 flex flex-col justify-start overflow-y-auto p-2 space-y-2 animate-fade-in select-text">
-      {/* Upper Area: Rental Agreement Cards */}
+      {/* Upper Area: Rental Agreement Cards (Source: GetAgreementByDifferentFilters; Open = Active, else = Previous) */}
       <div className="space-y-2 shrink-0">
-        {/* 1. Active Rental Card (1st item from GetBookingByDifferentFilters) */}
-        <div className="bg-white border border-slate-200 rounded p-2.5 shadow-2xs">
-          {activeBooking ? (
-            <>
-              {/* Card Header */}
-              <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
-                <div className="flex items-center space-x-2">
-                  <h2 className="text-xs font-bold text-slate-900 tracking-tight">
-                    Active Rental — {getAgreementLabel(activeBooking)}
-                  </h2>
-                  <Badge
-                    variant={getStatusVariant(activeBooking.agreementStatus || activeBooking.bookingStatus)}
-                    className="text-[10px] py-0 px-1.5"
-                  >
-                    {activeBooking.agreementStatus || activeBooking.bookingStatus || 'Open'}
-                  </Badge>
+        {/* 1. Active Rental Card(s) (agreementStatus === 'Open') — hidden when none */}
+        {activeAgreements.length > 0 &&
+          activeAgreements.map((activeAgreement) => {
+            const vehicleTitle = getVehicleTitle(activeAgreement);
+            const vehicleSub = getVehicleGroupSubtitle(activeAgreement, vehicleTitle);
+            const plate = getPlateNo(activeAgreement);
+            const pickupLoc = getPickupLocation(activeAgreement);
+            const returnLoc = getReturnLocation(activeAgreement);
+            const days = calcDays(activeAgreement.startDate, activeAgreement.endDate);
+
+            return (
+              <div
+                key={activeAgreement.id || getAgreementLabel(activeAgreement)}
+                className="bg-white border border-slate-200 rounded p-2.5 shadow-2xs"
+              >
+                {/* Card Header */}
+                <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
+                  <div className="flex items-center space-x-2">
+                    <h2 className="text-xs font-bold text-slate-900 tracking-tight">
+                      Active Rental — {getAgreementLabel(activeAgreement)}
+                    </h2>
+                    <Badge
+                      variant={getStatusVariant(activeAgreement.agreementStatus)}
+                      className="text-[10px] py-0 px-1.5"
+                    >
+                      {activeAgreement.agreementStatus || 'Open'}
+                    </Badge>
+                  </div>
+
+                  <div className="flex items-center space-x-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedRentalModal(activeAgreement)}
+                      className="px-2 py-0.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 rounded text-[10px] font-semibold flex items-center space-x-1 transition-colors cursor-pointer"
+                    >
+                      <FileText className="w-3 h-3 text-slate-500" />
+                      <span>Agreement Details</span>
+                    </button>
+                  </div>
                 </div>
 
-                <div className="flex items-center space-x-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedRentalModal(activeBooking)}
-                    className="px-2 py-0.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 rounded text-[10px] font-semibold flex items-center space-x-1 transition-colors cursor-pointer"
-                  >
-                    <FileText className="w-3 h-3 text-slate-500" />
-                    <span>Agreement Details</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Card Content Grid */}
-              {(() => {
-                const vehicleTitle = getVehicleTitle(activeBooking);
-                const vehicleSub = getVehicleGroupSubtitle(activeBooking, vehicleTitle);
-                const plate = getPlateNo(activeBooking);
-                const pickupLoc = getPickupLocation(activeBooking);
-                const returnLoc = getReturnLocation(activeBooking);
-                const days = calcDays(activeBooking.startDate, activeBooking.endDate);
-
-                return (
-                  <div className="grid grid-cols-12 gap-2 items-center pt-1.5 text-[11px]">
-                    {/* Vehicle & Plate */}
-                    <div className="col-span-4 flex items-center space-x-2.5 min-w-0">
-                      <div className="w-10 h-9 bg-blue-50 text-blue-600 rounded flex items-center justify-center border border-blue-100 shrink-0">
-                        <Car className="w-4 h-4" />
-                      </div>
-                      <div className="leading-tight min-w-0">
-                        <h3 className="font-bold text-slate-900 text-xs truncate">
-                          {vehicleTitle}
-                        </h3>
-                        {vehicleSub && (
-                          <p className="text-slate-500 text-[10px] truncate">{vehicleSub}</p>
-                        )}
-                        {plate && (
-                          <span className="inline-block mt-0.5 px-1 py-0 bg-slate-100 text-slate-700 font-mono text-[9px] rounded border border-slate-200">
-                            {plate}
-                          </span>
-                        )}
-                      </div>
+                {/* Card Content Grid */}
+                <div className="grid grid-cols-12 gap-2 items-center pt-1.5 text-[11px]">
+                  {/* Vehicle & Plate */}
+                  <div className="col-span-4 flex items-center space-x-2.5 min-w-0">
+                    <div className="w-10 h-9 bg-blue-50 text-blue-600 rounded flex items-center justify-center border border-blue-100 shrink-0">
+                      <Car className="w-4 h-4" />
                     </div>
-
-                    {/* Pick-up Date & Location */}
-                    <div className="col-span-3 leading-tight border-l border-slate-100 pl-2 min-w-0">
-                      <span className="text-[9px] text-slate-400 block">Pick-up Date</span>
-                      <div className="font-bold text-slate-800 text-[11px]">
-                        {formatDateTime(activeBooking.startDate)}
-                      </div>
-                      {pickupLoc && (
-                        <div className="text-slate-500 text-[10px] truncate" title={pickupLoc}>
-                          {pickupLoc}
-                        </div>
+                    <div className="leading-tight min-w-0">
+                      <h3 className="font-bold text-slate-900 text-xs truncate">
+                        {vehicleTitle}
+                      </h3>
+                      {vehicleSub && (
+                        <p className="text-slate-500 text-[10px] truncate">{vehicleSub}</p>
                       )}
-                    </div>
-
-                    {/* Return Date & Location */}
-                    <div className="col-span-3 leading-tight border-l border-slate-100 pl-2 min-w-0">
-                      <span className="text-[9px] text-slate-400 block">Return Date</span>
-                      <div className="font-bold text-slate-800 text-[11px]">
-                        {formatDateTime(activeBooking.endDate)}
-                      </div>
-                      {returnLoc && (
-                        <div className="text-slate-500 text-[10px] truncate" title={returnLoc}>
-                          {returnLoc}
-                        </div>
+                      {plate && (
+                        <span className="inline-block mt-0.5 px-1 py-0 bg-slate-100 text-slate-700 font-mono text-[9px] rounded border border-slate-200">
+                          {plate}
+                        </span>
                       )}
-                    </div>
-
-                    {/* Period */}
-                    <div className="col-span-2 leading-tight border-l border-slate-100 pl-2">
-                      <span className="text-[9px] text-slate-400 block">Period</span>
-                      <span className="font-bold text-slate-900 text-[11px]">
-                        {days} {days === 1 ? 'day' : 'days'}
-                      </span>
                     </div>
                   </div>
-                );
-              })()}
-            </>
-          ) : (
-            <div className="py-4 text-center text-slate-400 text-xs">
-              No active rental found.
-            </div>
-          )}
-        </div>
 
-        {/* 2. Previous Rentals (Remaining items from GetBookingByDifferentFilters) */}
+                  {/* Pick-up Date & Location */}
+                  <div className="col-span-3 leading-tight border-l border-slate-100 pl-2 min-w-0">
+                    <span className="text-[9px] text-slate-400 block">Pick-up Date</span>
+                    <div className="font-bold text-slate-800 text-[11px]">
+                      {formatDateTime(activeAgreement.startDate)}
+                    </div>
+                    {pickupLoc && (
+                      <div className="text-slate-500 text-[10px] truncate" title={pickupLoc}>
+                        {pickupLoc}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Return Date & Location */}
+                  <div className="col-span-3 leading-tight border-l border-slate-100 pl-2 min-w-0">
+                    <span className="text-[9px] text-slate-400 block">Return Date</span>
+                    <div className="font-bold text-slate-800 text-[11px]">
+                      {formatDateTime(activeAgreement.endDate)}
+                    </div>
+                    {returnLoc && (
+                      <div className="text-slate-500 text-[10px] truncate" title={returnLoc}>
+                        {returnLoc}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Period */}
+                  <div className="col-span-2 leading-tight border-l border-slate-100 pl-2">
+                    <span className="text-[9px] text-slate-400 block">Period</span>
+                    <span className="font-bold text-slate-900 text-[11px]">
+                      {days} {days === 1 ? 'day' : 'days'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+
+        {/* 2. Previous Rentals (Non-Open agreements from GetAgreementByDifferentFilters) */}
         <div className="bg-white border border-slate-200 rounded p-2.5 shadow-2xs">
           <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
             <div className="flex items-center space-x-2">
@@ -189,16 +188,16 @@ export const RentalsPage: React.FC = () => {
                 Previous Rentals
               </h2>
               <span className="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0 rounded-full font-mono font-semibold">
-                {previousBookings.length}
+                {previousAgreements.length}
               </span>
             </div>
           </div>
 
-          {previousBookings.length > 0 ? (
+          {previousAgreements.length > 0 ? (
             <div className="divide-y divide-slate-100">
-              {previousBookings.map((item) => {
+              {previousAgreements.map((item) => {
                 const agrLabel = getAgreementLabel(item);
-                const status = item.agreementStatus || item.bookingStatus || 'Closed';
+                const status = item.agreementStatus || 'Closed';
                 const vehicleTitle = getVehicleTitle(item);
                 const plate = getPlateNo(item);
                 const pickupLoc = getPickupLocation(item);
@@ -216,9 +215,13 @@ export const RentalsPage: React.FC = () => {
                         <Car className="w-4 h-4 text-slate-500" />
                       </div>
                       <div className="leading-tight min-w-0">
-                        <div className="font-mono font-bold text-slate-900 text-[11px] truncate">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedRentalModal(item)}
+                          className="font-mono font-bold text-slate-900 hover:text-blue-600 text-[11px] truncate block text-left cursor-pointer"
+                        >
                           {agrLabel}
-                        </div>
+                        </button>
                         <Badge
                           variant={getStatusVariant(status)}
                           className="text-[9px] py-0 px-1.5 mt-0.5"

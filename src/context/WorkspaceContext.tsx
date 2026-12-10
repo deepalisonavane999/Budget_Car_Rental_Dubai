@@ -21,7 +21,6 @@ import {
   mockCustomer,
   mockActiveRental,
   mockPreviousRental,
-  mockBillingSummary,
   mockReservationQuote,
   mockCaseDetails,
   mockRoadsideAssistance,
@@ -39,6 +38,8 @@ import {
   VehicleItem,
   ChargeSettingItem,
   BookingTransactionPayload,
+  CreateContactPayload,
+  UpdateCustomerPayload,
   VoucherItem,
   InvoiceLineItem,
 } from '../services/apiService';
@@ -62,6 +63,12 @@ interface WorkspaceContextType {
   customer: CustomerProfile;
   customerCards: ContactCardItem[];
   updateCustomer: (updated: Partial<CustomerProfile>) => void;
+  createCustomerContact: (
+    payload: CreateContactPayload
+  ) => Promise<{ success: boolean; message: string; customerId?: number }>;
+  updateCustomerContact: (
+    payload: UpdateCustomerPayload
+  ) => Promise<{ success: boolean; message: string }>;
   activeRental: RentalAgreement;
   setActiveRental: React.Dispatch<React.SetStateAction<RentalAgreement>>;
   previousRental: RentalAgreement;
@@ -85,7 +92,7 @@ interface WorkspaceContextType {
 
   // Domain Actions
   checkVehicleAvailability: (vehicleGroupId?: number) => Promise<{ count: number; success: boolean; message: string }>;
-  createReservationBooking: (customPayload?: BookingTransactionPayload) => Promise<{ success: boolean; bookingNo: string; message: string }>;
+  createReservationBooking: (customPayload?: BookingTransactionPayload) => Promise<{ success: boolean; bookingNo: string; confirmationNo?: string; message: string }>;
   updateReservationBooking: (customPayload?: BookingTransactionPayload | string) => Promise<{ success: boolean; message: string; bookingNo?: string }>;
   confirmReservationBooking: (bookingNo?: string) => Promise<{ success: boolean; message: string }>;
   cancelReservationBooking: (bookingNo?: string, reason?: string) => Promise<{ success: boolean; message: string }>;
@@ -347,12 +354,38 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     estimatedCharges: 0,
   };
 
+  const emptyBillingSummary: BillingSummary = {
+    agreementNo: '—',
+    securityDeposit: 0,
+    refundStatus: '—',
+    refundStatusSubtext: '',
+    invoiceNo: '—',
+    invoiceTotal: 0,
+    amountPaid: 0,
+    balance: 0,
+    isPaid: false,
+    chargeBreakdown: [],
+    totalInclVat: 0,
+    vatAmount: 0,
+    fines: {
+      amount: 0,
+      evidenceFile: '',
+      status: '',
+    },
+    salik: {
+      amount: 0,
+      evidenceFile: '',
+      status: '',
+    },
+    transactions: [],
+  };
+
   const [customerMode, setCustomerMode] = useState<CustomerMode>('idle');
   const [customer, setCustomer] = useState<CustomerProfile>(emptyCustomer);
   const [customerCards, setCustomerCards] = useState<ContactCardItem[]>([]);
   const [activeRental, setActiveRental] = useState<RentalAgreement>(emptyRental);
   const [previousRental, setPreviousRental] = useState<RentalAgreement>(emptyRental);
-  const [billingSummary, setBillingSummary] = useState<BillingSummary>(mockBillingSummary);
+  const [billingSummary, setBillingSummary] = useState<BillingSummary>(emptyBillingSummary);
   const [reservationQuote, setReservationQuote] = useState<ReservationQuote>(mockReservationQuote);
   const [caseDetails, setCaseDetails] = useState<CaseDetails>(mockCaseDetails);
   const [roadsideAssistance, setRoadsideAssistance] =
@@ -361,7 +394,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [locations, setLocations] = useState<LocationItem[]>([]);
   const [vehicleGroups, setVehicleGroups] = useState<VehicleGroupItem[]>([]);
   const [chargesSettings, setChargesSettings] = useState<ChargeSettingItem[]>([]);
-  const [isLoadingCustomer, setIsLoadingCustomer] = useState(false);
+  const [isLoadingCustomer, setIsLoadingCustomer] = useState(hasUrlSearch);
   const [bookingResults, setBookingResults] = useState<BookingItem[]>([]);
   const [agreementResults, setAgreementResults] = useState<AgreementItem[]>([]);
   const [isSearchingBooking, setIsSearchingBooking] = useState(false);
@@ -536,19 +569,19 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   }, [currentPath, searchParams, setSearchParams]);
 
-  // Route guard: New customers cannot view Rentals/Billing/Operations; existing customers with no rentals redirect from Rentals to Reservations
+  // Route guard: New customers cannot view Rentals/Billing/Operations; existing customers with no agreements redirect from Rentals to Reservations
   useEffect(() => {
     if (customerMode === 'new' && ['rentals', 'billing', 'operations'].includes(currentPath)) {
       navigate(`/reservations${location.search}`, { replace: true });
     } else if (
       customerMode === 'existing' &&
       !isLoadingCustomer &&
-      bookingResults.length === 0 &&
+      agreementResults.length === 0 &&
       currentPath === 'rentals'
     ) {
       navigate(`/reservations${location.search}`, { replace: true });
     }
-  }, [customerMode, isLoadingCustomer, bookingResults.length, currentPath, location.search, navigate]);
+  }, [customerMode, isLoadingCustomer, agreementResults.length, currentPath, location.search, navigate]);
 
 
   const lastFetchedUrlKeyRef = useRef<string | null>(null);
@@ -624,6 +657,10 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       });
       setHasSelectedVehicle(false);
       setSelectedVehicle(null);
+      setBillingSummary(emptyBillingSummary);
+      setSelectedAgreementVouchers([]);
+      setSelectedInvoiceLines([]);
+      lastLoadedAgreementRef.current = null;
 
       const custId = c.id;
       if (custId) {
@@ -637,13 +674,10 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           const items = agrRes.result.items;
           setAgreementResults(items);
 
-          // 1. Map Active/Open Agreement
-          const openAgr =
-            items.find(
-              (a) =>
-                (a.agreementStatus || '').toLowerCase() === 'open' ||
-                (a.agreementStatus || '').toLowerCase() === 'active'
-            ) || items[0];
+          // 1. Map Active Agreement (strictly agreementStatus === 'Open')
+          const openAgr = items.find(
+            (a) => (a.agreementStatus || '').trim().toLowerCase() === 'open'
+          );
 
           if (openAgr) {
             const [startDt, startTm] = (openAgr.startDate || '').split(/T| /);
@@ -657,14 +691,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               pickupLocation: openAgr.location || (openAgr as any).pickupLocation || prev.pickupLocation,
               returnLocation: (openAgr as any).closingLocation || (openAgr as any).returnLocation || openAgr.location || prev.returnLocation,
               pickupDate: startDt || prev.pickupDate,
-              pickupTime: startTm ? startTm.slice(0, 5) : (prev.pickupTime || '10:00'),
+              pickupTime: startTm ? startTm.slice(0, 5) : '',
               returnDate: endDt || prev.returnDate,
-              returnTime: endTm ? endTm.slice(0, 5) : (prev.returnTime || '10:00'),
+              returnTime: endTm ? endTm.slice(0, 5) : '',
               rentalPeriodDays: days,
               totalCharges: openAgr.totalCharges ?? prev.totalCharges,
               rentalCharges: openAgr.totalCharges ?? prev.rentalCharges,
               estimatedCharges: openAgr.totalCharges ?? prev.estimatedCharges,
-              status: (openAgr.agreementStatus || '').toLowerCase() === 'open' ? 'Active' : (openAgr.agreementStatus as any) || 'Active',
+              status: 'Active',
               vehicle: {
                 ...prev.vehicle,
                 plateNo: resolvedPlate || prev.vehicle.plateNo,
@@ -672,20 +706,19 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                 category: openAgr.vehicleGroup?.name || prev.vehicle.category,
               },
             }));
+          } else {
+            setActiveRental(emptyRental);
           }
 
-          // 2. Map Previous/Closed Agreement
-          const closedAgr =
-            items.find(
-              (a) =>
-                (a.agreementStatus || '').toLowerCase() === 'closed' ||
-                (a.agreementStatus || '').toLowerCase() === 'returned'
-            ) || (items.length > 1 ? items[1] : undefined);
+          // 2. Map Previous Agreement (first non-Open agreement)
+          const closedAgr = items.find(
+            (a) => (a.agreementStatus || '').trim().toLowerCase() !== 'open'
+          );
 
           if (closedAgr) {
             const [startDt, startTm] = (closedAgr.startDate || '').split(/T| /);
             const [endDt, endTm] = (closedAgr.endDate || '').split(/T| /);
-            const days = calcRentalDays(closedAgr.startDate, closedAgr.endDate, 3);
+            const days = calcRentalDays(closedAgr.startDate, closedAgr.endDate, 1);
             const resolvedPlate = (closedAgr as any).vehicle?.plateNo || (closedAgr as any).plateNo || '';
             setCustomer((prev) => ({ ...prev, previousRentalNo: closedAgr.agreementNo }));
             setPreviousRental((prev) => ({
@@ -694,14 +727,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               pickupLocation: closedAgr.location || (closedAgr as any).pickupLocation || prev.pickupLocation,
               returnLocation: (closedAgr as any).closingLocation || (closedAgr as any).returnLocation || closedAgr.location || prev.returnLocation,
               pickupDate: startDt || prev.pickupDate,
-              pickupTime: startTm ? startTm.slice(0, 5) : (prev.pickupTime || '10:00'),
+              pickupTime: startTm ? startTm.slice(0, 5) : '',
               returnDate: endDt || prev.returnDate,
-              returnTime: endTm ? endTm.slice(0, 5) : (prev.returnTime || '10:00'),
+              returnTime: endTm ? endTm.slice(0, 5) : '',
               rentalPeriodDays: days,
               totalCharges: closedAgr.totalCharges ?? prev.totalCharges,
               rentalCharges: closedAgr.totalCharges ?? prev.rentalCharges,
               status: 'Returned',
-              depositStatus: prev.depositStatus || 'Settled',
+              depositStatus: '',
               vehicle: {
                 ...prev.vehicle,
                 plateNo: resolvedPlate || prev.vehicle.plateNo,
@@ -709,93 +742,18 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                 category: closedAgr.vehicleGroup?.name || prev.vehicle.category,
               },
             }));
+          } else {
+            setPreviousRental(emptyRental);
           }
         } else {
           setAgreementResults([]);
+          setActiveRental(emptyRental);
+          setPreviousRental(emptyRental);
         }
 
         if (bookRes.success && bookRes.result?.items) {
           const bItems = bookRes.result.items;
           setBookingResults(bItems);
-
-          // 1st item from GetBookingByDifferentFilters -> Active Rental
-          const firstBooking = bItems[0];
-          if (firstBooking) {
-            const [startDt, startTm] = (firstBooking.startDate || '').split(/T| /);
-            const [endDt, endTm] = (firstBooking.endDate || '').split(/T| /);
-            const days = calcRentalDays(firstBooking.startDate, firstBooking.endDate, 1);
-            const agrNo = firstBooking.agreementNo || firstBooking.bookingNo || `BKG-${firstBooking.id}`;
-            const resolvedPlate = firstBooking.vehicle?.plateNo || (firstBooking as any).plateNo || '';
-            const resolvedModel =
-              [firstBooking.vehicle?.make, firstBooking.vehicle?.model].filter(Boolean).join(' ') ||
-              firstBooking.vehicleGroup?.name ||
-              firstBooking.vehicleGroup?.description ||
-              firstBooking.vehicleType ||
-              '';
-            const resolvedCategory = firstBooking.vehicleGroup?.name || firstBooking.vehicleType || '';
-            const resolvedStatus = firstBooking.agreementStatus || firstBooking.bookingStatus || 'Open';
-            setCustomer((prev) => ({ ...prev, activeRentalNo: agrNo }));
-            setActiveRental((prev) => ({
-              ...prev,
-              agreementNo: agrNo,
-              pickupLocation: firstBooking.pickupLocation || firstBooking.location || '',
-              returnLocation: firstBooking.closingLocation || firstBooking.returnLocation || firstBooking.location || '',
-              pickupDate: startDt || '',
-              pickupTime: startTm ? startTm.slice(0, 5) : '',
-              returnDate: endDt || '',
-              returnTime: endTm ? endTm.slice(0, 5) : '',
-              rentalPeriodDays: days,
-              totalCharges: firstBooking.totalCharges ?? 0,
-              rentalCharges: firstBooking.totalCharges ?? 0,
-              estimatedCharges: firstBooking.totalCharges ?? 0,
-              status: resolvedStatus as any,
-              vehicle: {
-                ...prev.vehicle,
-                plateNo: resolvedPlate,
-                model: resolvedModel,
-                category: resolvedCategory,
-              },
-            }));
-          }
-
-          // 2nd item from GetBookingByDifferentFilters -> Previous Rental reference
-          const secondBooking = bItems[1];
-          if (secondBooking) {
-            const [startDt, startTm] = (secondBooking.startDate || '').split(/T| /);
-            const [endDt, endTm] = (secondBooking.endDate || '').split(/T| /);
-            const days = calcRentalDays(secondBooking.startDate, secondBooking.endDate, 1);
-            const agrNo = secondBooking.agreementNo || secondBooking.bookingNo || `BKG-${secondBooking.id}`;
-            const resolvedPlate = secondBooking.vehicle?.plateNo || (secondBooking as any).plateNo || '';
-            const resolvedModel =
-              [secondBooking.vehicle?.make, secondBooking.vehicle?.model].filter(Boolean).join(' ') ||
-              secondBooking.vehicleGroup?.name ||
-              secondBooking.vehicleGroup?.description ||
-              secondBooking.vehicleType ||
-              '';
-            const resolvedCategory = secondBooking.vehicleGroup?.name || secondBooking.vehicleType || '';
-            const resolvedStatus = secondBooking.agreementStatus || secondBooking.bookingStatus || 'Closed';
-            setCustomer((prev) => ({ ...prev, previousRentalNo: agrNo }));
-            setPreviousRental((prev) => ({
-              ...prev,
-              agreementNo: agrNo,
-              pickupLocation: secondBooking.pickupLocation || secondBooking.location || '',
-              returnLocation: secondBooking.closingLocation || secondBooking.returnLocation || secondBooking.location || '',
-              pickupDate: startDt || '',
-              pickupTime: startTm ? startTm.slice(0, 5) : '',
-              returnDate: endDt || '',
-              returnTime: endTm ? endTm.slice(0, 5) : '',
-              rentalPeriodDays: days,
-              totalCharges: secondBooking.totalCharges ?? 0,
-              rentalCharges: secondBooking.totalCharges ?? 0,
-              status: resolvedStatus as any,
-              vehicle: {
-                ...prev.vehicle,
-                plateNo: resolvedPlate,
-                model: resolvedModel,
-                category: resolvedCategory,
-              },
-            }));
-          }
 
           const book =
             bItems.find(
@@ -864,6 +822,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setSelectedVehicle(null);
       setActiveRental(emptyRental);
       setPreviousRental(emptyRental);
+      setBillingSummary(emptyBillingSummary);
       setCustomer({
         id: '—',
         tenantId: undefined,
@@ -1094,7 +1053,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setReservationQuote((prev) => ({
         ...prev,
         quoteNo: assignedNo,
-        status: 'Confirmed',
+        status: 'Pending',
         availabilityStatus: 'Available',
         pickupDate: startDt || prev.pickupDate,
         pickupTime: startTm ? startTm.slice(0, 5) : (prev.pickupTime || '09:00'),
@@ -1120,7 +1079,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             id: res.result.id || Date.now(),
             bookingNo: assignedNo,
             agreementNo: res.result.agreementNo || assignedNo,
-            bookingStatus: 'Confirmed',
+            bookingStatus: 'Pending',
             startDate: payload.booking.startDate,
             endDate: payload.booking.endDate,
             totalCharges: payload.booking.totalCharges,
@@ -1141,6 +1100,10 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           ...prev,
         ]);
       }
+
+      // Clear selected vehicle from Availability & Quote UI once booking is created
+      setSelectedVehicle(null);
+      setHasSelectedVehicle(false);
 
       // Auto-promote New Customer -> Existing Customer after CreateBooking registers them in Speed
       if (customerMode === 'new' || !customer.id || customer.id === '—') {
@@ -1191,11 +1154,16 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
       }
 
-      const successMsg = `Booking ${assignedNo} created successfully in ERP`;
+      const confirmationNo =
+        res.result?.bookingConfirmationNumber ||
+        payload.booking.bookingConfirmationNumber ||
+        assignedNo;
+      const successMsg = `Booking ${assignedNo} created — pending confirmation`;
 
       return {
         success: true,
         bookingNo: assignedNo,
+        confirmationNo,
         message: successMsg,
       };
     }
@@ -1278,9 +1246,16 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const res = await apiService.confirmBooking(targetNo);
     if (res.success) {
       setReservationQuote((prev) => ({ ...prev, status: 'Confirmed', availabilityStatus: 'Available' }));
+      setBookingResults((prev) =>
+        prev.map((b) =>
+          b.bookingNo === targetNo || b.agreementNo === targetNo
+            ? { ...b, bookingStatus: 'Confirmed' }
+            : b
+        )
+      );
       return { success: true, message: `Booking ${targetNo} confirmed` };
     }
-    return { success: false, message: 'Unable to confirm booking right now' };
+    return { success: false, message: res.error || 'Unable to confirm booking right now' };
   };
 
   const cancelReservationBooking = async (bookingNo?: string, reason = 'Customer requested cancellation') => {
@@ -1288,9 +1263,16 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const res = await apiService.cancelBooking({ bookingNo: targetNo, reason });
     if (res.success) {
       setReservationQuote((prev) => ({ ...prev, status: 'Cancelled' }));
+      setBookingResults((prev) =>
+        prev.map((b) =>
+          b.bookingNo === targetNo || b.agreementNo === targetNo
+            ? { ...b, bookingStatus: 'Cancelled' }
+            : b
+        )
+      );
       return { success: true, message: `Booking ${targetNo} cancelled` };
     }
-    return { success: false, message: 'Unable to cancel booking right now' };
+    return { success: false, message: res.error || 'Unable to cancel booking right now' };
   };
 
   const saveCustomerContactCards = async (cards: ContactCardItem[]) => {
@@ -1327,7 +1309,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           ...prev,
           invoiceNo: invRes.result.voucherNo,
           invoiceTotal: invRes.result.amount ?? prev.invoiceTotal,
-          amountPaid: invRes.result.amount ?? prev.amountPaid,
           vatAmount: invRes.result.tax ?? prev.vatAmount,
         }));
       }
@@ -1362,6 +1343,168 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const updateCustomer = (updated: Partial<CustomerProfile>) => {
     setCustomer((prev) => ({ ...prev, ...updated }));
+  };
+
+  const createCustomerContact = async (
+    payload: CreateContactPayload
+  ): Promise<{ success: boolean; message: string; customerId?: number }> => {
+    const res = await apiService.createContact(payload);
+    if (!res.success) {
+      return {
+        success: false,
+        message: res.error || 'Failed to create customer',
+      };
+    }
+
+    const fullName = [payload.firstName, payload.lastName].filter(Boolean).join(' ').trim();
+    const matchedLoc = locations.find((l) => l.id === payload.locationId);
+
+    // Fetch newly created customer record so we get auto-generated Customer ID & full profile
+    try {
+      let lookupRes = payload.mobileNo
+        ? await apiService.getCustomerDetail({ mobileNo: payload.mobileNo })
+        : null;
+      if ((!lookupRes || !lookupRes.success || !lookupRes.result) && payload.email) {
+        lookupRes = await apiService.getCustomerDetail({ email: payload.email });
+      }
+
+      if (lookupRes?.success && lookupRes.result) {
+        const created = lookupRes.result;
+        const queryKey = payload.mobileNo
+          ? `${payload.mobileNo}|`
+          : `|${payload.email}`;
+        lastFetchedUrlKeyRef.current = queryKey;
+
+        await applyCustomerResultToState(
+          {
+            ...created,
+            firstName: created.firstName || payload.firstName,
+            lastName: created.lastName || payload.lastName,
+            email: created.email || payload.email,
+            mobileNo: created.mobileNo || payload.mobileNo,
+            locationId: created.locationId ?? payload.locationId,
+            nationality: created.nationality || payload.nationality || null,
+            dateOfBirth: created.dateOfBirth || payload.dateOfBirth || null,
+            gender: created.gender ?? payload.gender ?? null,
+            address: created.address || payload.address || null,
+          },
+          payload.mobileNo || undefined,
+          payload.email || undefined
+        );
+
+        const paramKey = payload.mobileNo ? 'mobile' : 'email';
+        const paramVal = payload.mobileNo || payload.email;
+        if (paramVal) {
+          navigate(`${location.pathname}?${paramKey}=${encodeURIComponent(paramVal)}`, {
+            replace: true,
+          });
+        }
+
+        return {
+          success: true,
+          message: `Customer ${fullName || created.name || ''} created (#${created.id})`,
+          customerId: created.id,
+        };
+      }
+    } catch {
+      // Fallback to local profile state below if follow-up lookup fails
+    }
+
+    const createdId = typeof res.result === 'number' && res.result > 0 ? res.result : undefined;
+    if (createdId) {
+      setCustomerMode('existing');
+    } else {
+      setCustomerMode('new');
+    }
+
+    setCustomer((prev) => ({
+      ...prev,
+      id: createdId ? String(createdId) : prev.id,
+      firstName: payload.firstName || null,
+      lastName: payload.lastName || null,
+      name: fullName || '—',
+      avatarInitials:
+        fullName
+          .split(/\s+/)
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((w) => w[0].toUpperCase())
+          .join('') || 'NC',
+      mobile: payload.mobileNo || '—',
+      email: payload.email || '—',
+      locationId: payload.locationId || null,
+      locationName: matchedLoc?.name || payload.address?.city || prev.locationName,
+      nationality: payload.nationality || null,
+      dateOfBirth: payload.dateOfBirth || null,
+      gender: payload.gender ?? null,
+      address: payload.address
+        ? {
+            addressLine1: payload.address.addressLine1 || null,
+            city: payload.address.city || null,
+            state: payload.address.state || null,
+            country: payload.address.country || null,
+            zipCode: payload.address.zipCode || null,
+          }
+        : prev.address,
+    }));
+
+    return {
+      success: true,
+      message: createdId
+        ? `Customer ${fullName} created (#${createdId})`
+        : `Customer ${fullName} created successfully`,
+      customerId: createdId,
+    };
+  };
+
+  const updateCustomerContact = async (
+    payload: UpdateCustomerPayload
+  ): Promise<{ success: boolean; message: string }> => {
+    const res = await apiService.updateCustomer(payload);
+    if (!res.success) {
+      return {
+        success: false,
+        message: res.error || 'Failed to update customer',
+      };
+    }
+
+    const fullName = [payload.firstName, payload.lastName].filter(Boolean).join(' ').trim();
+    const matchedLoc = locations.find((l) => l.id === payload.locationId);
+
+    setCustomer((prev) => ({
+      ...prev,
+      firstName: payload.firstName || null,
+      lastName: payload.lastName || null,
+      name: fullName || prev.name,
+      avatarInitials:
+        fullName
+          .split(/\s+/)
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((w) => w[0].toUpperCase())
+          .join('') || prev.avatarInitials,
+      mobile: payload.mobileNo || prev.mobile,
+      email: payload.email || prev.email,
+      locationId: payload.locationId || prev.locationId,
+      locationName: matchedLoc?.name || payload.address?.city || prev.locationName,
+      nationality: payload.nationality || null,
+      dateOfBirth: payload.dateOfBirth || null,
+      gender: payload.gender ?? null,
+      address: payload.address
+        ? {
+            addressLine1: payload.address.addressLine1 || null,
+            city: payload.address.city || null,
+            state: payload.address.state || null,
+            country: payload.address.country || null,
+            zipCode: payload.address.zipCode || null,
+          }
+        : prev.address,
+    }));
+
+    return {
+      success: true,
+      message: 'Customer details updated successfully',
+    };
   };
 
   const addCaseReply = (replyText: string, isInternal = false) => {
@@ -1469,6 +1612,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setSelectedInvoiceLines([]);
     setActiveRental(emptyRental);
     setPreviousRental(emptyRental);
+    setBillingSummary(emptyBillingSummary);
     setHasSelectedVehicle(false);
     setSelectedVehicle(null);
     setSearchParams((prev) => {
@@ -1606,20 +1750,20 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           agreementNo: item.agreementNo,
           status: item.agreementStatus === 'Open' ? 'Active' : 'Returned',
           pickupDate: startDt || '—',
-          pickupTime: startTm ? startTm.slice(0, 5) : '00:00',
+          pickupTime: startTm ? startTm.slice(0, 5) : '',
           returnDate: endDt || '—',
-          returnTime: endTm ? endTm.slice(0, 5) : '00:00',
-          pickupLocation: item.location || item.pickupLocation || 'Dubai',
-          returnLocation: item.location || item.pickupLocation || 'Dubai',
-          rentalPeriodDays: 30,
-          depositAmount: 1500,
-          depositStatus: 'Held',
+          returnTime: endTm ? endTm.slice(0, 5) : '',
+          pickupLocation: item.location || item.pickupLocation || '',
+          returnLocation: (item as any).closingLocation || item.location || item.pickupLocation || '',
+          rentalPeriodDays: calcRentalDays(item.startDate, item.endDate, 0),
+          depositAmount: 0,
+          depositStatus: '',
           totalCharges: item.totalCharges ?? 0,
           vehicle: {
-            model: item.vehicleGroup?.name ? `Group ${item.vehicleGroup.name}` : 'Sedan',
-            group: item.vehicleGroup?.name || 'Group A',
-            category: item.vehicleGroup?.name || 'Standard',
-            image: '/cars/nissan-kicks.png',
+            model: [item.vehicle?.make, item.vehicle?.model].filter(Boolean).join(' ') || item.vehicleGroup?.name || '',
+            group: item.vehicleGroup?.name || '',
+            category: item.vehicleGroup?.name || '',
+            image: '',
             plateNo: resolvedPlate,
           },
         };
@@ -1660,20 +1804,20 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           agreementNo: item.agreementNo || item.bookingNo || trimmed,
           status: item.bookingStatus === 'Closed' ? 'Returned' : 'Active',
           pickupDate: startDt || '—',
-          pickupTime: startTm ? startTm.slice(0, 5) : '00:00',
+          pickupTime: startTm ? startTm.slice(0, 5) : '',
           returnDate: endDt || '—',
-          returnTime: endTm ? endTm.slice(0, 5) : '00:00',
-          pickupLocation: item.location || 'Dubai',
-          returnLocation: item.location || 'Dubai',
-          rentalPeriodDays: 30,
-          depositAmount: 1500,
-          depositStatus: 'Held',
+          returnTime: endTm ? endTm.slice(0, 5) : '',
+          pickupLocation: item.pickupLocation || item.location || '',
+          returnLocation: item.closingLocation || item.returnLocation || item.location || '',
+          rentalPeriodDays: calcRentalDays(item.startDate, item.endDate, 0),
+          depositAmount: 0,
+          depositStatus: '',
           totalCharges: item.totalCharges ?? 0,
           vehicle: {
-            model: item.vehicleGroup?.name ? `Group ${item.vehicleGroup.name}` : 'Sedan',
-            group: item.vehicleGroup?.name || 'Group A',
-            category: item.vehicleGroup?.name || 'Standard',
-            image: '/cars/nissan-kicks.png',
+            model: [item.vehicle?.make, item.vehicle?.model].filter(Boolean).join(' ') || item.vehicleGroup?.name || '',
+            group: item.vehicleGroup?.name || '',
+            category: item.vehicleGroup?.name || '',
+            image: '',
             plateNo: resolvedPlate,
           },
         };
@@ -1741,20 +1885,20 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           agreementNo: agrItem.agreementNo,
           status: agrItem.agreementStatus === 'Open' ? 'Active' : 'Returned',
           pickupDate: startDt || '—',
-          pickupTime: startTm ? startTm.slice(0, 5) : '00:00',
+          pickupTime: startTm ? startTm.slice(0, 5) : '',
           returnDate: endDt || '—',
-          returnTime: endTm ? endTm.slice(0, 5) : '00:00',
-          pickupLocation: agrItem.location || agrItem.pickupLocation || 'Dubai',
-          returnLocation: agrItem.location || agrItem.pickupLocation || 'Dubai',
-          rentalPeriodDays: 30,
-          depositAmount: 100,
-          depositStatus: 'Held',
+          returnTime: endTm ? endTm.slice(0, 5) : '',
+          pickupLocation: agrItem.location || agrItem.pickupLocation || '',
+          returnLocation: (agrItem as any).closingLocation || agrItem.location || agrItem.pickupLocation || '',
+          rentalPeriodDays: calcRentalDays(agrItem.startDate, agrItem.endDate, 0),
+          depositAmount: 0,
+          depositStatus: '',
           totalCharges: agrItem.totalCharges ?? 0,
           vehicle: {
-            model: agrItem.vehicleGroup?.name ? `Group ${agrItem.vehicleGroup.name}` : 'Sedan',
-            group: agrItem.vehicleGroup?.name || 'Group A',
-            category: agrItem.vehicleGroup?.name || 'Standard',
-            image: '/cars/nissan-kicks.png',
+            model: [agrItem.vehicle?.make, agrItem.vehicle?.model].filter(Boolean).join(' ') || agrItem.vehicleGroup?.name || '',
+            group: agrItem.vehicleGroup?.name || '',
+            category: agrItem.vehicleGroup?.name || '',
+            image: '',
             plateNo: resolvedPlate,
           },
         };
@@ -1780,32 +1924,42 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setSelectedAgreementVouchers([]);
       }
 
-      // 3. Find Invoice Voucher & Call GetInvoice
+      // 3. Find Primary Rental Invoice Voucher & Call GetInvoice
       const invVoucher =
-        vouchersList.find((v) => v.type === 1 || (v.voucherTypesName || '').toLowerCase().includes('invoice')) ||
+        vouchersList.find((v) => v.type === 1 && v.voucherSubTypeId === 1) ||
+        vouchersList.find((v) => v.type === 1) ||
         vouchersList[0];
 
-      let invoiceLines: InvoiceLineItem[] = [];
-      let invoiceAmount = 84.25;
-      let invoiceTax = 4.01;
-      let invoiceVoucherNo = invVoucher?.voucherNo || 'INV-387951';
-      let breakdownRows: Array<{ item: string; amount: number }> = [];
-      let salikTotal = 0;
-      let salikTripsCount = 0;
+      /* Assumed TollInvoice -> Salik mapping commented out until Speed Auto confirms Salik API/mapping:
+      const tollVouchers = vouchersList.filter(
+        (v) =>
+          v.voucherSubTypeId === 8 ||
+          (v.voucherSubTypeName || '').toLowerCase().includes('toll')
+      );
+      */
 
-      if (invVoucher?.voucherNo) {
+      let invoiceLines: InvoiceLineItem[] = [];
+      let invoiceAmount = 0;
+      let invoiceTax = 0;
+      let invoiceVoucherNo = invVoucher?.voucherNo || '—';
+      let breakdownRows: Array<{ item: string; amount: number }> = [];
+
+      if (invVoucher?.voucherNo && invVoucher.type === 1) {
         const invRes = await apiService.getInvoice(invVoucher.voucherNo);
         if (invRes.success && invRes.result) {
           invoiceVoucherNo = invRes.result.voucherNo;
-          invoiceAmount = invRes.result.amount ?? invVoucher.amount ?? 84.25;
-          invoiceTax = invRes.result.tax ?? 4.01;
+          invoiceAmount = invRes.result.amount ?? invVoucher.amount ?? 0;
+          invoiceTax = invRes.result.tax ?? 0;
 
           if (invRes.result.voucherLines && invRes.result.voucherLines.length > 0) {
             invoiceLines = invRes.result.voucherLines;
             setSelectedInvoiceLines(invoiceLines);
 
+            /* Assumed keyword re-bucketing (toll -> Salik, surcharge -> Tolls Surcharge, else Rental) commented out:
             let rentalTotal = 0;
             let surchargeTotal = 0;
+            let salikTotal = 0;
+            let salikTripsCount = 0;
 
             invoiceLines.forEach((l) => {
               const name = (l.chargesType?.name || l.description || '').toLowerCase();
@@ -1820,28 +1974,23 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                 rentalTotal += chargeVal;
               }
             });
+            */
 
-            if (rentalTotal > 0) {
-              breakdownRows.push({
-                item: `Rental Charges (${invoiceVoucherNo})`,
-                amount: Number(rentalTotal.toFixed(2)),
-              });
-            }
-            if (salikTotal > 0) {
-              breakdownRows.push({
-                item: `Salik Charges (${salikTripsCount} trips)`,
-                amount: Number(salikTotal.toFixed(2)),
-              });
-            }
-            if (surchargeTotal > 0) {
-              breakdownRows.push({
-                item: `Tolls Surcharge`,
-                amount: Number(surchargeTotal.toFixed(2)),
-              });
-            }
+            // Display each invoice line directly using its exact API label (no guessed re-categorization)
+            invoiceLines.forEach((l) => {
+              const rawLabel = (l.chargesType?.name || l.description || '').trim();
+              const chargeVal = Number(l.credit || l.debit || 0);
+              if (chargeVal !== 0 || rawLabel) {
+                breakdownRows.push({
+                  item: rawLabel || invoiceVoucherNo,
+                  amount: Number(chargeVal.toFixed(2)),
+                });
+              }
+            });
+
             if (invoiceTax > 0) {
               breakdownRows.push({
-                item: `VAT (5%)`,
+                item: 'VAT',
                 amount: Number(invoiceTax.toFixed(2)),
               });
             }
@@ -1855,67 +2004,99 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         agreementNo: trimmed,
       });
 
-      let depositAmt = 100;
-      let depositStatus = 'Settled';
+      let depositAmt = 0;
+      let depositStatus = '—';
       if (depositRes.success && depositRes.result?.items?.length) {
         const dep = depositRes.result.items[0];
-        depositAmt = Math.abs(dep.amountRemaining ?? dep.amount ?? dep.amountUsed ?? 100);
-        depositStatus = dep.statusName || (dep.isClosed ? 'Settled' : 'Pending Finance');
+        depositAmt = Math.abs(dep.amountRemaining ?? dep.amount ?? dep.amountUsed ?? 0);
+        const rawStatus =
+          dep.statusText ||
+          (dep.statusName && dep.statusName !== 'NA' ? dep.statusName : '') ||
+          (dep.isClosed ? 'Settled' : 'Open');
+        depositStatus = rawStatus;
       }
 
-      // 5. Call GetTrafficFines
+      // 5. Call GetTrafficFines (Live API Data Only — no static fallback)
       const finesRes = await apiService.getTrafficFines({
         customerId: resolvedCustomerId,
         agreementNo: trimmed,
       });
 
-      let fineAmt = 170;
-      let fineTicket = '30201916';
-      let fineStatus: 'Paid' | 'Unpaid' | 'Under Dispute' = 'Unpaid';
+      let fineAmt = 0;
+      let fineTicket = '';
+      let fineStatus: 'Paid' | 'Unpaid' | 'Under Dispute' | '' = '';
 
       if (finesRes.success && finesRes.result?.items?.length) {
         const firstFine = finesRes.result.items[0];
         fineAmt = finesRes.result.items.reduce((acc, f) => acc + (f.amountWithSurcharge || f.amount || 0), 0);
-        fineTicket = firstFine.fineNo || '30201916';
+        fineTicket = firstFine.fineNo || '';
         fineStatus = firstFine.isPaid ? 'Paid' : 'Unpaid';
       }
 
-      // If breakdownRows is empty, build clean default rows from invoice totals
-      if (breakdownRows.length === 0) {
-        const baseAmt = invoiceAmount > invoiceTax ? invoiceAmount - invoiceTax : invoiceAmount;
-        breakdownRows = [
-          { item: `Imported Invoice: ${invoiceVoucherNo}`, amount: Number(baseAmt.toFixed(2)) },
-          { item: `VAT`, amount: Number(invoiceTax.toFixed(2)) },
-          { item: `RTA (Parking Fines) - ${fineTicket}`, amount: 150 },
-          { item: `Fine Surcharge - ${fineTicket}`, amount: 20 },
-        ];
-      }
+      // Compute Amount Paid & Balance strictly from live voucher data
+      const receiptsTotal = vouchersList
+        .filter((v) => v.type === 2 || (v.voucherTypesName || '').toLowerCase().includes('receipt'))
+        .reduce((sum, v) => sum + Math.abs(Number(v.amount || 0)), 0);
 
-      // Update Billing Summary dynamically
-      setBillingSummary((prev) => ({
-        ...prev,
+      const livePaidAmount =
+        invVoucher?.allocatedAmount !== null && invVoucher?.allocatedAmount !== undefined
+          ? Number(Math.abs(invVoucher.allocatedAmount).toFixed(2))
+          : Number(receiptsTotal.toFixed(2));
+
+      const liveBalance =
+        invVoucher?.dueAmount !== null && invVoucher?.dueAmount !== undefined
+          ? Number(Math.abs(invVoucher.dueAmount).toFixed(2))
+          : Number(Math.max(0, invoiceAmount - livePaidAmount).toFixed(2));
+
+      const liveIsPaid =
+        invVoucher?.isClosed !== undefined
+          ? Boolean(invVoucher.isClosed)
+          : invoiceAmount > 0 && liveBalance === 0 && livePaidAmount >= invoiceAmount;
+
+      /* Assumed Salik derivation from TollInvoice vouchers commented out until Speed Auto confirms Salik API:
+      const tollVouchersTotal = Number(
+        tollVouchers.reduce((sum, v) => sum + Math.abs(Number(v.amount || 0)), 0).toFixed(2)
+      );
+      const liveSalikAmount = tollVouchers.length > 0 ? tollVouchersTotal : Number(salikTotal.toFixed(2));
+      const liveSalikRef =
+        tollVouchers.length > 0
+          ? tollVouchers.map((v) => v.voucherNo).filter(Boolean).join(', ')
+          : salikTripsCount > 0
+          ? `${salikTripsCount} trips`
+          : '';
+      const liveSalikStatus =
+        tollVouchers.length > 0
+          ? tollVouchers[0].statusText ||
+            (tollVouchers.every((v) => v.isClosed) ? 'Closed' : 'Open')
+          : '';
+      */
+
+      // Update Billing Summary strictly from live API responses (no mock/hardcoded assumptions)
+      setBillingSummary({
         agreementNo: trimmed,
         securityDeposit: depositAmt,
         refundStatus: depositStatus,
+        refundStatusSubtext: '',
         invoiceNo: invoiceVoucherNo,
-        invoiceTotal: invoiceAmount || prev.invoiceTotal,
-        amountPaid: invoiceAmount || prev.amountPaid,
-        balance: 0,
-        isPaid: true,
+        invoiceTotal: invoiceAmount,
+        amountPaid: livePaidAmount,
+        balance: liveBalance,
+        isPaid: liveIsPaid,
         chargeBreakdown: breakdownRows,
-        totalInclVat: invoiceAmount || prev.totalInclVat,
-        vatAmount: invoiceTax || prev.vatAmount,
+        totalInclVat: invoiceAmount,
+        vatAmount: invoiceTax,
         fines: {
           amount: fineAmt,
           evidenceFile: fineTicket,
           status: fineStatus,
         },
         salik: {
-          amount: salikTotal,
-          evidenceFile: salikTripsCount > 0 ? `${salikTripsCount} trips registered` : 'Salik Portal',
-          status: salikTotal > 0 ? 'Accepted' : 'Pending',
+          amount: 0,
+          evidenceFile: '',
+          status: '',
         },
-      }));
+        transactions: [],
+      });
 
       return {
         success: true,
@@ -2042,6 +2223,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         customer,
         customerCards,
         updateCustomer,
+        createCustomerContact,
+        updateCustomerContact,
         activeRental,
         setActiveRental,
         previousRental,

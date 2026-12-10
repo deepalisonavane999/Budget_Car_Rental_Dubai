@@ -7,9 +7,6 @@ import {
   Search,
   Filter,
   MapPin,
-  Calendar,
-  Hash,
-  FileText,
   AlertTriangle,
   CheckCircle2,
   AlertCircle,
@@ -46,20 +43,7 @@ export const VehicleFleetPickerModal: React.FC = () => {
   const [backgroundLoadingText, setBackgroundLoadingText] = useState<string | null>(null);
   const [availableLocations, setAvailableLocations] = useState<LocationItem[]>(locations || []);
 
-  // --- 7 Additional Search Filters ---
-  // 1. Branch / Location
-  const [filterBranch, setFilterBranch] = useState<string>('all');
-  // 2. Registration Status (all | valid | expiring_soon | expired)
-  const [filterRegStatus, setFilterRegStatus] = useState<string>('all');
-  // 3. Vehicle Plate Number
-  const [filterPlateNo, setFilterPlateNo] = useState<string>('');
-  // 4. Vehicle Model
-  const [filterModel, setFilterModel] = useState<string>('');
-  // 5. Fleet ID
-  const [filterFleetCode, setFilterFleetCode] = useState<string>('');
-  // 6. Chassis Number (VIN)
-  const [filterChassisNo, setFilterChassisNo] = useState<string>('');
-  // 7. Generic Quick Search
+  // Quick Search on loaded vehicles
   const [quickSearch, setQuickSearch] = useState<string>('');
 
   // Helper to compute Registration Status from nextRegistrationDate
@@ -281,146 +265,42 @@ export const VehicleFleetPickerModal: React.FC = () => {
     }
   }, [isFleetPickerOpen]);
 
-  // Derived list of unique branches from vehicles + reference locations from GetLocations API
-  const allBranches = useMemo(() => {
-    const map = new Map<string, { id: string; name: string; label: string }>();
-
-    // 1. Add reference locations from GetLocations API (active branches)
-    availableLocations.forEach((loc) => {
-      if (loc.inActive) return; // filter out closed/inactive branches
-      const cityPart = loc.city ? ` • ${loc.city}` : '';
-      const codePart = loc.code ? ` (${loc.code})` : '';
-      const label = `${loc.name}${codePart}${cityPart}`;
-      map.set(String(loc.id), { id: String(loc.id), name: loc.name, label });
-    });
-
-    // 2. Add any extra location discovered from current vehicles
-    vehicles.forEach((v) => {
-      if (v.locationId && v.locationName && !map.has(String(v.locationId))) {
-        map.set(String(v.locationId), {
-          id: String(v.locationId),
-          name: v.locationName,
-          label: v.locationName,
-        });
-      }
-    });
-
-    return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
-  }, [availableLocations, vehicles]);
-
   // Count active filters
   const activeFiltersCount = useMemo(() => {
     let count = 0;
     if (selectedGroupId !== 'all') count++;
-    if (filterBranch !== 'all') count++;
-    if (filterRegStatus !== 'all') count++;
-    if (filterPlateNo.trim()) count++;
-    if (filterModel.trim()) count++;
-    if (filterFleetCode.trim()) count++;
-    if (filterChassisNo.trim()) count++;
     if (quickSearch.trim()) count++;
     return count;
-  }, [selectedGroupId, filterBranch, filterRegStatus, filterPlateNo, filterModel, filterFleetCode, filterChassisNo, quickSearch]);
+  }, [selectedGroupId, quickSearch]);
 
-  // Reset all filters
+  // Reset filters
   const handleResetFilters = () => {
     setSelectedGroupId('all');
-    setFilterBranch('all');
-    setFilterRegStatus('all');
-    setFilterPlateNo('');
-    setFilterModel('');
-    setFilterFleetCode('');
-    setFilterChassisNo('');
     setQuickSearch('');
+    fetchFleetVehicles('all', undefined, false);
   };
 
-  // Filter Vehicles according to the 7 required criteria
+  // Apply quick search across loaded vehicles
   const filteredVehicles = useMemo(() => {
+    if (!quickSearch.trim()) return vehicles;
+    const q = quickSearch.trim().toLowerCase();
     return vehicles.filter((v) => {
-      // 1. Branch Filter
-      if (filterBranch !== 'all') {
-        const matchesId = v.locationId && String(v.locationId) === filterBranch;
-        const selectedBranchObj = allBranches.find((b) => b.id === filterBranch);
-        const matchesName =
-          v.locationName &&
-          (v.locationName.toLowerCase() === filterBranch.toLowerCase() ||
-            (selectedBranchObj && selectedBranchObj.name.toLowerCase() === v.locationName.toLowerCase()));
-        if (!matchesId && !matchesName) return false;
-      }
-
-      // 2. Registration Status Filter
-      if (filterRegStatus !== 'all') {
-        const regInfo = getRegStatus(v.nextRegistrationDate);
-        if (filterRegStatus === 'valid' && regInfo.status !== 'valid') return false;
-        if (filterRegStatus === 'expiring_soon' && regInfo.status !== 'expiring_soon') return false;
-        if (filterRegStatus === 'expired' && regInfo.status !== 'expired') return false;
-      }
-
-      // 3. Plate Number Filter
-      if (filterPlateNo.trim()) {
-        const qPlate = filterPlateNo.trim().toLowerCase();
-        if (!v.plateNo || !v.plateNo.toLowerCase().includes(qPlate)) return false;
-      }
-
-      // 4. Vehicle Model Filter
-      if (filterModel.trim()) {
-        const qModel = filterModel.trim().toLowerCase();
-        const modelHaystack = [
-          v.tariffGroupTitle,
-          v.model,
-          v.make,
-          v.variant,
-          v.modelYear,
-        ]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase();
-        if (!modelHaystack.includes(qModel)) return false;
-      }
-
-      // 5. Fleet Filter
-      if (filterFleetCode.trim()) {
-        const qFleet = filterFleetCode.trim().toLowerCase();
-        if (!String(v.fleetCode).toLowerCase().includes(qFleet)) return false;
-      }
-
-      // 6. Chassis Number Filter
-      if (filterChassisNo.trim()) {
-        const qChassis = filterChassisNo.trim().toLowerCase();
-        if (!v.chassisNo || !v.chassisNo.toLowerCase().includes(qChassis)) return false;
-      }
-
-      // Quick Search across all attributes
-      if (quickSearch.trim()) {
-        const q = quickSearch.trim().toLowerCase();
-        const universalHaystack = [
-          v.plateNo,
-          v.fleetCode,
-          v.chassisNo,
-          v.tariffGroupTitle,
-          v.locationName,
-          v.vehicleGroupName,
-          v.modelYear,
-          v.exteriorColor,
-        ]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase();
-        if (!universalHaystack.includes(q)) return false;
-      }
-
-      return true;
+      const universalHaystack = [
+        v.plateNo,
+        v.fleetCode,
+        v.chassisNo,
+        v.tariffGroupTitle,
+        v.locationName,
+        v.vehicleGroupName,
+        v.modelYear,
+        v.exteriorColor,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return universalHaystack.includes(q);
     });
-  }, [
-    vehicles,
-    filterBranch,
-    filterRegStatus,
-    filterPlateNo,
-    filterModel,
-    filterFleetCode,
-    filterChassisNo,
-    quickSearch,
-  ]);
+  }, [vehicles, quickSearch]);
 
   if (!isFleetPickerOpen) return null;
 
@@ -435,7 +315,7 @@ export const VehicleFleetPickerModal: React.FC = () => {
         ? `Group ${veh.vehicleGroupName}`
         : matchedGroup?.description || matchedGroup?.name || 'Fleet';
 
-    // Resolve location ID: from veh.locationId, matched location by name, or filterBranch
+    // Resolve location ID: from veh.locationId or matched location by name
     let resolvedLocationId = veh.locationId;
     if (!resolvedLocationId && veh.locationName) {
       const matchedLoc = availableLocations.find(
@@ -443,17 +323,10 @@ export const VehicleFleetPickerModal: React.FC = () => {
       );
       if (matchedLoc) resolvedLocationId = matchedLoc.id;
     }
-    if (!resolvedLocationId && filterBranch !== 'all') {
-      const parsedBranch = Number(filterBranch);
-      if (!isNaN(parsedBranch) && parsedBranch > 0) {
-        resolvedLocationId = parsedBranch;
-      }
-    }
 
     const resolvedLocationName =
       veh.locationName ||
       availableLocations.find((l) => l.id === resolvedLocationId)?.name ||
-      (filterBranch !== 'all' ? allBranches.find((b) => b.id === filterBranch)?.name : undefined) ||
       '';
 
     selectVehicleForQuote({
@@ -487,7 +360,7 @@ export const VehicleFleetPickerModal: React.FC = () => {
                 Reservation & Vehicle Availability Search
               </h3>
               <p className="text-[11px] text-blue-100">
-                Search available vehicles by Branch, Registration Status, Plate, Model, Fleet, Chassis, and Group
+                Browse available vehicles by Vehicle Group
               </p>
             </div>
           </div>
@@ -500,14 +373,14 @@ export const VehicleFleetPickerModal: React.FC = () => {
           </button>
         </div>
 
-        {/* 7 Required Filters Container */}
-        <div className="p-3.5 bg-slate-50 border-b border-slate-200 shrink-0 space-y-2.5 text-xs">
+        {/* Filters Container */}
+        <div className="p-3.5 bg-slate-50 border-b border-slate-200 shrink-0 space-y-2 text-xs">
           {/* Top Row: Group Selector + Quick Search + Reset */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center space-x-2">
               <span className="font-semibold text-slate-700 flex items-center space-x-1">
                 <Filter className="w-3.5 h-3.5 text-blue-600" />
-                <span>7. Vehicle Group:</span>
+                <span>Vehicle Group:</span>
               </span>
               <div className="flex items-center space-x-1.5">
                 <select
@@ -563,107 +436,6 @@ export const VehicleFleetPickerModal: React.FC = () => {
                   <span>Reset ({activeFiltersCount})</span>
                 </button>
               )}
-            </div>
-          </div>
-
-          {/* Grid of the remaining 6 filters */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2 pt-2 border-t border-slate-200/80">
-            {/* 1. Branch / Location */}
-            <div className="space-y-1">
-              <label className="text-[10px] font-bold text-slate-600 uppercase tracking-wider flex items-center space-x-1">
-                <MapPin className="w-3 h-3 text-blue-500" />
-                <span>1. Branch</span>
-              </label>
-              <select
-                value={filterBranch}
-                onChange={(e) => setFilterBranch(e.target.value)}
-                className="w-full px-2 py-1 bg-white border border-slate-300 rounded text-xs text-slate-800 focus:ring-1 focus:ring-blue-500 focus:outline-none"
-              >
-                <option value="all">All Branches</option>
-                {allBranches.map((loc) => (
-                  <option key={loc.id} value={loc.id}>
-                    {loc.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* 2. Registration Status */}
-            <div className="space-y-1">
-              <label className="text-[10px] font-bold text-slate-600 uppercase tracking-wider flex items-center space-x-1">
-                <Calendar className="w-3 h-3 text-blue-500" />
-                <span>2. Reg Status</span>
-              </label>
-              <select
-                value={filterRegStatus}
-                onChange={(e) => setFilterRegStatus(e.target.value)}
-                className="w-full px-2 py-1 bg-white border border-slate-300 rounded text-xs text-slate-800 focus:ring-1 focus:ring-blue-500 focus:outline-none"
-              >
-                <option value="all">All Statuses</option>
-                <option value="valid">Valid (&gt; 30d)</option>
-                <option value="expiring_soon">Expiring Soon (&le; 30d)</option>
-                <option value="expired">Expired</option>
-              </select>
-            </div>
-
-            {/* 3. Vehicle Plate Number */}
-            <div className="space-y-1">
-              <label className="text-[10px] font-bold text-slate-600 uppercase tracking-wider flex items-center space-x-1">
-                <FileText className="w-3 h-3 text-blue-500" />
-                <span>3. Plate No</span>
-              </label>
-              <input
-                type="text"
-                value={filterPlateNo}
-                onChange={(e) => setFilterPlateNo(e.target.value)}
-                placeholder="e.g. 92306-10"
-                className="w-full px-2 py-1 bg-white border border-slate-300 rounded text-xs text-slate-800 placeholder-slate-400 focus:ring-1 focus:ring-blue-500 focus:outline-none"
-              />
-            </div>
-
-            {/* 4. Vehicle Model */}
-            <div className="space-y-1">
-              <label className="text-[10px] font-bold text-slate-600 uppercase tracking-wider flex items-center space-x-1">
-                <Car className="w-3 h-3 text-blue-500" />
-                <span>4. Model</span>
-              </label>
-              <input
-                type="text"
-                value={filterModel}
-                onChange={(e) => setFilterModel(e.target.value)}
-                placeholder="e.g. City Ray / Sunny"
-                className="w-full px-2 py-1 bg-white border border-slate-300 rounded text-xs text-slate-800 placeholder-slate-400 focus:ring-1 focus:ring-blue-500 focus:outline-none"
-              />
-            </div>
-
-            {/* 5. Fleet */}
-            <div className="space-y-1">
-              <label className="text-[10px] font-bold text-slate-600 uppercase tracking-wider flex items-center space-x-1">
-                <Hash className="w-3 h-3 text-blue-500" />
-                <span>5. Fleet ID</span>
-              </label>
-              <input
-                type="text"
-                value={filterFleetCode}
-                onChange={(e) => setFilterFleetCode(e.target.value)}
-                placeholder="e.g. 183"
-                className="w-full px-2 py-1 bg-white border border-slate-300 rounded text-xs text-slate-800 placeholder-slate-400 focus:ring-1 focus:ring-blue-500 focus:outline-none"
-              />
-            </div>
-
-            {/* 6. Chassis Number (VIN) */}
-            <div className="space-y-1">
-              <label className="text-[10px] font-bold text-slate-600 uppercase tracking-wider flex items-center space-x-1">
-                <FileText className="w-3 h-3 text-blue-500" />
-                <span>6. Chassis No</span>
-              </label>
-              <input
-                type="text"
-                value={filterChassisNo}
-                onChange={(e) => setFilterChassisNo(e.target.value)}
-                placeholder="e.g. LB3G43S7..."
-                className="w-full px-2 py-1 bg-white border border-slate-300 rounded text-xs text-slate-800 placeholder-slate-400 focus:ring-1 focus:ring-blue-500 focus:outline-none font-mono"
-              />
             </div>
           </div>
 

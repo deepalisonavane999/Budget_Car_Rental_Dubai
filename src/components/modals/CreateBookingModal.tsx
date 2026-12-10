@@ -23,14 +23,39 @@ import {
   Plus,
   Trash2,
   Check,
+  Copy,
   Sparkles,
 } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
-import { apiService, BookingTransactionPayload, ChargeSettingItem, LocationItem } from '../../services/apiService';
+import { DateTimePicker } from '../common/DateTimePicker';
+import {
+  apiService,
+  BookingTransactionPayload,
+  LocationItem,
+  RATE_TYPES_ENUM,
+  RateTypeId,
+  VehicleItem,
+} from '../../services/apiService';
+
+const getRateTypeMeta = (id: number) =>
+  RATE_TYPES_ENUM.find((r) => r.id === id) || RATE_TYPES_ENUM[0];
+
+const normalizeRateTypeId = (id?: number | null): RateTypeId => {
+  if (id === 1 || id === 2 || id === 3 || id === 6) return id;
+  return 1;
+};
+
+const calcUnitsForRateType = (rateTypeId: number, days: number, tariffMonths?: number | null): number => {
+  if (rateTypeId === 2) return Math.max(1, Math.ceil(days / 7));
+  if (rateTypeId === 3) return tariffMonths && tariffMonths > 0 ? tariffMonths : Math.max(1, Math.ceil(days / 30));
+  if (rateTypeId === 6) return 1;
+  return Math.max(1, days);
+};
 
 // Controlled Branch Dropdown with fixed max-height (Never spills over the modal)
 interface BranchDropdownProps {
   label: string;
+  required?: boolean;
   value: number;
   locations: LocationItem[];
   isLoading?: boolean;
@@ -40,6 +65,7 @@ interface BranchDropdownProps {
 
 const BranchDropdown: React.FC<BranchDropdownProps> = ({
   label,
+  required,
   value,
   locations,
   isLoading,
@@ -84,7 +110,10 @@ const BranchDropdown: React.FC<BranchDropdownProps> = ({
   return (
     <div className="relative" ref={containerRef}>
       <div className="flex items-center justify-between mb-1">
-        <label className="block text-[11px] font-bold text-slate-700">{label}</label>
+        <label className="block text-[11px] font-bold text-slate-700">
+          {label}
+          {required && <span className="text-rose-500"> *</span>}
+        </label>
         {isLoading ? (
           <span className="text-[10px] text-blue-600 flex items-center space-x-1">
             <Loader2 className="w-2.5 h-2.5 animate-spin" />
@@ -187,13 +216,19 @@ export const CreateBookingModal: React.FC = () => {
     customer,
     customerMode,
     selectedVehicle,
+    setSelectedVehicle,
+    setHasSelectedVehicle,
     reservationQuote,
     locations,
+    vehicleGroups,
+    setVehicleGroups,
     chargesSettings,
     fetchLocations,
     fetchChargesSettings,
     createReservationBooking,
     updateReservationBooking,
+    confirmReservationBooking,
+    cancelReservationBooking,
   } = useWorkspace();
 
   const needsCustomerDetails =
@@ -224,33 +259,14 @@ export const CreateBookingModal: React.FC = () => {
     return fallback.toISOString().split('T')[0];
   };
 
-  // Location & Schedule initialized from reservationQuote
-  const initialBranchId = reservationQuote.pickupLocationId || customer.locationId || locations[0]?.id || 0;
-  const [locationId, setLocationId] = useState<number>(initialBranchId);
-  const [closingLocationId, setClosingLocationId] = useState<number>(
-    reservationQuote.returnLocationId || initialBranchId
-  );
-  const [pickupAddress, setPickupAddress] = useState<string>(
-    reservationQuote.pickupLocation && reservationQuote.pickupLocation !== '—'
-      ? reservationQuote.pickupLocation
-      : (locations.find((l) => l.id === initialBranchId)?.name || '')
-  );
-  const [startDate, setStartDate] = useState<string>(() =>
-    parseSafeDate(reservationQuote.pickupDate, 0)
-  );
-  const [startTime, setStartTime] = useState<string>(
-    reservationQuote.pickupTime && reservationQuote.pickupTime !== '—'
-      ? reservationQuote.pickupTime
-      : '10:00'
-  );
-  const [endDate, setEndDate] = useState<string>(() =>
-    parseSafeDate(reservationQuote.returnDate, 2)
-  );
-  const [endTime, setEndTime] = useState<string>(
-    reservationQuote.returnTime && reservationQuote.returnTime !== '—'
-      ? reservationQuote.returnTime
-      : '10:00'
-  );
+  // Location & Schedule (empty by default for new bookings; populated in useEffect when updating an existing booking)
+  const [locationId, setLocationId] = useState<number>(0);
+  const [closingLocationId, setClosingLocationId] = useState<number>(0);
+  const [pickupAddress, setPickupAddress] = useState<string>('');
+  const [startDate, setStartDate] = useState<string>('');
+  const [startTime, setStartTime] = useState<string>('');
+  const [endDate, setEndDate] = useState<string>('');
+  const [endTime, setEndTime] = useState<string>('');
 
   // Optional Flight Information (Matches Postman airline, flightNo, terminal)
   const [flightNo, setFlightNo] = useState<string>('');
@@ -259,22 +275,35 @@ export const CreateBookingModal: React.FC = () => {
 
   // Booking Type & Background Auto-generated References
   const [bookingType] = useState<number>(3); // 3 = Corporate / Web Portal
-  const [bookingRefNo] = useState<string>(
+  const [bookingRefNo, setBookingRefNo] = useState<string>(
     () => `REF-${Math.floor(100000 + Math.random() * 900000)}`
   );
-  const [bookingConfirmationNumber] = useState<string>(
+  const [bookingConfirmationNumber, setBookingConfirmationNumber] = useState<string>(
     () => `CONF-${Math.floor(100000 + Math.random() * 900000)}`
   );
   const [skipGatewayPayment] = useState<boolean>(true);
   const [notes, setNotes] = useState<string>('');
 
-  // Tariff & Financials (Base Rent + Advance + Optional Add-on Charges from GetChargesSettings)
+  // Tariff & Financials (RateTypesEnum + LoadTariff + GetChargesSettings)
   const initialTariffGroupId =
     Number((reservationQuote as any).tariffGroupId) ||
     Number((reservationQuote.vehicle as any)?.tariffGroupId) ||
     Number((customer as any).tariffGroupId) ||
     10239;
   const [tariffGroupId, setTariffGroupId] = useState<number>(initialTariffGroupId);
+  const [vehicleGroupId, setVehicleGroupId] = useState<number>(
+    Number(selectedVehicle?.vehicleGroupId) || 0
+  );
+  const [baseRateTypeId, setBaseRateTypeId] = useState<RateTypeId>(1);
+  const [loadedTariffCardId, setLoadedTariffCardId] = useState<number | null>(null);
+  const [loadedTariffPlanId, setLoadedTariffPlanId] = useState<number | null>(null);
+  const [tariffDays, setTariffDays] = useState<number | null>(null);
+  const [tariffMonths, setTariffMonths] = useState<number | null>(null);
+  const [baseExcessRate, setBaseExcessRate] = useState<number>(0);
+  const [baseLimit, setBaseLimit] = useState<number>(0);
+  const [isLoadingTariff, setIsLoadingTariff] = useState<boolean>(false);
+  const [tariffStatusMsg, setTariffStatusMsg] = useState<string | null>(null);
+
   const initialDailyRate =
     reservationQuote.quoteBreakdown?.rentalCharges && reservationQuote.rentalDays
       ? Math.round(reservationQuote.quoteBreakdown.rentalCharges / reservationQuote.rentalDays)
@@ -287,14 +316,17 @@ export const CreateBookingModal: React.FC = () => {
   interface ExtraChargeRow {
     key: string;
     chargesTypeId: number;
-    rateTypeId: number;
+    rateTypeId: RateTypeId;
     name: string;
-    rateLabel: string;
     rate: string | number;
     units: string | number;
     taxable: boolean;
     isMandatory: boolean;
     applyOnClosing: boolean;
+    included: boolean;
+    accepted: boolean;
+    excessRate: number;
+    limit: number;
   }
   const [extraCharges, setExtraCharges] = useState<ExtraChargeRow[]>([]);
   const [selectedAddChargeId, setSelectedAddChargeId] = useState<string>('');
@@ -339,20 +371,64 @@ export const CreateBookingModal: React.FC = () => {
     customer.address?.state || customer.address?.city || ''
   );
 
-  // Submission State
+  // Submission & 2-Step Confirmation State ('form' -> 'pending_confirm' -> 'confirmed' | 'cancelled')
+  type BookingStage = 'form' | 'pending_confirm' | 'confirmed' | 'cancelled';
+  interface CreatedBookingSummary {
+    customerName: string;
+    vehicleLabel: string;
+    pickupBranch: string;
+    returnBranch: string;
+    startDate: string;
+    startTime: string;
+    endDate: string;
+    endTime: string;
+    effectiveDays: number;
+    rateTypeLabel: string;
+    rateShortLabel: string;
+    dailyRate: number;
+    baseCharges: number;
+    taxPercent: number;
+    totalTaxAmount: number;
+    totalCharges: number;
+  }
+  const [bookingStage, setBookingStage] = useState<BookingStage>('form');
+  const [createdSummary, setCreatedSummary] = useState<CreatedBookingSummary | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isConfirming, setIsConfirming] = useState(false);
+  const [isCancelling, setIsCancelling] = useState(false);
+  const [pendingBookingNo, setPendingBookingNo] = useState<string>('');
+  const [pendingConfirmationNo, setPendingConfirmationNo] = useState<string>('');
+  const [copiedBookingNo, setCopiedBookingNo] = useState(false);
   const [resultMessage, setResultMessage] = useState<{ success: boolean; message: string; bookingNo?: string } | null>(null);
+  const [attachedVehicle, setAttachedVehicle] = useState<VehicleItem | null>(selectedVehicle);
+  const wasOpenRef = useRef<boolean>(false);
+  const lastAutoFilledLocationIdRef = useRef<number>(0);
 
-  // Synchronize with active customer directly from GetCustomerDetailByEmailOrMobileNo
+  // Synchronize with active customer & selected vehicle ONLY when drawer transitions closed -> open
   useEffect(() => {
-    if (isCreateBookingOpen) {
-      // 1. Fetch live Locations and Charge Settings from ERP on modal open
+    if (!isCreateBookingOpen) {
+      wasOpenRef.current = false;
+      lastAutoFilledLocationIdRef.current = 0;
+      return;
+    }
+    if (wasOpenRef.current) return;
+    wasOpenRef.current = true;
+    setAttachedVehicle(selectedVehicle);
+
+    // 1. Fetch live Locations and Charge Settings from ERP on drawer open
       if (locations.length === 0) {
         setIsLoadingLocations(true);
         fetchLocations().finally(() => setIsLoadingLocations(false));
       }
       if (chargesSettings.length === 0) {
         fetchChargesSettings();
+      }
+      if (vehicleGroups.length === 0) {
+        apiService.getVehicleGroups(1, 100).then((res) => {
+          if (res.success && res.result?.items) {
+            setVehicleGroups(res.result.items);
+          }
+        });
       }
 
       // 2. Auto-populate Customer & Quote details
@@ -391,16 +467,28 @@ export const CreateBookingModal: React.FC = () => {
         setMobileNo('');
       }
 
-      // Prioritize vehicle pickup branch from quote, fallback to customer location, otherwise 0 (Select branch)
-      if (selectedVehicle?.locationId) {
+      const isUpdateMode = bookingModalMode === 'update';
+
+      // Branch & Schedule initialization:
+      // - Create mode: start clean (only use selectedVehicle's branch/group if explicitly picked from availability)
+      // - Update mode: prefill from existing reservationQuote
+      if (isUpdateMode) {
+        if (selectedVehicle?.locationId) {
+          setLocationId(selectedVehicle.locationId);
+          setClosingLocationId(selectedVehicle.locationId);
+        } else if (reservationQuote.pickupLocationId) {
+          setLocationId(reservationQuote.pickupLocationId);
+          setClosingLocationId(reservationQuote.returnLocationId || reservationQuote.pickupLocationId);
+        } else if (customer.locationId) {
+          setLocationId(customer.locationId);
+          setClosingLocationId(customer.locationId);
+        } else {
+          setLocationId(0);
+          setClosingLocationId(0);
+        }
+      } else if (selectedVehicle?.locationId) {
         setLocationId(selectedVehicle.locationId);
-        setClosingLocationId(selectedVehicle.locationId);
-      } else if (reservationQuote.pickupLocationId && customerMode === 'existing') {
-        setLocationId(reservationQuote.pickupLocationId);
-        setClosingLocationId(reservationQuote.returnLocationId || reservationQuote.pickupLocationId);
-      } else if (customer.locationId) {
-        setLocationId(customer.locationId);
-        setClosingLocationId(customer.locationId);
+        setClosingLocationId(0);
       } else {
         setLocationId(0);
         setClosingLocationId(0);
@@ -424,28 +512,39 @@ export const CreateBookingModal: React.FC = () => {
       setDateOfBirth(customer.dateOfBirth ? customer.dateOfBirth.split('T')[0] : '');
       setGender(customer.gender || 1);
 
-      // Synchronize with active reservation quote parameters
-      if (reservationQuote) {
-        if (reservationQuote.pickupLocation && reservationQuote.pickupLocation !== '—') {
-          setPickupAddress(reservationQuote.pickupLocation);
-        }
-        if (reservationQuote.pickupDate && reservationQuote.pickupDate !== '—') {
-          setStartDate(parseSafeDate(reservationQuote.pickupDate, 0));
-        }
-        if (reservationQuote.returnDate && reservationQuote.returnDate !== '—') {
-          setEndDate(parseSafeDate(reservationQuote.returnDate, 2));
-        }
-        if (reservationQuote.pickupTime && reservationQuote.pickupTime !== '—') {
-          setStartTime(reservationQuote.pickupTime);
-        }
-        if (reservationQuote.returnTime && reservationQuote.returnTime !== '—') {
-          setEndTime(reservationQuote.returnTime);
-        }
+      if (isUpdateMode && reservationQuote) {
+        setPickupAddress(
+          reservationQuote.pickupLocation && reservationQuote.pickupLocation !== '—'
+            ? reservationQuote.pickupLocation
+            : ''
+        );
+        setStartDate(
+          reservationQuote.pickupDate && reservationQuote.pickupDate !== '—'
+            ? parseSafeDate(reservationQuote.pickupDate, 0)
+            : ''
+        );
+        setEndDate(
+          reservationQuote.returnDate && reservationQuote.returnDate !== '—'
+            ? parseSafeDate(reservationQuote.returnDate, 2)
+            : ''
+        );
+        setStartTime(
+          reservationQuote.pickupTime && reservationQuote.pickupTime !== '—'
+            ? reservationQuote.pickupTime
+            : ''
+        );
+        setEndTime(
+          reservationQuote.returnTime && reservationQuote.returnTime !== '—'
+            ? reservationQuote.returnTime
+            : ''
+        );
         if (reservationQuote.quoteBreakdown?.rentalCharges && reservationQuote.rentalDays) {
           const calculatedRate = Math.round(
             reservationQuote.quoteBreakdown.rentalCharges / reservationQuote.rentalDays
           );
-          if (calculatedRate > 0) setDailyRate(calculatedRate);
+          setDailyRate(calculatedRate > 0 ? calculatedRate : 0);
+        } else {
+          setDailyRate(0);
         }
         const quoteTariffId =
           Number(selectedVehicle?.tariffGroupId) ||
@@ -454,44 +553,315 @@ export const CreateBookingModal: React.FC = () => {
           Number((customer as any).tariffGroupId) ||
           10239;
         setTariffGroupId(quoteTariffId);
+      } else {
+        // Fresh Create Booking — do not copy dates, notes, or rate from any previous booking
+        if (selectedVehicle?.locationId) {
+          const matchedLoc = locations.find((l) => l.id === selectedVehicle.locationId);
+          if (matchedLoc) {
+            const full = [matchedLoc.name, matchedLoc.area, matchedLoc.city].filter(Boolean).join(', ');
+            setPickupAddress(full);
+            lastAutoFilledLocationIdRef.current = matchedLoc.id;
+          } else {
+            setPickupAddress('');
+            lastAutoFilledLocationIdRef.current = 0;
+          }
+        } else {
+          setPickupAddress('');
+          lastAutoFilledLocationIdRef.current = 0;
+        }
+        setStartDate('');
+        setEndDate('');
+        setStartTime('');
+        setEndTime('');
+        setNotes('');
+        setDailyRate(0);
+        const freshTariffId =
+          Number(selectedVehicle?.tariffGroupId) ||
+          Number((customer as any).tariffGroupId) ||
+          10239;
+        setTariffGroupId(freshTariffId);
       }
 
       setResultMessage(null);
       setScheduleStepError(null);
+      setBookingStage('form');
+      setCreatedSummary(null);
+      setPendingBookingNo('');
+      setPendingConfirmationNo('');
+      setBookingRefNo(`REF-${Math.floor(100000 + Math.random() * 900000)}`);
+      setBookingConfirmationNumber(`CONF-${Math.floor(100000 + Math.random() * 900000)}`);
+      setIsConfirming(false);
+      setIsCancelling(false);
+      setCopiedBookingNo(false);
       setExtraCharges([]);
       setSelectedAddChargeId('');
       setAdvanceAmount(0);
       setAirline('');
       setFlightNo('');
       setTerminal('');
-      setActiveTab('schedule');
-    }
+      setBaseRateTypeId(1);
+      setVehicleGroupId(Number(selectedVehicle?.vehicleGroupId) || 0);
+      setLoadedTariffCardId(null);
+      setLoadedTariffPlanId(null);
+      setTariffDays(null);
+      setTariffMonths(null);
+      setBaseExcessRate(0);
+      setBaseLimit(0);
+      setTariffStatusMsg(null);
   }, [
     isCreateBookingOpen,
+    bookingModalMode,
     customer,
     customerMode,
     needsCustomerDetails,
     selectedVehicle,
     reservationQuote,
     locations.length,
+    vehicleGroups.length,
     chargesSettings.length,
     fetchLocations,
     fetchChargesSettings,
+    setVehicleGroups,
+  ]);
+
+  // Populate Pickup Address Details once live locations load when Pickup Branch is prefilled (e.g., from Vehicle Availability)
+  useEffect(() => {
+    if (!isCreateBookingOpen) return;
+    if (!locationId) {
+      lastAutoFilledLocationIdRef.current = 0;
+      return;
+    }
+    if (locations.length === 0 || lastAutoFilledLocationIdRef.current === locationId) return;
+    const matchedLoc = locations.find((l) => l.id === locationId);
+    if (matchedLoc) {
+      if (!pickupAddress) {
+        const full = [matchedLoc.name, matchedLoc.area, matchedLoc.city].filter(Boolean).join(', ');
+        setPickupAddress(full);
+      }
+      lastAutoFilledLocationIdRef.current = locationId;
+    }
+  }, [isCreateBookingOpen, locationId, locations, pickupAddress]);
+
+  // Auto-load live tariff whenever branch, vehicle group, rate type, or schedule changes
+  useEffect(() => {
+    if (!isCreateBookingOpen || bookingStage !== 'form') return;
+
+    const targetLocationId = Number(locationId) || 0;
+    const targetVehicleGroupId = Number(vehicleGroupId) || Number(attachedVehicle?.vehicleGroupId) || 0;
+    if (!targetLocationId || !targetVehicleGroupId || !startDate || !endDate) {
+      setLoadedTariffCardId(null);
+      setLoadedTariffPlanId(null);
+      setTariffDays(null);
+      setTariffMonths(null);
+      setDailyRate(0);
+      setExtraCharges([]);
+      setTariffStatusMsg('Select Pickup Branch, Vehicle Group, and dates to load tariff.');
+      return;
+    }
+
+    const sDateTime = `${startDate}T${startTime || '00:00'}:00`;
+    const eDateTime = `${endDate}T${endTime || '00:00'}:00`;
+    const sMs = new Date(sDateTime).getTime();
+    const eMs = new Date(eDateTime).getTime();
+    if (isNaN(sMs) || isNaN(eMs) || eMs <= sMs) {
+      setLoadedTariffCardId(null);
+      setLoadedTariffPlanId(null);
+      setTariffDays(null);
+      setTariffMonths(null);
+      setDailyRate(0);
+      setExtraCharges([]);
+      setTariffStatusMsg('Return Date & Time must be after Pickup Date & Time.');
+      return;
+    }
+
+    const diffDays = Math.max(1, Math.floor((eMs - sMs) / (1000 * 60 * 60 * 24)));
+    let cancelled = false;
+
+    const timer = setTimeout(async () => {
+      setIsLoadingTariff(true);
+      setTariffStatusMsg(null);
+      try {
+        const res = await apiService.loadTariff({
+          StartDate: sDateTime,
+          EndDate: eDateTime,
+          LocationId: targetLocationId,
+          VehicleGroupId: targetVehicleGroupId,
+          RateTypeId: baseRateTypeId,
+        });
+        if (cancelled) return;
+
+        if (res.success && res.result?.tariffFound) {
+          const t = res.result;
+          setLoadedTariffCardId(t.tariffCardId ?? null);
+          setLoadedTariffPlanId(t.tariffPlanId ?? null);
+          setTariffDays(t.days ?? null);
+          setTariffMonths(t.months ?? null);
+
+          const apiCharges = Array.isArray(t.charges) ? t.charges : [];
+          const baseCharge = apiCharges.find((c) => c.chargesTypeId === 1);
+          if (baseCharge) {
+            setDailyRate(Number(baseCharge.rate || 0));
+            setBaseExcessRate(Number(baseCharge.excessRate || 0));
+            setBaseLimit(Number(baseCharge.limit || 0));
+          }
+
+          // Optional add-on charges hidden per request; keep base rental charge only
+          setExtraCharges([]);
+          setTariffStatusMsg(null);
+        } else {
+          setLoadedTariffCardId(null);
+          setLoadedTariffPlanId(null);
+          setTariffDays(null);
+          setTariffMonths(null);
+          setDailyRate(0);
+          setExtraCharges([]);
+          setTariffStatusMsg(
+            res.error || 'No tariff found for this branch, vehicle group, and rate type.'
+          );
+        }
+      } catch {
+        if (!cancelled) {
+          setTariffStatusMsg('Unable to load tariff rates right now.');
+        }
+      } finally {
+        if (!cancelled) {
+          setIsLoadingTariff(false);
+        }
+      }
+    }, 200);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [
+    isCreateBookingOpen,
+    bookingStage,
+    locationId,
+    vehicleGroupId,
+    attachedVehicle?.vehicleGroupId,
+    baseRateTypeId,
+    startDate,
+    startTime,
+    endDate,
+    endTime,
+    chargesSettings,
   ]);
 
   if (!isCreateBookingOpen) return null;
 
-  // Calculate Duration
-  const startMs = new Date(startDate).getTime();
-  const endMs = new Date(endDate).getTime();
-  const rentalDays = Math.max(1, Math.round((endMs - startMs) / (1000 * 60 * 60 * 24))) || 2;
+  // Calculate billable Total Days (prefers exact days returned by LoadTariff API when available)
+  const startDateTime = startDate ? `${startDate}T${startTime || '00:00'}:00` : '';
+  const endDateTime = endDate ? `${endDate}T${endTime || '00:00'}:00` : '';
+  const startMs = startDateTime ? new Date(startDateTime).getTime() : NaN;
+  const endMs = endDateTime ? new Date(endDateTime).getTime() : NaN;
+  const hasValidDates = Boolean(startDate && endDate && !isNaN(startMs) && !isNaN(endMs) && endMs > startMs);
+  const diffMs = hasValidDates && endMs > startMs ? endMs - startMs : 0;
+  const rentalDays = hasValidDates ? Math.max(1, Math.ceil(diffMs / (1000 * 60 * 60 * 24))) : 0;
 
-  // Financial Calculations strictly matching Postman CreateBooking API
+  const baseRateMeta = getRateTypeMeta(baseRateTypeId);
+  const effectiveDays = hasValidDates
+    ? tariffDays && tariffDays > 0
+      ? tariffDays
+      : rentalDays
+    : 0;
+  const baseUnits = hasValidDates ? calcUnitsForRateType(baseRateTypeId, effectiveDays, tariffMonths) : 0;
+
+  // Load live Tariff Card, Plan & Charges from LoadTariff API
+  const handleLoadTariff = async (overrideRateTypeId?: RateTypeId) => {
+    const targetRateType = overrideRateTypeId ?? baseRateTypeId;
+    const targetLocationId = Number(locationId) || 0;
+    const targetVehicleGroupId = Number(vehicleGroupId) || Number(attachedVehicle?.vehicleGroupId) || 0;
+
+    if (!targetLocationId || !targetVehicleGroupId || !startDate || !endDate) {
+      setTariffStatusMsg('Select Pickup Branch, Vehicle Group, and dates to load tariff rates.');
+      return;
+    }
+
+    setIsLoadingTariff(true);
+    setTariffStatusMsg(null);
+    try {
+      const res = await apiService.loadTariff({
+        StartDate: startDateTime,
+        EndDate: endDateTime,
+        LocationId: targetLocationId,
+        VehicleGroupId: targetVehicleGroupId,
+        RateTypeId: targetRateType,
+      });
+
+      if (res.success && res.result?.tariffFound) {
+        const t = res.result;
+        setLoadedTariffCardId(t.tariffCardId ?? null);
+        setLoadedTariffPlanId(t.tariffPlanId ?? null);
+        setTariffDays(t.days ?? null);
+        setTariffMonths(t.months ?? null);
+
+        const apiCharges = Array.isArray(t.charges) ? t.charges : [];
+        const baseCharge = apiCharges.find((c) => c.chargesTypeId === 1);
+
+        if (baseCharge) {
+          const resolvedBaseRateType = normalizeRateTypeId(baseCharge.rateTypeId || targetRateType);
+          setBaseRateTypeId(resolvedBaseRateType);
+          setDailyRate(Number(baseCharge.rate || 0));
+          setBaseExcessRate(Number(baseCharge.excessRate || 0));
+          setBaseLimit(Number(baseCharge.limit || 0));
+        }
+
+        // Optional add-on charges from LoadTariff — strictly UNCHECKED (0) by default like Speed Auto
+        const otherCharges: ExtraChargeRow[] = apiCharges
+          .filter((c) => c.chargesTypeId !== 1)
+          .map((c, idx) => {
+            const matchedSetting = chargesSettings.find(
+              (s) => (s.chargesType?.id || s.chargesTypeId) === c.chargesTypeId
+            );
+            const rType = normalizeRateTypeId(c.rateTypeId || targetRateType);
+            const units =
+              c.units && c.units > 0
+                ? c.units
+                : calcUnitsForRateType(rType, t.days || rentalDays, t.months);
+            const mandatory = Boolean(c.isMandatory || matchedSetting?.isMandatory);
+            const included = Boolean(c.included);
+            return {
+              key: `tariff-${c.chargesTypeId}-${idx}`,
+              chargesTypeId: c.chargesTypeId,
+              rateTypeId: rType,
+              name:
+                c.chargesType?.name ||
+                matchedSetting?.chargesType?.name ||
+                `Charge #${c.chargesTypeId}`,
+              rate: Number(c.rate || 0),
+              units,
+              taxable: Boolean(c.taxable || matchedSetting?.taxable),
+              isMandatory: mandatory,
+              applyOnClosing: Boolean(c.applyOnClosing || matchedSetting?.applyOnClosing),
+              included,
+              accepted: mandatory || included,
+              excessRate: Number(c.excessRate || 0),
+              limit: Number(c.limit || 0),
+            };
+          });
+
+        setExtraCharges(otherCharges);
+        setTariffStatusMsg(null);
+      } else {
+        setExtraCharges([]);
+        setTariffStatusMsg(
+          res.error || 'No tariff found for this branch, vehicle group, and rate type.'
+        );
+      }
+    } catch {
+      setTariffStatusMsg('Unable to load tariff rates right now.');
+    } finally {
+      setIsLoadingTariff(false);
+    }
+  };
+
+  // Financial Calculations strictly matching Postman CreateBooking / UpdateBooking API
   const numericDailyRate = Math.max(0, Number(dailyRate) || 0);
   const numericDiscountPercent = Math.max(0, Math.min(100, Number(discountPercent) || 0));
   const numericAdvance = Math.max(0, Number(advanceAmount) || 0);
 
-  const baseCharges = Number((numericDailyRate * rentalDays).toFixed(2));
+  const baseCharges = Number((numericDailyRate * baseUnits).toFixed(2));
   const discountAmount = Number(((baseCharges * numericDiscountPercent) / 100).toFixed(2));
   const discountedBase = Math.max(0, baseCharges - discountAmount);
   const baseTaxAmount = Number(((discountedBase * taxPercent) / 100).toFixed(2));
@@ -499,8 +869,9 @@ export const CreateBookingModal: React.FC = () => {
   const computedExtraCharges = extraCharges.map((row, idx) => {
     const r = Math.max(0, Number(row.rate) || 0);
     const u = Math.max(1, Number(row.units) || 1);
-    const lineGross = Number((r * u).toFixed(2));
-    const lineTax = row.taxable ? Number(((lineGross * taxPercent) / 100).toFixed(2)) : 0;
+    const isBillable = row.accepted && !row.included;
+    const lineGross = isBillable ? Number((r * u).toFixed(2)) : 0;
+    const lineTax = isBillable && row.taxable ? Number(((lineGross * taxPercent) / 100).toFixed(2)) : 0;
     return {
       ...row,
       order: idx + 2,
@@ -537,9 +908,7 @@ export const CreateBookingModal: React.FC = () => {
     );
     if (!picked) return;
     const cId = picked.chargesType?.id || picked.chargesTypeId;
-    const rId = picked.rateType?.id || picked.rateTypeId || 1;
-    const rateLabel = picked.rateType?.name || '/Day';
-    const isPerDay = rateLabel.toLowerCase().includes('day');
+    const rId = normalizeRateTypeId(picked.rateType?.id || picked.rateTypeId || baseRateTypeId);
     setExtraCharges((prev) => [
       ...prev,
       {
@@ -547,12 +916,15 @@ export const CreateBookingModal: React.FC = () => {
         chargesTypeId: cId,
         rateTypeId: rId,
         name: picked.chargesType?.name || `Charge #${cId}`,
-        rateLabel,
         rate: 0,
-        units: isPerDay ? rentalDays : 1,
+        units: calcUnitsForRateType(rId, rentalDays, tariffMonths),
         taxable: Boolean(picked.taxable),
         isMandatory: Boolean(picked.isMandatory),
         applyOnClosing: Boolean(picked.applyOnClosing),
+        included: false,
+        accepted: true,
+        excessRate: 0,
+        limit: 0,
       },
     ]);
     setSelectedAddChargeId('');
@@ -564,21 +936,21 @@ export const CreateBookingModal: React.FC = () => {
       ? parseInt(String(customer.id).replace(/\D/g, ''), 10) || 0
       : 0;
 
-  // Exact Postman charges array (Base rental fee + optional add-ons from GetChargesSettings)
+  // Exact Postman charges array (Base rental fee + accepted/included tariff/optional charges)
   const erpChargesPayload = [
     {
       order: 1,
       chargesTypeId: 1,
-      rateTypeId: 1,
+      rateTypeId: baseRateTypeId,
       rate: numericDailyRate,
-      units: rentalDays,
+      units: baseUnits,
       charges: baseCharges,
       applyOnClosing: false,
       isMandatory: true,
       accepted: true,
       included: false,
-      excessRate: 0.0,
-      limit: 0.0,
+      excessRate: baseExcessRate,
+      limit: baseLimit,
       discountPercent: numericDiscountPercent,
       chargesType: null,
       rateType: null,
@@ -587,27 +959,29 @@ export const CreateBookingModal: React.FC = () => {
       tax: baseTaxAmount,
       taxable: true,
     },
-    ...computedExtraCharges.map((row) => ({
-      order: row.order,
-      chargesTypeId: row.chargesTypeId,
-      rateTypeId: row.rateTypeId,
-      rate: row.numericRate,
-      units: row.numericUnits,
-      charges: row.lineGross,
-      applyOnClosing: row.applyOnClosing,
-      isMandatory: row.isMandatory,
-      accepted: true,
-      included: false,
-      excessRate: 0.0,
-      limit: 0.0,
-      discountPercent: 0.0,
-      chargesType: null,
-      rateType: null,
-      tariff: [],
-      notes: row.name,
-      tax: row.lineTax,
-      taxable: row.taxable,
-    })),
+    ...computedExtraCharges
+      .filter((row) => row.accepted || row.isMandatory || row.included)
+      .map((row, idx) => ({
+        order: idx + 2,
+        chargesTypeId: row.chargesTypeId,
+        rateTypeId: row.rateTypeId,
+        rate: row.numericRate,
+        units: row.numericUnits,
+        charges: row.lineGross,
+        applyOnClosing: row.applyOnClosing,
+        isMandatory: row.isMandatory,
+        accepted: row.accepted,
+        included: row.included,
+        excessRate: row.excessRate,
+        limit: row.limit,
+        discountPercent: 0.0,
+        chargesType: null,
+        rateType: null,
+        tariff: [],
+        notes: row.name,
+        tax: row.lineTax,
+        taxable: row.taxable,
+      })),
   ];
 
   // Exact Postman Payload
@@ -618,7 +992,10 @@ export const CreateBookingModal: React.FC = () => {
     booking: {
       locationId: Number(locationId) || 0,
       closingLocationId: Number(closingLocationId) || Number(locationId) || 0,
-      bookingType: Number(bookingType) || 3,
+      bookingType:
+        baseRateTypeId === 1 || baseRateTypeId === 2 || baseRateTypeId === 3
+          ? baseRateTypeId
+          : Number(bookingType) || 3,
       bookingRefNo: bookingRefNo,
       airline: airline ? airline.trim() : null,
       flightNo: flightNo ? flightNo.trim() : null,
@@ -626,8 +1003,8 @@ export const CreateBookingModal: React.FC = () => {
       pickupLocationAddress: pickupAddress || '',
       bookingConfirmationNumber: bookingConfirmationNumber,
       notes: notes || '',
-      startDate: startDate,
-      endDate: endDate,
+      startDate: startDateTime,
+      endDate: endDateTime,
       tariffGroupId: Number(tariffGroupId) || 10239,
       tax: totalTaxAmount,
       taxPercent: taxPercent,
@@ -646,8 +1023,8 @@ export const CreateBookingModal: React.FC = () => {
           ? (dateOfBirth.includes('T') ? dateOfBirth : `${dateOfBirth}T00:00:00`)
           : null,
         gender: Number(gender) || 1,
-        tariffCardId: Number((customer as any).tariffCardId) || 10026,
-        tariffPlanId: Number((customer as any).tariffPlanId) || 10415,
+        tariffCardId: loadedTariffCardId || Number((customer as any).tariffCardId) || 10026,
+        tariffPlanId: loadedTariffPlanId || Number((customer as any).tariffPlanId) || 10415,
         locationId: Number(locationId) || 0,
         address: {
           addressLine1: addressLine1 || '',
@@ -662,6 +1039,10 @@ export const CreateBookingModal: React.FC = () => {
   };
 
   const validateScheduleStep = (): boolean => {
+    if (!vehicleGroupId && !attachedVehicle?.vehicleGroupId) {
+      setScheduleStepError('Please select a Vehicle Group.');
+      return false;
+    }
     if (!locationId || Number(locationId) <= 0) {
       setScheduleStepError('Please select a Pickup Branch.');
       return false;
@@ -670,18 +1051,56 @@ export const CreateBookingModal: React.FC = () => {
       setScheduleStepError('Please select a Return Branch.');
       return false;
     }
-    if (!startDate || !endDate || new Date(endDate) < new Date(startDate)) {
-      setScheduleStepError('Return Date must be on or after Pickup Date.');
+    if (!startDate || !endDate) {
+      setScheduleStepError('Please select Pickup Date & Time and Return Date & Time.');
+      return false;
+    }
+    if (new Date(endDateTime) <= new Date(startDateTime)) {
+      setScheduleStepError('Return Date & Time must be after Pickup Date & Time.');
       return false;
     }
     setScheduleStepError(null);
     return true;
   };
 
+  const resetBookingForm = () => {
+    setAttachedVehicle(null);
+    setSelectedVehicle(null);
+    setHasSelectedVehicle(false);
+    setLocationId(0);
+    setClosingLocationId(0);
+    setPickupAddress('');
+    lastAutoFilledLocationIdRef.current = 0;
+    setStartDate('');
+    setStartTime('');
+    setEndDate('');
+    setEndTime('');
+    setNotes('');
+    setVehicleGroupId(0);
+    setBaseRateTypeId(1);
+    setDailyRate(0);
+    setDiscountPercent(0);
+    setAdvanceAmount(0);
+    setLoadedTariffCardId(null);
+    setLoadedTariffPlanId(null);
+    setTariffDays(null);
+    setTariffMonths(null);
+    setBaseExcessRate(0);
+    setBaseLimit(0);
+    setExtraCharges([]);
+    setSelectedAddChargeId('');
+    setAirline('');
+    setFlightNo('');
+    setTerminal('');
+    setTariffStatusMsg(null);
+    setScheduleStepError(null);
+    setBookingRefNo(`REF-${Math.floor(100000 + Math.random() * 900000)}`);
+    setBookingConfirmationNumber(`CONF-${Math.floor(100000 + Math.random() * 900000)}`);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!validateScheduleStep()) {
-      setActiveTab('schedule');
       return;
     }
     setIsSubmitting(true);
@@ -694,28 +1113,131 @@ export const CreateBookingModal: React.FC = () => {
           : await createReservationBooking(bookingPayload);
       setIsSubmitting(false);
       if (res.success) {
-        setResultMessage({
-          success: true,
-          message: res.message,
-          bookingNo: res.bookingNo,
-        });
-        setTimeout(() => {
-          setIsCreateBookingOpen(false);
-          setResultMessage(null);
-        }, 1200);
+        if (bookingModalMode === 'update') {
+          setResultMessage({
+            success: true,
+            message: res.message,
+            bookingNo: res.bookingNo,
+          });
+          resetBookingForm();
+          setTimeout(() => {
+            setIsCreateBookingOpen(false);
+            setResultMessage(null);
+          }, 1200);
+        } else {
+          // Snapshot summary for Step 2 review, then immediately clear selected vehicle & form fields
+          setCreatedSummary({
+            customerName: [firstName, lastName].filter(Boolean).join(' ') || email || mobileNo || '—',
+            vehicleLabel: attachedVehicle
+              ? `${attachedVehicle.tariffGroupTitle || attachedVehicle.plateNo} (${selectedGroupLabel})`
+              : `Group ${selectedGroupLabel}`,
+            pickupBranch: pickupBranchName,
+            returnBranch: returnBranchName,
+            startDate,
+            startTime,
+            endDate,
+            endTime,
+            effectiveDays,
+            rateTypeLabel: baseRateMeta.label,
+            rateShortLabel: baseRateMeta.shortLabel,
+            dailyRate: numericDailyRate,
+            baseCharges,
+            taxPercent,
+            totalTaxAmount,
+            totalCharges,
+          });
+          setPendingBookingNo(res.bookingNo || '');
+          setPendingConfirmationNo((res as any).confirmationNo || bookingConfirmationNumber);
+          resetBookingForm();
+          setBookingStage('pending_confirm');
+        }
       } else {
-        console.warn('Booking transaction did not succeed:', res.message);
+        setResultMessage({
+          success: false,
+          message: res.message || 'Unable to create booking right now.',
+        });
       }
-    } catch (err) {
+    } catch (err: any) {
       setIsSubmitting(false);
-      console.error('Failed to submit booking in ERP:', err);
+      setResultMessage({
+        success: false,
+        message: err?.message || 'Unable to create booking right now.',
+      });
     }
   };
 
+  const handleConfirmPendingBooking = async () => {
+    if (!pendingBookingNo) return;
+    setIsConfirming(true);
+    setResultMessage(null);
+    try {
+      const res = await confirmReservationBooking(pendingBookingNo);
+      if (res.success) {
+        setBookingStage('confirmed');
+      } else {
+        setResultMessage({
+          success: false,
+          message: res.message || 'Unable to confirm booking right now.',
+        });
+      }
+    } catch (err: any) {
+      setResultMessage({
+        success: false,
+        message: err?.message || 'Unable to confirm booking right now.',
+      });
+    } finally {
+      setIsConfirming(false);
+    }
+  };
+
+  const handleCancelPendingBooking = async () => {
+    if (!pendingBookingNo) return;
+    setIsCancelling(true);
+    setResultMessage(null);
+    try {
+      const res = await cancelReservationBooking(pendingBookingNo);
+      if (res.success) {
+        setBookingStage('cancelled');
+      } else {
+        setResultMessage({
+          success: false,
+          message: res.message || 'Unable to cancel booking right now.',
+        });
+      }
+    } catch (err: any) {
+      setResultMessage({
+        success: false,
+        message: err?.message || 'Unable to cancel booking right now.',
+      });
+    } finally {
+      setIsCancelling(false);
+    }
+  };
+
+  const handleCopyBookingNo = (val: string) => {
+    if (!val) return;
+    navigator.clipboard?.writeText(val).catch(() => {});
+    setCopiedBookingNo(true);
+    setTimeout(() => setCopiedBookingNo(false), 1500);
+  };
+
+  const pickupBranchName =
+    locations.find((l) => l.id === Number(locationId))?.name || pickupAddress || '—';
+  const returnBranchName =
+    locations.find((l) => l.id === Number(closingLocationId))?.name || pickupBranchName;
+  const selectedGroupLabel =
+    vehicleGroups.find((vg) => vg.id === (Number(vehicleGroupId) || Number(attachedVehicle?.vehicleGroupId)))
+      ?.name ||
+    attachedVehicle?.vehicleGroupName ||
+    '—';
+
+  const nowLocal = new Date();
+  const todayDateStr = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, '0')}-${String(nowLocal.getDate()).padStart(2, '0')}`;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-2xs p-3 select-text animate-fade-in overflow-hidden">
-      {/* Modal Card - Sized to comfortably fit all car rental reservation details */}
-      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200/80 w-full max-w-3xl lg:max-w-4xl h-[560px] max-h-[92vh] overflow-hidden my-auto flex flex-col">
+    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/45 backdrop-blur-2xs select-text animate-fade-in overflow-hidden">
+      {/* Right Slide-Over Drawer (Full Height) */}
+      <div className="bg-white w-full max-w-2xl h-full shadow-2xl border-l border-slate-200 overflow-hidden flex flex-col">
         {/* Header - Fixed Blue theme */}
         <div className="px-5 py-2.5 bg-gradient-to-r from-blue-700 via-blue-600 to-indigo-700 text-white flex items-center justify-between shadow-xs shrink-0">
           <div className="flex items-center space-x-2.5">
@@ -752,11 +1274,17 @@ export const CreateBookingModal: React.FC = () => {
             </div>
           </div>
           <div className="flex items-center space-x-3">
-            {/* <div className="text-right hidden sm:block bg-white/10 px-2.5 py-1 rounded-lg border border-white/15">
-              <span className="block text-[9px] text-blue-100 uppercase font-semibold leading-none">Total Payable</span>
-              <span className="font-mono font-bold text-emerald-300 text-xs">AED {totalCharges.toFixed(2)}</span>
-            </div> */}
+            {(() => {
+              const displayDays =
+                bookingStage !== 'form' && createdSummary ? createdSummary.effectiveDays : effectiveDays;
+              return (
+                <span className="text-[10px] font-mono font-bold text-blue-50 bg-white/15 px-2 py-0.5 rounded border border-white/20">
+                  {displayDays} {displayDays === 1 ? 'day' : 'days'}
+                </span>
+              );
+            })()}
             <button
+              type="button"
               onClick={() => setIsCreateBookingOpen(false)}
               className="text-white/80 hover:text-white hover:bg-white/15 p-1 rounded-lg transition-colors cursor-pointer"
             >
@@ -765,62 +1293,296 @@ export const CreateBookingModal: React.FC = () => {
           </div>
         </div>
 
-        {/* Segmented Step Navigation */}
-        <div className="px-4 py-1.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between shrink-0">
-          <div className="flex items-center space-x-1.5">
-            <button
-              type="button"
-              onClick={() => setActiveTab('schedule')}
-              className={`px-3 py-1 rounded-md font-semibold text-xs flex items-center space-x-1.5 transition-all cursor-pointer ${
-                activeTab === 'schedule'
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'text-slate-600 hover:bg-slate-200/70'
-              }`}
-            >
-              <span>Vehicle &amp; Schedule</span>
-            </button>
+        {/* Drawer Content: Either Form Stage OR Pending Confirm / Confirmed / Cancelled Stage */}
+        {bookingStage !== 'form' ? (
+          <div className="flex-1 min-h-0 flex flex-col justify-between overflow-hidden">
+            <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4 text-xs">
+              {/* Status Banner */}
+              {bookingStage === 'pending_confirm' && (
+                <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center space-x-1.5 px-2 py-0.5 bg-amber-100 text-amber-800 border border-amber-300 rounded-full text-[10px] font-bold">
+                      <Clock className="w-3 h-3" />
+                      <span>Pending Confirmation</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyBookingNo(pendingBookingNo)}
+                      className="inline-flex items-center space-x-1 px-2 py-0.5 bg-white hover:bg-amber-100/60 border border-amber-200 text-amber-900 rounded text-[10px] font-semibold cursor-pointer"
+                    >
+                      {copiedBookingNo ? (
+                        <>
+                          <Check className="w-3 h-3 text-emerald-600" />
+                          <span>Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3" />
+                          <span>Copy No.</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
 
-            <ChevronRight className="w-3 h-3 text-slate-400" />
+                  <div>
+                    <h4 className="text-sm font-bold text-slate-900">
+                      Booking Reference Created
+                    </h4>
+                    <p className="text-[11px] text-slate-600 mt-0.5">
+                      Review the summary below and click <strong>Confirm Booking</strong> to finalize this reservation.
+                    </p>
+                  </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                if (activeTab === 'schedule' && !validateScheduleStep()) return;
-                setActiveTab('charges');
-              }}
-              className={`px-3 py-1 rounded-md font-semibold text-xs flex items-center space-x-1.5 transition-all cursor-pointer ${
-                activeTab === 'charges'
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'text-slate-600 hover:bg-slate-200/70'
-              }`}
-            >
-              <span>Rental Charges</span>
-            </button>
+                  <div className="grid grid-cols-2 gap-2.5 pt-1">
+                    <div className="bg-white px-3 py-2 rounded-lg border border-amber-200/80">
+                      <span className="block text-[9px] uppercase tracking-wider text-slate-400 font-semibold">
+                        Booking No
+                      </span>
+                      <span className="font-mono font-bold text-xs text-slate-900">
+                        {pendingBookingNo || '—'}
+                      </span>
+                    </div>
+                    <div className="bg-white px-3 py-2 rounded-lg border border-amber-200/80">
+                      <span className="block text-[9px] uppercase tracking-wider text-slate-400 font-semibold">
+                        Confirmation #
+                      </span>
+                      <span className="font-mono font-bold text-xs text-slate-900">
+                        {pendingConfirmationNo || '—'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {bookingStage === 'confirmed' && (
+                <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center space-x-1.5 px-2 py-0.5 bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-full text-[10px] font-bold">
+                      <CheckCircle2 className="w-3 h-3" />
+                      <span>Booking Confirmed</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyBookingNo(pendingBookingNo)}
+                      className="inline-flex items-center space-x-1 px-2 py-0.5 bg-white hover:bg-emerald-100/60 border border-emerald-200 text-emerald-900 rounded text-[10px] font-semibold cursor-pointer"
+                    >
+                      {copiedBookingNo ? (
+                        <>
+                          <Check className="w-3 h-3 text-emerald-600" />
+                          <span>Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3" />
+                          <span>Copy No.</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  <div>
+                    <h4 className="text-sm font-bold text-emerald-950">
+                      Reservation Finalized
+                    </h4>
+                    <p className="text-[11px] text-emerald-800 mt-0.5">
+                      Booking <span className="font-mono font-bold">{pendingBookingNo}</span> is now confirmed in Speed Auto.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5 pt-1">
+                    <div className="bg-white px-3 py-2 rounded-lg border border-emerald-200/80">
+                      <span className="block text-[9px] uppercase tracking-wider text-slate-400 font-semibold">
+                        Booking No
+                      </span>
+                      <span className="font-mono font-bold text-xs text-slate-900">
+                        {pendingBookingNo || '—'}
+                      </span>
+                    </div>
+                    <div className="bg-white px-3 py-2 rounded-lg border border-emerald-200/80">
+                      <span className="block text-[9px] uppercase tracking-wider text-slate-400 font-semibold">
+                        Confirmation #
+                      </span>
+                      <span className="font-mono font-bold text-xs text-slate-900">
+                        {pendingConfirmationNo || '—'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {bookingStage === 'cancelled' && (
+                <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
+                  <span className="inline-flex items-center space-x-1 px-2 py-0.5 bg-rose-100 text-rose-700 border border-rose-200 rounded-full text-[10px] font-bold">
+                    <span>Booking Cancelled</span>
+                  </span>
+                  <h4 className="text-sm font-bold text-slate-900 pt-1">
+                    Booking {pendingBookingNo} has been cancelled
+                  </h4>
+                </div>
+              )}
+
+              {resultMessage && !resultMessage.success && (
+                <div className="p-2.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg flex items-start space-x-2 text-[11px]">
+                  <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
+                  <span>{resultMessage.message}</span>
+                </div>
+              )}
+
+              {/* Booking Summary Card */}
+              <div className="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-2xs">
+                <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-200 text-[10px] font-bold text-slate-500 uppercase tracking-wide">
+                  Reservation Summary
+                </div>
+                <div className="p-3.5 space-y-2.5 text-xs">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <span className="block text-[10px] text-slate-400">Customer</span>
+                      <span className="font-semibold text-slate-900">
+                        {createdSummary?.customerName || [firstName, lastName].filter(Boolean).join(' ') || email || mobileNo || '—'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] text-slate-400">Vehicle / Group</span>
+                      <span className="font-semibold text-slate-900">
+                        {createdSummary?.vehicleLabel ||
+                          (attachedVehicle
+                            ? `${attachedVehicle.tariffGroupTitle || attachedVehicle.plateNo} (${selectedGroupLabel})`
+                            : `Group ${selectedGroupLabel}`)}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] text-slate-400">Pickup</span>
+                      <span className="font-semibold text-slate-800 block">
+                        {createdSummary?.pickupBranch || pickupBranchName}
+                      </span>
+                      <span className="text-[11px] font-mono text-slate-500">
+                        {createdSummary ? `${createdSummary.startDate} ${createdSummary.startTime}` : `${startDate} ${startTime}`}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] text-slate-400">Return</span>
+                      <span className="font-semibold text-slate-800 block">
+                        {createdSummary?.returnBranch || returnBranchName}
+                      </span>
+                      <span className="text-[11px] font-mono text-slate-500">
+                        {createdSummary ? `${createdSummary.endDate} ${createdSummary.endTime}` : `${endDate} ${endTime}`}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] text-slate-400">Duration &amp; Type</span>
+                      <span className="font-semibold text-slate-800">
+                        {(() => {
+                          const d = createdSummary ? createdSummary.effectiveDays : effectiveDays;
+                          const lbl = createdSummary ? createdSummary.rateTypeLabel : baseRateMeta.label;
+                          return `${d} ${d === 1 ? 'day' : 'days'} (${lbl})`;
+                        })()}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] text-slate-400">Rate</span>
+                      <span className="font-mono font-semibold text-slate-800">
+                        AED {(createdSummary ? createdSummary.dailyRate : numericDailyRate).toFixed(2)}{' '}
+                        {createdSummary ? createdSummary.rateShortLabel : baseRateMeta.shortLabel}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="pt-2.5 border-t border-slate-100 space-y-1">
+                    <div className="flex justify-between text-slate-600">
+                      <span>Rent</span>
+                      <span className="font-mono font-semibold">
+                        AED {(createdSummary ? createdSummary.baseCharges : baseCharges).toFixed(2)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-rose-600">
+                      <span>VAT ({createdSummary ? createdSummary.taxPercent : taxPercent}%)</span>
+                      <span className="font-mono font-semibold">
+                        AED {(createdSummary ? createdSummary.totalTaxAmount : totalTaxAmount).toFixed(2)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center pt-1.5 border-t border-slate-200 text-sm font-bold text-slate-900">
+                      <span>Total Charges</span>
+                      <span className="font-mono text-blue-700">
+                        AED {(createdSummary ? createdSummary.totalCharges : totalCharges).toFixed(2)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Pinned Footer for Confirmation Stage */}
+            <div className="px-4 py-2.5 border-t border-slate-200 bg-slate-50/80 flex items-center justify-between gap-2 shrink-0">
+              {bookingStage === 'pending_confirm' ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleCancelPendingBooking}
+                    disabled={isCancelling || isConfirming}
+                    className="px-3 py-1.5 bg-white border border-rose-200 hover:bg-rose-50 disabled:opacity-50 text-rose-700 font-semibold rounded-lg text-xs cursor-pointer transition-colors"
+                  >
+                    {isCancelling ? 'Loading...' : 'Cancel Booking'}
+                  </button>
+
+                  <div className="flex items-center space-x-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsCreateBookingOpen(false)}
+                      disabled={isConfirming || isCancelling}
+                      className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 disabled:opacity-50 text-slate-700 font-semibold rounded-lg text-xs cursor-pointer transition-colors"
+                    >
+                      Confirm Later
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleConfirmPendingBooking}
+                      disabled={isConfirming || isCancelling}
+                      className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-bold rounded-lg text-xs flex items-center space-x-1.5 shadow-xs cursor-pointer transition-colors"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>{isConfirming ? 'Loading...' : 'Confirm Booking'}</span>
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="w-full flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setIsCreateBookingOpen(false)}
+                    className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg text-xs cursor-pointer transition-colors"
+                  >
+                    Done
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
-
-          <span className="text-[10px] font-mono font-bold text-slate-500 bg-white px-2 py-0.5 rounded border border-slate-200">
-            {rentalDays} {rentalDays === 1 ? 'day' : 'days'}
-          </span>
-        </div>
-
-        {/* Dynamic Content Form with Fixed Outer Height */}
+        ) : (
         <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col justify-between overflow-hidden">
-          {/* Small message booking created on modal */}
-          {resultMessage && resultMessage.success && (
-            <div className="mx-4 mt-2.5 p-2 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg flex items-center space-x-2 text-xs font-semibold animate-fade-in shrink-0">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>Booking created: <span className="font-mono font-bold text-emerald-950">{resultMessage.bookingNo || 'Confirmed'}</span></span>
+          {resultMessage && (
+            <div
+              className={`mx-4 mt-2.5 p-2 rounded-lg flex items-center space-x-2 text-xs font-semibold animate-fade-in shrink-0 border ${
+                resultMessage.success
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                  : 'bg-rose-50 border-rose-200 text-rose-700'
+              }`}
+            >
+              {resultMessage.success ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+              )}
+              <span>{resultMessage.message}</span>
             </div>
           )}
 
-          {/* Scrollable Tab Content Container */}
-          <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3.5 text-xs">
-
-            {/* TAB 1: Vehicle & Schedule */}
-            {activeTab === 'schedule' && (
-              <div className="space-y-3 animate-fade-in">
-                {/* Selected Vehicle Banner (Real API Data only) */}
-                {selectedVehicle ? (
+          {/* Scrollable Drawer Body (Schedule + Live Charges in one clean flow) */}
+          <div className="flex-1 min-h-0 overflow-y-auto p-4 text-xs">
+            <div className="space-y-3.5">
+              {/* Vehicle & Schedule */}
+              <div className="space-y-3">
+                {/* Selected Vehicle Banner (Real API Data only — hidden when no vehicle selected or after Vehicle Group changes) */}
+                {attachedVehicle && (
                   <div className="p-2.5 bg-gradient-to-r from-blue-50/70 via-slate-50 to-indigo-50/50 rounded-xl border border-blue-200/80 flex items-center justify-between shadow-2xs">
                     <div className="flex items-center space-x-3 min-w-0">
                       <div className="w-9 h-9 rounded-lg bg-blue-600/10 border border-blue-200 flex items-center justify-center text-blue-700 shrink-0">
@@ -829,43 +1591,50 @@ export const CreateBookingModal: React.FC = () => {
                       <div className="min-w-0">
                         <div className="flex items-center space-x-2 flex-wrap gap-y-0.5">
                           <h4 className="font-bold text-xs text-slate-900 truncate">
-                            {selectedVehicle.tariffGroupTitle ||
-                              [selectedVehicle.modelYear, selectedVehicle.make, selectedVehicle.model]
+                            {attachedVehicle.tariffGroupTitle ||
+                              [attachedVehicle.modelYear, attachedVehicle.make, attachedVehicle.model]
                                 .filter(Boolean)
                                 .join(' ') ||
-                              selectedVehicle.plateNo}
+                              attachedVehicle.plateNo}
                           </h4>
-                          {selectedVehicle.vehicleGroupName && (
+                          {attachedVehicle.vehicleGroupName && (
                             <span className="px-1.5 py-0.5 text-[9px] font-bold bg-blue-100 text-blue-800 rounded shrink-0">
-                              {selectedVehicle.vehicleGroupName}
+                              {attachedVehicle.vehicleGroupName}
                             </span>
                           )}
                         </div>
                         <div className="text-[10px] text-slate-500 mt-0.5 flex items-center space-x-2">
-                          <span className="font-mono">{selectedVehicle.plateNo}</span>
-                          {selectedVehicle.locationName && (
+                          <span className="font-mono">{attachedVehicle.plateNo}</span>
+                          {attachedVehicle.locationName && (
                             <>
                               <span>•</span>
-                              <span className="truncate">{selectedVehicle.locationName}</span>
+                              <span className="truncate">{attachedVehicle.locationName}</span>
                             </>
                           )}
                         </div>
                       </div>
                     </div>
-                    <div className="text-right shrink-0 ml-2">
-                      <span className="block text-[9px] text-slate-400 font-medium uppercase">Daily Rate</span>
-                      <span className="font-mono font-bold text-xs text-blue-700">AED {numericDailyRate.toFixed(2)}/day</span>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-200/80 flex items-center justify-between">
-                    <div className="flex items-center space-x-2.5 text-slate-600 text-[11px]">
-                      <Car className="w-4 h-4 text-slate-400 shrink-0" />
-                      <span>Booking by pickup/return branch &amp; schedule (no specific vehicle selected)</span>
-                    </div>
-                    <div className="text-right shrink-0 ml-2">
-                      <span className="block text-[9px] text-slate-400 font-medium uppercase">Daily Rate</span>
-                      <span className="font-mono font-bold text-xs text-blue-700">AED {numericDailyRate.toFixed(2)}/day</span>
+                    <div className="flex items-center space-x-2 shrink-0 ml-2">
+                      <div className="text-right">
+                        <span className="block text-[9px] text-slate-400 font-medium uppercase">
+                          {baseRateMeta.label} Rate
+                        </span>
+                        <span className="font-mono font-bold text-xs text-blue-700">
+                          AED {numericDailyRate.toFixed(2)} {baseRateMeta.shortLabel}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAttachedVehicle(null);
+                          setSelectedVehicle(null);
+                          setHasSelectedVehicle(false);
+                        }}
+                        title="Clear selected vehicle"
+                        className="p-1 text-slate-400 hover:text-slate-700 hover:bg-white rounded-md transition-colors cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </div>
                 )}
@@ -877,16 +1646,67 @@ export const CreateBookingModal: React.FC = () => {
                   </div>
                 )}
 
+                {/* Booking Type & Vehicle Group Row (Matches Speed Auto Type* & Vehicle Group*) */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      Type <span className="text-rose-500">*</span>
+                    </label>
+                    <select
+                      value={baseRateTypeId}
+                      onChange={(e) => {
+                        setBaseRateTypeId(normalizeRateTypeId(Number(e.target.value)));
+                        setLoadedTariffCardId(null);
+                      }}
+                      className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-medium text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-100 focus:border-blue-500"
+                    >
+                      {RATE_TYPES_ENUM.filter((rt) => rt.id !== 6).map((rt) => (
+                        <option key={rt.id} value={rt.id}>
+                          {rt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      Vehicle Group <span className="text-rose-500">*</span>
+                    </label>
+                    <select
+                      value={vehicleGroupId || attachedVehicle?.vehicleGroupId || ''}
+                      onChange={(e) => {
+                        const nextGroupId = Number(e.target.value) || 0;
+                        setVehicleGroupId(nextGroupId);
+                        setLoadedTariffCardId(null);
+                        if (attachedVehicle && Number(attachedVehicle.vehicleGroupId) !== nextGroupId) {
+                          setAttachedVehicle(null);
+                          setSelectedVehicle(null);
+                          setHasSelectedVehicle(false);
+                        }
+                      }}
+                      className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-medium text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-100 focus:border-blue-500"
+                    >
+                      <option value="">Select vehicle group</option>
+                      {vehicleGroups.map((vg) => (
+                        <option key={vg.id} value={vg.id}>
+                          {vg.name}{vg.description ? ` — ${vg.description}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
                 {/* Pickup & Return Locations using controlled BranchDropdown */}
                 <div className="grid grid-cols-2 gap-3">
                   <BranchDropdown
-                    label="Pickup Branch *"
+                    label="Pickup Branch"
+                    required
                     value={locationId}
                     locations={locations}
                     isLoading={isLoadingLocations}
                     onChange={(newId, loc) => {
                       setLocationId(newId);
-                      if (!closingLocationId) setClosingLocationId(newId);
+                      lastAutoFilledLocationIdRef.current = newId;
                       if (scheduleStepError) setScheduleStepError(null);
                       if (loc) {
                         const full = [loc.name, loc.area, loc.city].filter(Boolean).join(', ');
@@ -896,7 +1716,8 @@ export const CreateBookingModal: React.FC = () => {
                   />
 
                   <BranchDropdown
-                    label="Return Branch *"
+                    label="Return Branch"
+                    required
                     value={closingLocationId}
                     locations={locations}
                     badge={locations.length > 0 ? `${locations.length} live branches` : undefined}
@@ -921,89 +1742,53 @@ export const CreateBookingModal: React.FC = () => {
                   />
                 </div>
 
-                {/* Date & Time Grid - 4 Columns */}
-                <div className="grid grid-cols-4 gap-3 p-3 bg-slate-50/80 rounded-xl border border-slate-200">
-                  <div>
-                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1">
-                      Pickup Date
-                    </label>
-                    <input
-                      type="date"
-                      value={startDate}
-                      onChange={(e) => setStartDate(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-800"
-                    />
+                {/* Date & Time Grid + Total Days / Hours (Matches Speed Auto) */}
+                <div className="p-3 bg-slate-50/80 rounded-xl border border-slate-200 space-y-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1">
+                        Pickup Date &amp; Time <span className="text-rose-500">*</span>
+                      </label>
+                      <DateTimePicker
+                        date={startDate}
+                        time={startTime}
+                        placeholder="Select pickup date & time"
+                        minDate={todayDateStr}
+                        align="left"
+                        onChange={(d, t) => {
+                          setStartDate(d);
+                          setStartTime(t);
+                          if (scheduleStepError) setScheduleStepError(null);
+                        }}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1">
+                        Return Date &amp; Time <span className="text-rose-500">*</span>
+                      </label>
+                      <DateTimePicker
+                        date={endDate}
+                        time={endTime}
+                        placeholder="Select return date & time"
+                        minDate={startDate || todayDateStr}
+                        align="right"
+                        onChange={(d, t) => {
+                          setEndDate(d);
+                          setEndTime(t);
+                          if (scheduleStepError) setScheduleStepError(null);
+                        }}
+                      />
+                    </div>
                   </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1">
-                      Pickup Time
-                    </label>
-                    <input
-                      type="time"
-                      value={startTime}
-                      onChange={(e) => setStartTime(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-800"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1">
-                      Return Date
-                    </label>
-                    <input
-                      type="date"
-                      value={endDate}
-                      onChange={(e) => setEndDate(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-800"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1">
-                      Return Time
-                    </label>
-                    <input
-                      type="time"
-                      value={endTime}
-                      onChange={(e) => setEndTime(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-800"
-                    />
+                  <div className="pt-2 border-t border-slate-200/80 text-[11px]">
+                    <div className="flex items-center justify-between bg-white px-2.5 py-1.5 rounded border border-slate-200">
+                      <span className="text-slate-500 font-medium">Total Days</span>
+                      <span className="font-mono font-bold text-slate-900">{effectiveDays}</span>
+                    </div>
                   </div>
                 </div>
 
              
-                {/* Optional Flight Details (Matches Postman airline, flightNo, terminal) */}
-                <div className="grid grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Airline</label>
-                    <input
-                      type="text"
-                      value={airline}
-                      onChange={(e) => setAirline(e.target.value)}
-                      placeholder="Airline"
-                      className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-100 focus:border-blue-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Flight No</label>
-                    <input
-                      type="text"
-                      value={flightNo}
-                      onChange={(e) => setFlightNo(e.target.value)}
-                      placeholder="Flight number"
-                      className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-mono text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-100 focus:border-blue-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Terminal</label>
-                    <input
-                      type="text"
-                      value={terminal}
-                      onChange={(e) => setTerminal(e.target.value)}
-                      placeholder="Terminal"
-                      className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-100 focus:border-blue-500"
-                    />
-                  </div>
-                </div>
-
                 {/* Notes */}
                 <div>
                   <label className="block text-[11px] font-bold text-slate-700 mb-1">
@@ -1018,321 +1803,106 @@ export const CreateBookingModal: React.FC = () => {
                   />
                 </div>
               </div>
-            )}
 
-            {/* TAB 2: Rental Charges (Matching Postman CreateBooking Schema) */}
-            {activeTab === 'charges' && (
-              <div className="space-y-3.5 animate-fade-in pb-2">
-                {/* Tariff Inputs - Clean 4 Columns */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Base Rate / Day (AED)</label>
-                    <input
-                      type="number"
-                      step="any"
-                      min="0"
-                      value={dailyRate}
-                      onChange={(e) => setDailyRate(e.target.value)}
-                      onBlur={() => {
-                        if (dailyRate === '' || Number(dailyRate) < 0) setDailyRate(0);
-                      }}
-                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold text-blue-700 focus:ring-2 focus:ring-blue-100 focus:border-blue-500"
-                    />
+              {/* Live Rental Charges (Read-only from LoadTariff API) */}
+              <div className="pt-3 border-t border-slate-200 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-[11px] font-bold text-slate-700 uppercase tracking-wide">
+                    Rental Charges
+                  </h4>
+                  {isLoadingTariff ? (
+                    <span className="text-[10px] font-medium text-blue-600">Loading...</span>
+                  ) : tariffStatusMsg ? (
+                    <span
+                      className={`text-[10px] font-medium truncate max-w-[220px] ${
+                        loadedTariffCardId ? 'text-blue-700' : 'text-amber-700'
+                      }`}
+                      title={tariffStatusMsg}
+                    >
+                      {tariffStatusMsg}
+                    </span>
+                  ) : null}
+                </div>
+
+                {/* Speed Auto Style Read-Only Charges Breakdown */}
+                <div className="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-2xs">
+                  <div className="grid grid-cols-12 px-3 py-1.5 bg-slate-50 border-b border-slate-200 text-[10px] font-bold text-slate-500 uppercase tracking-wide">
+                    <span className="col-span-6">Charges Type</span>
+                    <span className="col-span-3 text-right">Rate</span>
+                    <span className="col-span-3 text-right">Charges</span>
                   </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Rental Duration</label>
-                    <div className="w-full px-2.5 py-1.5 bg-slate-100 border border-slate-200 rounded-lg text-xs font-mono font-bold text-slate-700 flex items-center justify-between">
-                      <span>{rentalDays} {rentalDays === 1 ? 'day' : 'days'}</span>
+
+                  <div className="divide-y divide-slate-100 text-xs">
+                    {/* Rent Row */}
+                    <div className="grid grid-cols-12 items-center px-3 py-2">
+                      <span className="col-span-6 font-bold text-slate-900">Rent</span>
+                      <span className="col-span-3 text-right font-mono text-slate-600">
+                        {isLoadingTariff ? '—' : `${numericDailyRate.toFixed(2)} ${baseRateMeta.shortLabel}`}
+                      </span>
+                      <span className="col-span-3 text-right font-mono font-bold text-slate-900">
+                        {isLoadingTariff ? '—' : baseCharges.toFixed(2)}
+                      </span>
                     </div>
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Discount (%)</label>
-                    <input
-                      type="number"
-                      step="any"
-                      min="0"
-                      max="100"
-                      placeholder="0"
-                      value={discountPercent}
-                      onChange={(e) => setDiscountPercent(e.target.value)}
-                      onBlur={() => {
-                        if (discountPercent === '' || Number(discountPercent) < 0) setDiscountPercent(0);
-                      }}
-                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold text-amber-700 focus:ring-2 focus:ring-amber-100 focus:border-amber-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Advance (AED)</label>
-                    <input
-                      type="number"
-                      step="any"
-                      min="0"
-                      placeholder="0"
-                      value={advanceAmount}
-                      onChange={(e) => setAdvanceAmount(e.target.value)}
-                      onBlur={() => {
-                        if (advanceAmount === '' || Number(advanceAmount) < 0) setAdvanceAmount(0);
-                      }}
-                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold text-emerald-700 focus:ring-2 focus:ring-emerald-100 focus:border-emerald-500"
-                    />
+
+                    {/* Optional Tariff Charges commented out per request */}
                   </div>
                 </div>
 
-                {/* Charge Line Item Table matching Postman payload charges[] */}
-                <div className="border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
-                  <div className="bg-slate-100/80 px-3 py-1.5 border-b border-slate-200 font-bold text-[11px] text-slate-700 flex flex-wrap items-center justify-between gap-2">
-                    <span>Charge Items ({1 + computedExtraCharges.length})</span>
-                    {availableOptionalCharges.length > 0 && (
-                      <div className="flex items-center space-x-1.5">
-                        <select
-                          value={selectedAddChargeId}
-                          onChange={(e) => setSelectedAddChargeId(e.target.value)}
-                          className="px-2 py-1 bg-white border border-slate-300 rounded text-[11px] font-normal text-slate-700 focus:outline-none focus:border-blue-500"
-                        >
-                          <option value="">Add optional charge</option>
-                          {availableOptionalCharges.map((item) => {
-                            const cId = item.chargesType?.id || item.chargesTypeId;
-                            const label = item.chargesType?.name || `Charge #${cId}`;
-                            const unit = item.rateType?.name ? ` (${item.rateType.name})` : '';
-                            return (
-                              <option key={cId} value={String(cId)}>
-                                {label}{unit}
-                              </option>
-                            );
-                          })}
-                        </select>
-                        <button
-                          type="button"
-                          onClick={handleAddOptionalCharge}
-                          disabled={!selectedAddChargeId}
-                          className="px-2 py-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-45 text-white rounded text-[10px] font-semibold flex items-center space-x-1 cursor-pointer"
-                        >
-                          <Plus className="w-3 h-3" />
-                          <span>Add</span>
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 text-[10px] font-bold text-slate-500 border-b border-slate-200">
-                      <tr>
-                        <th className="py-2 px-3">Description</th>
-                        <th className="py-2 px-3">Rate (AED)</th>
-                        <th className="py-2 px-3">Units</th>
-                        <th className="py-2 px-3">Discount / Tax</th>
-                        <th className="py-2 px-3 text-right">Line Total</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 font-medium">
-                      <tr>
-                        <td className="py-2.5 px-3">
-                          <span className="font-bold text-slate-900 block">Base Rental Fee (Rent)</span>
-                          <span className="text-[10px] text-slate-400">Mandatory • Taxable</span>
-                        </td>
-                        <td className="py-2.5 px-3 font-mono font-bold text-slate-800">AED {numericDailyRate.toFixed(2)}/d</td>
-                        <td className="py-2.5 px-3 font-mono text-slate-700">{rentalDays}</td>
-                        <td className="py-2.5 px-3">
-                          <div className="flex items-center space-x-1">
-                            <input
-                              type="number"
-                              min="0"
-                              max="100"
-                              step="any"
-                              placeholder="0"
-                              value={discountPercent}
-                              onChange={(e) => setDiscountPercent(e.target.value)}
-                              onBlur={() => {
-                                if (discountPercent === '' || Number(discountPercent) < 0) setDiscountPercent(0);
-                              }}
-                              className="w-16 px-1.5 py-0.5 bg-white border border-slate-300 rounded text-xs font-mono font-bold text-amber-700 text-center focus:ring-1 focus:ring-amber-500"
-                            />
-                            <span className="text-[11px] text-slate-500 font-bold">%</span>
-                          </div>
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-mono font-bold text-blue-700">
-                          AED {(discountedBase + baseTaxAmount).toFixed(2)}
-                        </td>
-                      </tr>
-
-                      {computedExtraCharges.map((row) => (
-                        <tr key={row.key}>
-                          <td className="py-2 px-3">
-                            <span className="font-semibold text-slate-800 block">{row.name}</span>
-                            <span className="text-[10px] text-slate-400">
-                              {row.rateLabel} • {row.taxable ? 'Taxable' : 'Non-taxable'}
-                            </span>
-                          </td>
-                          <td className="py-2 px-3">
-                            <input
-                              type="number"
-                              min="0"
-                              step="any"
-                              value={row.rate}
-                              onChange={(e) =>
-                                setExtraCharges((prev) =>
-                                  prev.map((item) =>
-                                    item.key === row.key ? { ...item, rate: e.target.value } : item
-                                  )
-                                )
-                              }
-                              className="w-20 px-1.5 py-0.5 bg-white border border-slate-300 rounded text-xs font-mono font-semibold text-slate-800"
-                            />
-                          </td>
-                          <td className="py-2 px-3">
-                            <input
-                              type="number"
-                              min="1"
-                              step="1"
-                              value={row.units}
-                              onChange={(e) =>
-                                setExtraCharges((prev) =>
-                                  prev.map((item) =>
-                                    item.key === row.key ? { ...item, units: e.target.value } : item
-                                  )
-                                )
-                              }
-                              className="w-14 px-1.5 py-0.5 bg-white border border-slate-300 rounded text-xs font-mono text-slate-700"
-                            />
-                          </td>
-                          <td className="py-2 px-3 text-[11px] font-mono text-slate-500">
-                            {row.taxable ? `VAT AED ${row.lineTax.toFixed(2)}` : 'No VAT'}
-                          </td>
-                          <td className="py-2 px-3 text-right whitespace-nowrap">
-                            <div className="inline-flex items-center space-x-2">
-                              <span className="font-mono font-bold text-slate-800">
-                                AED {row.lineTotal.toFixed(2)}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setExtraCharges((prev) => prev.filter((item) => item.key !== row.key))
-                                }
-                                className="p-0.5 text-slate-400 hover:text-rose-600 cursor-pointer"
-                                title="Remove charge"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-
-                {/* Breakdown Summary Card */}
-                <div className="p-3 bg-slate-50/90 rounded-xl border border-slate-200 space-y-2 text-xs">
-                  <div className="flex justify-between text-slate-600">
-                    <span>Gross Rental Charge ({rentalDays}d × AED {numericDailyRate.toFixed(2)}):</span>
-                    <span className="font-mono font-semibold">AED {baseCharges.toFixed(2)}</span>
-                  </div>
-                  {extraGrossTotal > 0 && (
-                    <div className="flex justify-between text-slate-600">
-                      <span>Additional Charges ({computedExtraCharges.length}):</span>
-                      <span className="font-mono font-semibold">AED {extraGrossTotal.toFixed(2)}</span>
-                    </div>
-                  )}
-                  {discountAmount > 0 && (
-                    <div className="flex justify-between text-amber-700">
-                      <span>Discount Amount ({numericDiscountPercent}%):</span>
-                      <span className="font-mono font-semibold">-AED {discountAmount.toFixed(2)}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between text-slate-600">
+                {/* Totals Summary Card (VAT 5% + Total Charges) */}
+                <div className="p-3 bg-slate-50/90 rounded-xl border border-slate-200 space-y-1.5 text-xs">
+                  <div className="flex justify-between text-rose-600 font-semibold">
                     <span>VAT ({taxPercent}%):</span>
-                    <span className="font-mono font-semibold">AED {totalTaxAmount.toFixed(2)}</span>
+                    <span className="font-mono">
+                      {isLoadingTariff ? 'Loading...' : `AED ${totalTaxAmount.toFixed(2)}`}
+                    </span>
                   </div>
-                  <div className="pt-2 border-t border-slate-300 flex justify-between items-center text-sm font-bold text-slate-900">
-                    <span>Total Payable:</span>
-                    <span className="font-mono text-blue-700 text-lg">AED {totalCharges.toFixed(2)}</span>
+                  <div className="pt-1.5 border-t border-slate-300 flex justify-between items-center text-sm font-bold text-slate-900">
+                    <span>Total Charges:</span>
+                    <span className="font-mono text-blue-700 text-base">
+                      {isLoadingTariff ? 'Loading...' : `AED ${totalCharges.toFixed(2)}`}
+                    </span>
                   </div>
-                  {numericAdvance > 0 && (
-                    <>
-                      <div className="flex justify-between text-emerald-700">
-                        <span>Advance Paid:</span>
-                        <span className="font-mono font-semibold">-AED {numericAdvance.toFixed(2)}</span>
-                      </div>
-                      <div className="flex justify-between font-bold text-slate-800">
-                        <span>Balance Due:</span>
-                        <span className="font-mono">AED {balanceDue.toFixed(2)}</span>
-                      </div>
-                    </>
-                  )}
                 </div>
               </div>
-            )}
+            </div>
           </div>
 
-          {/* Pinned Footer Navigation & Actions */}
-          <div className="px-4 py-2.5 border-t border-slate-200 bg-slate-50/80 flex items-center justify-between shrink-0">
-            {/* Step navigation shortcuts */}
-            <div className="flex items-center space-x-1.5">
-              {activeTab === 'schedule' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (validateScheduleStep()) setActiveTab('charges');
-                  }}
-                  className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg text-xs flex items-center space-x-1.5 cursor-pointer transition-colors shadow-2xs"
-                >
-                  <span>Next: Rental Charges</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              )}
+          {/* Pinned Footer Actions */}
+          <div className="px-4 py-2.5 border-t border-slate-200 bg-slate-50/80 flex items-center justify-end space-x-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsCreateBookingOpen(false)}
+              className="px-3.5 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold rounded-lg text-xs cursor-pointer transition-colors"
+            >
+              {resultMessage?.success ? 'Close' : 'Cancel'}
+            </button>
 
-              {activeTab === 'charges' && (
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('schedule')}
-                  className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-lg text-xs flex items-center space-x-1 cursor-pointer transition-colors"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Back to Schedule</span>
-                </button>
+            <button
+              type="submit"
+              disabled={isSubmitting || isLoadingTariff || Boolean(resultMessage?.success)}
+              className={`px-4 py-1.5 ${
+                resultMessage?.success
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white shadow-xs'
+              } font-bold rounded-lg text-xs flex items-center space-x-1.5 cursor-pointer transition-all`}
+            >
+              {isSubmitting ? (
+                <span>Loading...</span>
+              ) : resultMessage?.success ? (
+                <>
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>{bookingModalMode === 'update' ? 'Updated!' : 'Created!'}</span>
+                </>
+              ) : (
+                <>
+                  <Calendar className="w-3.5 h-3.5" />
+                  <span>{bookingModalMode === 'update' ? 'Update Reservation' : 'Create Booking'}</span>
+                </>
               )}
-            </div>
-
-            {/* Main Action Buttons: Create Booking ONLY on the LAST step ('charges') */}
-            <div className="flex items-center space-x-2">
-              <button
-                type="button"
-                onClick={() => setIsCreateBookingOpen(false)}
-                className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold rounded-lg text-xs cursor-pointer transition-colors"
-              >
-                {resultMessage?.success ? 'Close' : 'Cancel'}
-              </button>
-
-              {activeTab === 'charges' && (
-                <button
-                  type="submit"
-                  disabled={isSubmitting || Boolean(resultMessage?.success)}
-                  className={`px-4 py-1.5 ${
-                    resultMessage?.success
-                      ? 'bg-emerald-600 text-white shadow-xs'
-                      : 'bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white shadow-xs'
-                  } font-bold rounded-lg text-xs flex items-center space-x-1.5 cursor-pointer transition-all`}
-                >
-                  {isSubmitting ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>Loading...</span>
-                    </>
-                  ) : resultMessage?.success ? (
-                    <>
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Booking Created!</span>
-                    </>
-                  ) : (
-                    <>
-                      <Calendar className="w-3.5 h-3.5" />
-                      <span>{bookingModalMode === 'update' ? 'Update Reservation' : 'Create Booking'}</span>
-                    </>
-                  )}
-                </button>
-              )}
-            </div>
+            </button>
           </div>
         </form>
+        )}
       </div>
     </div>
   );

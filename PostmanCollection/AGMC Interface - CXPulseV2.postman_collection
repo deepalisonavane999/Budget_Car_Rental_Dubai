@@ -1,0 +1,84 @@
+{
+  "info": {
+    "_postman_id": "33f1ee8f-5e6b-499f-8e87-3698a6443cdc",
+    "name": "AGMC Interface - CXPulse",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "50201511",
+    "_collection_link": "https://go.postman.co/collection/50201511-33f1ee8f-5e6b-499f-8e87-3698a6443cdc?source=collection_link"
+  },
+  "item": [
+    {
+      "name": "Create ticket",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "cxp_JMvbX3fu2kPQyKHxeVyM8Hb09XJaDCvq0CjQTqgaJKY"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"subject\": \"Billing query on rental RA-9981\",\r\n  \"type\": \"Enquiry\",\r\n  \"priority\": \"high\",\r\n  \"company\": \"BRAC\",\r\n  \"description\": \"Customer says they were charged twice.\",\r\n  \"customerName\": \"Jane Doe\",\r\n  \"customerEmail\": \"jane@example.com\",\r\n  \"customerPhone\": \"+971500000000\",\r\n  \"externalRef\": \"GEN-2026-55125\"\r\n}\r\n",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "https://cxpulse.agmcgroup.ae/api/integration/v1/tickets",
+          "protocol": "https",
+          "host": [
+            "cxpulse",
+            "agmcgroup",
+            "ae"
+          ],
+          "path": [
+            "api",
+            "integration",
+            "v1",
+            "tickets"
+          ],
+          "query": [
+            {
+              "key": "X-API-Key",
+              "value": "sk-qlwM0suxUq7FA501YOc0xR1AQXxVELzpBKbJQPJn",
+              "disabled": true
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Ticket status",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "cxp_JMvbX3fu2kPQyKHxeVyM8Hb09XJaDCvq0CjQTqgaJKY"
+          }
+        ],
+        "url": {
+          "raw": "https://cxpulse.agmcgroup.ae/api/integration/v1/tickets/TKT-2026-11-0014",
+          "protocol": "https",
+          "host": [
+            "cxpulse",
+            "agmcgroup",
+            "ae"
+          ],
+          "path": [
+            "api",
+            "integration",
+            "v1",
+            "tickets",
+            "TKT-2026-11-0014"
+          ]
+        }
+      },
+      "response": []
+    }
+  ]
+}

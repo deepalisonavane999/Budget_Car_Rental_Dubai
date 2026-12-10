@@ -51,6 +51,7 @@ export const CustomerSidebar: React.FC = () => {
   const {
     customer,
     customerMode,
+    isLoadingCustomer,
     customerCards,
     isLeftSidebarOpen,
     toggleLeftSidebar,
@@ -230,7 +231,11 @@ export const CustomerSidebar: React.FC = () => {
             </button>
           </div>
 
-          {customerMode === 'new' && (!customer.name || customer.name === '—') ? (
+          {isLoadingCustomer ? (
+            <div className="py-10 text-center text-xs text-slate-400">
+              Loading...
+            </div>
+          ) : customerMode === 'new' && (!customer.name || customer.name === '—') ? (
             /* Option 1: Clean Minimalist New Customer Card */
             <div className="pt-4 pb-2 space-y-4">
               <div className="text-center space-y-2">
@@ -373,7 +378,7 @@ export const CustomerSidebar: React.FC = () => {
             </div>
           ) : customerMode === 'idle' ? (
             /* Idle State (Before Any Lookup) */
-            <div className="py-6 px-2 text-center space-y-2.5">
+            <div className="py-6 px-2 text-center space-y-3">
               <div className="w-9 h-9 mx-auto rounded-full bg-slate-100 text-slate-400 flex items-center justify-center">
                 <Search className="w-4 h-4" />
               </div>
@@ -383,39 +388,57 @@ export const CustomerSidebar: React.FC = () => {
                   Search a customer by mobile number or email in the top bar to load their profile and history.
                 </p>
               </div>
+              <button
+                type="button"
+                onClick={() => setIsCustomerEditOpen(true)}
+                className="w-full py-2 px-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold flex items-center justify-center space-x-1.5 transition-colors cursor-pointer shadow-xs"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add New Customer</span>
+              </button>
             </div>
           ) : (
           <>
           {/* Profile Header */}
-          <div className="flex items-center space-x-2.5 py-0.5">
-            <div className="w-8 h-8 rounded-full bg-slate-600 text-white font-bold text-[11px] flex items-center justify-center shrink-0 shadow-2xs select-none">
-              {customer.avatarInitials}
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center space-x-1 group min-w-0">
-                <h3
-                  className="text-xs font-bold text-slate-900 leading-snug truncate select-text cursor-pointer hover:text-blue-600 transition-colors"
-                  title={`${customer.name || ''} (Click to copy)`}
-                  onClick={() => copyToClipboard(customer.name, 'name')}
-                >
-                  {customer.name || '—'}
-                </h3>
-                {customer.name && customer.name !== '—' && (
-                  <button
-                    type="button"
+          <div className="flex items-center justify-between gap-2 py-0.5">
+            <div className="flex items-center space-x-2.5 min-w-0 flex-1">
+              <div className="w-8 h-8 rounded-full bg-slate-600 text-white font-bold text-[11px] flex items-center justify-center shrink-0 shadow-2xs select-none">
+                {customer.avatarInitials}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center space-x-1 group min-w-0">
+                  <h3
+                    className="text-xs font-bold text-slate-900 leading-snug truncate select-text cursor-pointer hover:text-blue-600 transition-colors"
+                    title={`${customer.name || ''} (Click to copy)`}
                     onClick={() => copyToClipboard(customer.name, 'name')}
-                    className="hidden group-hover:inline-flex p-0.5 text-slate-400 hover:text-blue-600 transition-opacity cursor-pointer shrink-0"
-                    title="Copy Name"
                   >
-                    {copiedField === 'name' ? (
-                      <Check className="w-2.5 h-2.5 text-emerald-600" />
-                    ) : (
-                      <Copy className="w-2.5 h-2.5" />
-                    )}
-                  </button>
-                )}
+                    {customer.name || '—'}
+                  </h3>
+                  {customer.name && customer.name !== '—' && (
+                    <button
+                      type="button"
+                      onClick={() => copyToClipboard(customer.name, 'name')}
+                      className="hidden group-hover:inline-flex p-0.5 text-slate-400 hover:text-blue-600 transition-opacity cursor-pointer shrink-0"
+                      title="Copy Name"
+                    >
+                      {copiedField === 'name' ? (
+                        <Check className="w-2.5 h-2.5 text-emerald-600" />
+                      ) : (
+                        <Copy className="w-2.5 h-2.5" />
+                      )}
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
+            <button
+              type="button"
+              onClick={() => setIsCustomerEditOpen(true)}
+              className="p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors cursor-pointer shrink-0"
+              title="Edit Customer Details"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+            </button>
           </div>
 
           {/* Core Profile Fields */}

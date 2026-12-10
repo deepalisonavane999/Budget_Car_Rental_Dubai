@@ -74,17 +74,21 @@ export const BillingPage: React.FC = () => {
     return () => window.removeEventListener('billing:show-bookings', handleShowBookings);
   }, []);
 
-  // Select initial agreement for billing view from GetAgreementByDifferentFilters (1st item = Active Rental Agreement)
+  // Select initial agreement for billing view from GetAgreementByDifferentFilters (prefer Open agreement = Active)
   const lastInitializedAgrRef = useRef<string | null>(null);
+  const isAgreementOpen = (agr?: { agreementStatus?: string | null } | null) =>
+    (agr?.agreementStatus || '').trim().toLowerCase() === 'open';
 
   useEffect(() => {
-    setSelectedHeaderIdx(0);
-    const firstAgr = agreementResults[0];
-    if (firstAgr?.agreementNo && lastInitializedAgrRef.current !== firstAgr.agreementNo) {
-      lastInitializedAgrRef.current = firstAgr.agreementNo;
-      setSelectedAgreementNo(firstAgr.agreementNo);
-      const custId = firstAgr.customer?.id || firstAgr.customerId;
-      loadBillingForAgreement(firstAgr.agreementNo, custId);
+    const openIdx = agreementResults.findIndex((a) => isAgreementOpen(a));
+    const initialIdx = openIdx >= 0 ? openIdx : 0;
+    setSelectedHeaderIdx(initialIdx);
+    const initialAgr = agreementResults[initialIdx];
+    if (initialAgr?.agreementNo && lastInitializedAgrRef.current !== initialAgr.agreementNo) {
+      lastInitializedAgrRef.current = initialAgr.agreementNo;
+      setSelectedAgreementNo(initialAgr.agreementNo);
+      const custId = initialAgr.customer?.id || initialAgr.customerId;
+      loadBillingForAgreement(initialAgr.agreementNo, custId);
     }
   }, [agreementResults, loadBillingForAgreement]);
 
@@ -104,16 +108,12 @@ export const BillingPage: React.FC = () => {
         ? parseInt(String(customer.id).replace(/\D/g, ''), 10)
         : undefined;
     const resolvedCustId = custId && custId > 0 ? custId : workspaceCustId;
-    const res = await loadBillingForAgreement(bNo, resolvedCustId, {
-      fromDate: agreementFromDate ? `${agreementFromDate}T00:00:00` : undefined,
-      toDate: agreementToDate ? `${agreementToDate}T23:59:59` : undefined,
-      status: agreementStatusFilter !== 'all' ? agreementStatusFilter : undefined,
-    });
+    const res = await loadBillingForAgreement(bNo, resolvedCustId);
     showFeedback(res.message);
     setLowerTab(targetTab);
   };
 
-  // Agreement Date-Based and Search Filtering (with pre-filled Customer ID)
+  // Agreement Filter Controls (maps directly to GetAgreementByDifferentFilters API)
   const [agreementCustomerId, setAgreementCustomerId] = useState<string>(() => {
     return customer.id && customer.id !== '—' ? customer.id : '';
   });
@@ -121,61 +121,27 @@ export const BillingPage: React.FC = () => {
   const [agreementToDate, setAgreementToDate] = useState<string>('');
   const [agreementStatusFilter, setAgreementStatusFilter] = useState<string>('all');
   const [agreementSearchQuery, setAgreementSearchQuery] = useState<string>('');
+  const [agreementFilterNotice, setAgreementFilterNotice] = useState<string | null>(null);
 
-  // Grab customer ID initially from customerDetail when it loads, while allowing manual edits
+  // Sync Customer ID whenever the active workspace customer changes
+  const prevCustomerIdRef = useRef<string>(customer.id);
   useEffect(() => {
-    if (customer.id && customer.id !== '—' && !agreementCustomerId) {
-      setAgreementCustomerId(customer.id);
+    const nextId = customer.id && customer.id !== '—' ? customer.id : '';
+    if (prevCustomerIdRef.current !== customer.id) {
+      prevCustomerIdRef.current = customer.id;
+      setAgreementCustomerId(nextId);
+      setAgreementFromDate('');
+      setAgreementToDate('');
+      setAgreementStatusFilter('all');
+      setAgreementSearchQuery('');
+      setAgreementFilterNotice(null);
+    } else if (nextId && !agreementCustomerId) {
+      setAgreementCustomerId(nextId);
     }
   }, [customer.id]);
 
-  // Filter Agreements based on Date Range, Status, Customer ID & Search Query
-  const filteredAgreements = useMemo(() => {
-    const source = agreementResults;
-    return source.filter((b: any) => {
-      const bNo = (b.agreementNo || b.bookingNo || `AGR-${b.id}`).toLowerCase();
-      const plate = ((b as any).vehicle?.plateNo || (b as any).plateNo || '').toLowerCase();
-
-      // Customer ID filter
-      if (agreementCustomerId.trim()) {
-        const qCust = agreementCustomerId.trim();
-        const itemCust = String(b.customerId || b.customer?.id || '');
-        if (itemCust && itemCust !== qCust) return false;
-      }
-
-      // Text search
-      if (agreementSearchQuery.trim()) {
-        const q = agreementSearchQuery.trim().toLowerCase();
-        if (!bNo.includes(q) && !plate.includes(q)) return false;
-      }
-
-      // Status filter
-      if (agreementStatusFilter !== 'all') {
-        const status = b.agreementStatus || b.status || b.bookingStatus || 'Active';
-        if (agreementStatusFilter === 'Active' && status !== 'Active' && status !== 'Open') return false;
-        if (agreementStatusFilter === 'Closed' && status !== 'Closed' && status !== 'Returned') return false;
-      }
-
-      // Date-based filter
-      if (agreementFromDate) {
-        const bStartDate = (b.startDate || '').split('T')[0];
-        if (bStartDate && bStartDate < agreementFromDate) return false;
-      }
-      if (agreementToDate) {
-        const bEndDate = (b.endDate || b.startDate || '').split('T')[0];
-        if (bEndDate && bEndDate > agreementToDate) return false;
-      }
-
-      return true;
-    });
-  }, [
-    agreementResults,
-    agreementCustomerId,
-    agreementSearchQuery,
-    agreementStatusFilter,
-    agreementFromDate,
-    agreementToDate,
-  ]);
+  // Display agreements returned directly from GetAgreementByDifferentFilters API
+  const filteredAgreements = agreementResults;
 
   // Filter Bookings from top navbar search
   const filteredBookings = useMemo(() => {
@@ -218,7 +184,7 @@ export const BillingPage: React.FC = () => {
   };
 
   const selectedHeaderAgreement = agreementResults[selectedHeaderIdx] || agreementResults[0] || null;
-  const isHeaderActive = selectedHeaderIdx === 0;
+  const isHeaderActive = isAgreementOpen(selectedHeaderAgreement);
 
   const formatAgrDateTime = (iso?: string | null) => {
     if (!iso) return '—';
@@ -284,25 +250,64 @@ export const BillingPage: React.FC = () => {
     showFeedback(res.message);
   };
 
-  const handleApplyApiDateFilter = async () => {
+  const handleApplyApiDateFilter = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setAgreementFilterNotice(null);
+
     const cleanIdStr = agreementCustomerId.trim();
     const custId = cleanIdStr ? parseInt(cleanIdStr.replace(/\D/g, ''), 10) || undefined : undefined;
+    const cleanAgrNo = agreementSearchQuery.trim() || undefined;
+
+    if (agreementFromDate && agreementToDate && agreementFromDate > agreementToDate) {
+      setAgreementFilterNotice('From date cannot be after To date.');
+      return;
+    }
+
+    if (!custId && !cleanAgrNo && !agreementFromDate && !agreementToDate) {
+      setAgreementFilterNotice('Enter a Customer ID, Agreement #, or Date Range to search.');
+      return;
+    }
+
     const res = await executeAgreementFilter({
       customerId: custId,
       fromDate: agreementFromDate ? `${agreementFromDate}T00:00:00` : undefined,
       toDate: agreementToDate ? `${agreementToDate}T23:59:59` : undefined,
       status: agreementStatusFilter !== 'all' ? agreementStatusFilter : undefined,
-      agreementNo: agreementSearchQuery.trim() || undefined,
+      agreementNo: cleanAgrNo,
       forceRefresh: true,
     });
+    if (!res.success && res.message) {
+      setAgreementFilterNotice(res.message);
+    }
     showFeedback(res.message);
+  };
+
+  const handleResetAgreementFilters = async () => {
+    const defaultCustIdStr = customer.id && customer.id !== '—' ? customer.id : '';
+    setAgreementCustomerId(defaultCustIdStr);
+    setAgreementFromDate('');
+    setAgreementToDate('');
+    setAgreementStatusFilter('all');
+    setAgreementSearchQuery('');
+    setAgreementFilterNotice(null);
+
+    const parsedCustId = defaultCustIdStr
+      ? parseInt(defaultCustIdStr.replace(/\D/g, ''), 10) || undefined
+      : undefined;
+    if (parsedCustId) {
+      const res = await executeAgreementFilter({
+        customerId: parsedCustId,
+        forceRefresh: true,
+      });
+      showFeedback(res.message);
+    }
   };
 
   return (
     <div className="flex-1 flex flex-col justify-start overflow-y-auto p-2 space-y-2 animate-fade-in">
       {/* Upper Area: Billing Details */}
       <div className="space-y-2 shrink-0">
-        {/* 1. Header Card with Rental Agreement Selector (1st from GetAgreementByDifferentFilters = Active, rest = Previous) */}
+        {/* 1. Header Card with Rental Agreement Selector (GetAgreementByDifferentFilters: Open = Active, else = Previous) */}
         <div className="bg-white border border-slate-200 rounded p-2 shadow-2xs space-y-1.5">
           {selectedHeaderAgreement ? (
             <>
@@ -343,7 +348,7 @@ export const BillingPage: React.FC = () => {
                         const endDt = agr.endDate ? agr.endDate.split('T')[0] : '';
                         return (
                           <option key={agr.id ?? idx} value={idx}>
-                            {idx === 0
+                            {isAgreementOpen(agr)
                               ? `Active Rental: ${agr.agreementNo}${agrStatus ? ` (${agrStatus})` : ''}`
                               : `Previous Rental: ${agr.agreementNo}${agrStatus ? ` (${agrStatus}${endDt ? ` • ${endDt}` : ''})` : endDt ? ` (${endDt})` : ''}`}
                           </option>
@@ -431,7 +436,7 @@ export const BillingPage: React.FC = () => {
           )}
         </div>
 
-        {/* 2. Three Column Financial Summary, Breakdown, Fines */}
+        {/* 2. Compact Financial Summary Grid (3 columns) */}
         <div className="grid grid-cols-12 gap-2 text-[10px]">
               {/* Box 1: Financial Summary */}
               <div className="col-span-4 bg-white border border-slate-200 rounded p-2 shadow-2xs space-y-1.5">
@@ -439,24 +444,7 @@ export const BillingPage: React.FC = () => {
                   Financial Summary
                 </h3>
 
-                <div className="grid grid-cols-2 gap-1.5">
-                  <div>
-                    <span className="text-[9px] text-slate-400 block">Security Deposit</span>
-                    <span className="text-xs font-bold text-slate-900">
-                      AED {billingSummary.securityDeposit.toLocaleString()}
-                    </span>
-                  </div>
-
-                  <div>
-                    <span className="text-[9px] text-slate-400 block">Refund Status</span>
-                    <div className="flex items-center space-x-1 text-amber-700 font-semibold text-[10px]">
-                      <Clock className="w-2.5 h-2.5 text-amber-600 shrink-0" />
-                      <span>{billingSummary.refundStatus}</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-3 gap-1 pt-1 border-t border-slate-100">
+                <div className="grid grid-cols-3 gap-1 pt-0.5">
                   <div>
                     <span className="text-[9px] text-slate-400 block">Invoice Total</span>
                     <span className="font-bold text-slate-900 text-[10px]">
@@ -471,8 +459,21 @@ export const BillingPage: React.FC = () => {
                   </div>
                   <div>
                     <span className="text-[9px] text-slate-400 block">Balance</span>
-                    <span className="font-bold text-emerald-700 text-[10px]">
-                      AED {billingSummary.balance} {billingSummary.isPaid ? '(Paid)' : '(Due)'}
+                    <span
+                      className={`font-bold text-[10px] ${
+                        billingSummary.invoiceTotal === 0
+                          ? 'text-slate-900'
+                          : billingSummary.isPaid
+                          ? 'text-emerald-700'
+                          : 'text-amber-700'
+                      }`}
+                    >
+                      AED {billingSummary.balance}
+                      {billingSummary.invoiceTotal > 0
+                        ? billingSummary.isPaid
+                          ? ' (Paid)'
+                          : ' (Due)'
+                        : ''}
                     </span>
                   </div>
                 </div>
@@ -498,33 +499,63 @@ export const BillingPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Box 3: Fines & Salik */}
+              {/* Box 3: Traffic Fines (Salik Charges commented out until Speed Auto confirms Salik API/mapping) */}
               <div className="col-span-4 bg-white border border-slate-200 rounded p-2 shadow-2xs space-y-1.5">
                 <h3 className="font-bold text-slate-900 text-[11px] border-b border-slate-100 pb-1">
-                  Fines & Salik
+                  Traffic Fines
                 </h3>
 
                 <div className="p-1 bg-slate-50 rounded border border-slate-200 flex items-center justify-between text-[10px]">
                   <div>
                     <span className="font-bold text-slate-800">Traffic Fines</span>
-                    <span className="text-[9px] text-slate-400 block">{billingSummary.fines.evidenceFile || 'fines.pdf'}</span>
+                    <span className="text-[9px] text-slate-400 block">
+                      {billingSummary.fines.evidenceFile || '—'}
+                    </span>
                   </div>
                   <div className="text-right">
-                    <span className="font-bold text-slate-900 block">AED {billingSummary.fines.amount}</span>
-                    <Badge variant="amber" className="text-[9px] py-0 px-1">{billingSummary.fines.status}</Badge>
+                    <span className="font-bold text-slate-900 block">
+                      AED {billingSummary.fines.amount.toLocaleString()}
+                    </span>
+                    {billingSummary.fines.status && (
+                      <Badge
+                        variant={billingSummary.fines.status === 'Paid' ? 'green' : 'amber'}
+                        className="text-[9px] py-0 px-1"
+                      >
+                        {billingSummary.fines.status}
+                      </Badge>
+                    )}
                   </div>
                 </div>
 
+                {/* Salik Charges (Commented out — no dedicated Salik API/field confirmed by Speed Auto)
                 <div className="p-1 bg-slate-50 rounded border border-slate-200 flex items-center justify-between text-[10px]">
                   <div>
                     <span className="font-bold text-slate-800">Salik Charges</span>
-                    <span className="text-[9px] text-slate-400 block">{billingSummary.salik.evidenceFile || 'salik.pdf'}</span>
+                    <span className="text-[9px] text-slate-400 block">
+                      {billingSummary.salik.evidenceFile || '—'}
+                    </span>
                   </div>
                   <div className="text-right">
-                    <span className="font-bold text-slate-900 block">AED {billingSummary.salik.amount}</span>
-                    <Badge variant="green" className="text-[9px] py-0 px-1">{billingSummary.salik.status}</Badge>
+                    <span className="font-bold text-slate-900 block">
+                      AED {billingSummary.salik.amount}
+                    </span>
+                    {billingSummary.salik.status && (
+                      <Badge
+                        variant={
+                          ['paid', 'closed', 'settled'].includes(
+                            billingSummary.salik.status.toLowerCase()
+                          )
+                            ? 'green'
+                            : 'amber'
+                        }
+                        className="text-[9px] py-0 px-1"
+                      >
+                        {billingSummary.salik.status}
+                      </Badge>
+                    )}
                   </div>
                 </div>
+                */}
               </div>
             </div>
 
@@ -891,7 +922,10 @@ export const BillingPage: React.FC = () => {
                 {lowerTab === 'bookings' && (
                   <div className="space-y-2">
                     {/* Date-Based and Status Filter Toolbar */}
-                    <div className="bg-slate-50 p-2 rounded-lg border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                    <form
+                      onSubmit={handleApplyApiDateFilter}
+                      className="bg-slate-50 p-2 rounded-lg border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[10px]"
+                    >
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-bold text-slate-700 flex items-center space-x-1">
                           <Filter className="w-3 h-3 text-blue-600" />
@@ -903,10 +937,13 @@ export const BillingPage: React.FC = () => {
                           <input
                             type="text"
                             value={agreementCustomerId}
-                            onChange={(e) => setAgreementCustomerId(e.target.value)}
-                            placeholder="e.g. 103278"
+                            onChange={(e) => {
+                              setAgreementCustomerId(e.target.value);
+                              if (agreementFilterNotice) setAgreementFilterNotice(null);
+                            }}
+                            placeholder="Customer ID"
                             className="px-1.5 py-0.5 bg-white border border-slate-300 rounded text-[10px] text-slate-700 font-mono focus:ring-1 focus:ring-blue-500 w-20"
-                            title="Filter by ERP Customer ID (pre-filled from Customer Details, editable)"
+                            title="Filter by Speed Auto Customer ID"
                           />
                         </div>
 
@@ -915,7 +952,10 @@ export const BillingPage: React.FC = () => {
                           <input
                             type="date"
                             value={agreementFromDate}
-                            onChange={(e) => setAgreementFromDate(e.target.value)}
+                            onChange={(e) => {
+                              setAgreementFromDate(e.target.value);
+                              if (agreementFilterNotice) setAgreementFilterNotice(null);
+                            }}
                             className="px-1.5 py-0.5 bg-white border border-slate-300 rounded text-[10px] text-slate-700 focus:ring-1 focus:ring-blue-500"
                           />
                         </div>
@@ -925,7 +965,10 @@ export const BillingPage: React.FC = () => {
                           <input
                             type="date"
                             value={agreementToDate}
-                            onChange={(e) => setAgreementToDate(e.target.value)}
+                            onChange={(e) => {
+                              setAgreementToDate(e.target.value);
+                              if (agreementFilterNotice) setAgreementFilterNotice(null);
+                            }}
                             className="px-1.5 py-0.5 bg-white border border-slate-300 rounded text-[10px] text-slate-700 focus:ring-1 focus:ring-blue-500"
                           />
                         </div>
@@ -938,8 +981,14 @@ export const BillingPage: React.FC = () => {
                             className="px-1.5 py-0.5 bg-white border border-slate-300 rounded text-[10px] text-slate-700 focus:ring-1 focus:ring-blue-500 cursor-pointer"
                           >
                             <option value="all">All Statuses</option>
-                            <option value="Active">Active</option>
-                            <option value="Closed">Closed / Returned</option>
+                            <option value="Open">Open</option>
+                            <option value="Closed">Closed</option>
+                            <option value="PreClosed">PreClosed</option>
+                            <option value="Cancelled">Cancelled</option>
+                            <option value="Voided">Voided</option>
+                            <option value="DeliveryPending">Delivery Pending</option>
+                            <option value="Approval1Pending">Approval 1 Pending</option>
+                            <option value="Approval2Pending">Approval 2 Pending</option>
                           </select>
                         </div>
 
@@ -948,9 +997,13 @@ export const BillingPage: React.FC = () => {
                           <input
                             type="text"
                             value={agreementSearchQuery}
-                            onChange={(e) => setAgreementSearchQuery(e.target.value)}
-                            placeholder="Agreement # or plate..."
-                            className="pl-5 pr-2 py-0.5 bg-white border border-slate-300 rounded text-[10px] text-slate-700 focus:ring-1 focus:ring-blue-500 w-36"
+                            onChange={(e) => {
+                              setAgreementSearchQuery(e.target.value);
+                              if (agreementFilterNotice) setAgreementFilterNotice(null);
+                            }}
+                            placeholder="Agreement #"
+                            className="pl-5 pr-2 py-0.5 bg-white border border-slate-300 rounded text-[10px] text-slate-700 font-mono focus:ring-1 focus:ring-blue-500 w-36"
+                            title="Exact Agreement Number"
                           />
                         </div>
                       </div>
@@ -972,34 +1025,45 @@ export const BillingPage: React.FC = () => {
                             <option value={50}>50 / page</option>
                           </select>
                         </div>
-                        {(agreementCustomerId || agreementFromDate || agreementToDate || agreementStatusFilter !== 'all' || agreementSearchQuery) && (
+                        {(agreementCustomerId !== (customer.id && customer.id !== '—' ? customer.id : '') ||
+                          agreementFromDate ||
+                          agreementToDate ||
+                          agreementStatusFilter !== 'all' ||
+                          agreementSearchQuery) && (
                           <button
                             type="button"
-                            onClick={() => {
-                              setAgreementCustomerId(customer.id && customer.id !== '—' ? customer.id : '');
-                              setAgreementFromDate('');
-                              setAgreementToDate('');
-                              setAgreementStatusFilter('all');
-                              setAgreementSearchQuery('');
-                            }}
-                            className="px-2 py-0.5 bg-white hover:bg-slate-100 text-slate-600 border border-slate-300 rounded text-[10px] font-medium flex items-center space-x-0.5 cursor-pointer"
-                            title="Reset filters"
+                            onClick={handleResetAgreementFilters}
+                            disabled={isSearchingAgreement}
+                            className="px-2 py-0.5 bg-white hover:bg-slate-100 disabled:opacity-50 text-slate-600 border border-slate-300 rounded text-[10px] font-medium flex items-center space-x-0.5 cursor-pointer"
+                            title="Reset filters and reload agreements"
                           >
                             <RotateCcw className="w-2.5 h-2.5 text-slate-500" />
                             <span>Reset</span>
                           </button>
                         )}
                         <button
-                          type="button"
-                          onClick={handleApplyApiDateFilter}
-                          disabled={isSearchingBooking}
-                          className="px-2.5 py-0.5 bg-blue-600 hover:bg-blue-700 text-white rounded text-[10px] font-semibold flex items-center space-x-1 transition-colors cursor-pointer shadow-2xs"
+                          type="submit"
+                          disabled={isSearchingAgreement}
+                          className="px-2.5 py-0.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded text-[10px] font-semibold flex items-center space-x-1 transition-colors cursor-pointer shadow-2xs"
                         >
                           <Search className="w-2.5 h-2.5" />
                           <span>Search</span>
                         </button>
                       </div>
-                    </div>
+                    </form>
+
+                    {agreementFilterNotice && (
+                      <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2.5 py-1.5 flex items-center justify-between">
+                        <span>{agreementFilterNotice}</span>
+                        <button
+                          type="button"
+                          onClick={() => setAgreementFilterNotice(null)}
+                          className="text-amber-600 hover:text-amber-900 ml-2 cursor-pointer"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    )}
 
                     <div className="border border-slate-200 rounded overflow-hidden">
                       <div className="overflow-x-auto max-h-[340px] overflow-y-auto">
@@ -1019,7 +1083,7 @@ export const BillingPage: React.FC = () => {
                               paginatedBookings.map((b) => {
                                 const bNo = b.agreementNo || (b as any).bookingNo || `AGR-${b.id}`;
                                 const plate = (b as any).vehicle?.plateNo || (b as any).plateNo || '';
-                                const isClosed = b.agreementStatus === 'Closed' || b.bookingStatus === 'Closed';
+                                const rowStatus = b.agreementStatus || b.bookingStatus || '—';
                                 const isSelected = selectedAgreementNo === bNo;
                                 const itemCustId = b.customer?.id || (b as any).customerId;
 
@@ -1043,8 +1107,8 @@ export const BillingPage: React.FC = () => {
                                       </span>
                                     </td>
                                     <td className="py-1 px-3">
-                                      <Badge variant={isClosed ? 'gray' : 'green'} className="text-[9px] py-0 px-1.5">
-                                        {b.agreementStatus || b.bookingStatus || 'Active'}
+                                      <Badge variant={getAgrStatusVariant(rowStatus)} className="text-[9px] py-0 px-1.5">
+                                        {rowStatus}
                                       </Badge>
                                     </td>
                                     <td className="py-1 px-3">

@@ -63,7 +63,8 @@ export const AccidentReportView: React.FC = () => {
     if (plateQuery.trim()) fetchAccident(plateQuery.trim());
   };
 
-  const getFaultBadge = (faultCode?: number) => {
+  const getFaultBadge = (faultCode?: number, faultText?: string | null) => {
+    /* Assumed whosFault enum mapping commented out until Speed Auto confirms exact enum codes:
     if (faultCode === 2) {
       return (
         <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
@@ -83,6 +84,22 @@ export const AccidentReportView: React.FC = () => {
         🟡 Under Police Investigation
       </span>
     );
+    */
+    if (faultText) {
+      return (
+        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-800 border border-slate-300">
+          {faultText}
+        </span>
+      );
+    }
+    if (faultCode !== undefined && faultCode !== null) {
+      return (
+        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-800 border border-slate-300">
+          Fault Code: {faultCode}
+        </span>
+      );
+    }
+    return null;
   };
 
   return (
@@ -130,7 +147,7 @@ export const AccidentReportView: React.FC = () => {
                 <span className="font-mono font-bold text-slate-900 text-sm">
                   Incident #{accidentRecord.id}
                 </span>
-                {getFaultBadge(accidentRecord.whosFault)}
+                {getFaultBadge(accidentRecord.whosFault, accidentRecord.whosFaultName || accidentRecord.faultName)}
               </div>
 
               <span className="text-slate-500 font-mono text-[11px]">
@@ -167,6 +184,7 @@ export const AccidentReportView: React.FC = () => {
               </div>
             )}
 
+            {/* Assumed document name ('Police Report Document.pdf'), state ('Dubai'), and placeholder alert buttons commented out until API returns real documents:
             <div className="p-2 bg-white rounded border border-slate-200 flex flex-wrap items-center justify-between text-xs gap-2">
               <div className="flex items-center space-x-2">
                 <FileText className="w-4 h-4 text-blue-600" />
@@ -197,6 +215,13 @@ export const AccidentReportView: React.FC = () => {
                 </button>
               </div>
             </div>
+            */}
+            {(accidentRecord.state || accidentRecord.excessAmount !== undefined) && (
+              <div className="p-2 bg-white rounded border border-slate-200 flex items-center justify-between text-[11px] text-slate-600">
+                <span>State: <strong className="text-slate-800">{accidentRecord.state || '—'}</strong></span>
+                <span>Excess: <strong className="text-slate-800">AED {accidentRecord.excessAmount ?? 0}</strong></span>
+              </div>
+            )}
           </div>
         </div>
       ) : (

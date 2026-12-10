@@ -1,129 +1,264 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   UserPlus,
-  Users,
-  ExternalLink,
-  RefreshCw,
   Search,
-  Tag,
   CheckCircle2,
-  Clock,
-  User,
-  Phone,
-  Mail,
+  AlertCircle,
+  Tag,
+  FileText,
+  RotateCcw,
   Copy,
   Check,
-  Building,
-  Car,
-  Calendar,
-  AlertCircle,
-  Loader2,
+  Globe,
+  RefreshCw,
+  Eye,
+  X,
+  Star,
   ChevronDown,
-  RotateCcw,
-  FileText,
-  Filter,
-  ArrowRight,
-  TrendingUp,
+  ListTodo,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
+import {
+  apiService,
+  CXPulseTicketType,
+  CXPulseTicketPriority,
+  CXPulseTicketSummary,
+  CXPulseTicketDetails,
+} from '../services/apiService';
 
-export interface FunnelLead {
-  id: string;
-  customerName: string;
-  phone: string;
-  email: string;
-  vehicleInterest: string;
-  duration: string;
-  stage: 'New' | 'Contacted' | 'In Discussion' | 'Converted' | 'Lost';
-  source: string;
-  assignedAgent: string;
-  date: string;
-  notes: string;
-}
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const generateExternalRef = (): string => {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  const rand = Math.random().toString(36).substring(2, 8).toUpperCase();
+  return `GEN-${y}${m}${d}-${rand}`;
+};
+
+const sanitizeCustomerValue = (val?: string | null): string => {
+  if (!val) return '';
+  const trimmed = val.trim();
+  if (!trimmed || trimmed === '—' || trimmed === '-' || trimmed.toLowerCase().includes('not found')) {
+    return '';
+  }
+  return trimmed;
+};
+
+const formatDateTime = (iso?: string): string => {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+};
 
 export const FunnelFlowPage: React.FC = () => {
-  const { customer, agentName } = useWorkspace();
-  const [activeTab, setActiveTab] = useState<'create' | 'existing'>('create');
-  const [iframeKey, setIframeKey] = useState(0);
+  const { customer } = useWorkspace();
+  const [searchParams] = useSearchParams();
 
-  // Form State for "Create Lead"
-  const [leadCustomerName, setLeadCustomerName] = useState(
-    customer.name && customer.name !== '—' ? customer.name : ''
-  );
-  const [leadPhone, setLeadPhone] = useState(
-    customer.mobile && customer.mobile !== '—' ? customer.mobile : ''
-  );
-  const [leadEmail, setLeadEmail] = useState(
-    customer.email && customer.email !== '—' ? customer.email : ''
-  );
-  const [vehicleCategory, setVehicleCategory] = useState('Compact SUV / Crossover');
-  const [duration, setDuration] = useState('Weekly (7 Days)');
-  const [leadSource, setLeadSource] = useState('Inbound Phone Call');
-  const [leadNotes, setLeadNotes] = useState('');
-  const [isSubmittingLead, setIsSubmittingLead] = useState(false);
+  const urlExternalRef = (
+    searchParams.get('externalRef') ||
+    searchParams.get('caseId') ||
+    searchParams.get('interactionId') ||
+    searchParams.get('conversationId') ||
+    ''
+  )
+    .trim()
+    .slice(0, 100);
+
+  // 4 Tabs covering all 4 APIs from CXPulse-Integration-API.postman_collection.json + FunnelFlow Portal
+  const [activeTab, setActiveTab] = useState<'create' | 'open' | 'lookup' | 'portal'>('create');
+
+  // Create Ticket / Lead Form State (POST /api/integration/v1/tickets)
+  const [subject, setSubject] = useState('');
+  const [type, setType] = useState<CXPulseTicketType>('Complaint');
+  const [priority, setPriority] = useState<CXPulseTicketPriority>('medium');
+  const [description, setDescription] = useState('');
+  const [customerName, setCustomerName] = useState('');
+  const [customerEmail, setCustomerEmail] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [externalRef, setExternalRef] = useState(() => urlExternalRef || generateExternalRef());
+
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [formErrors, setFormErrors] = useState<{ [key: string]: string }>({});
-  const [createdResult, setCreatedResult] = useState<{
+  const [createResult, setCreateResult] = useState<{
     success: boolean;
     message: string;
-    leadId: string;
+    ticketNumber?: string;
+    data?: CXPulseTicketSummary;
   } | null>(null);
 
-  // Existing Leads Pipeline State
-  const [leadsList, setLeadsList] = useState<FunnelLead[]>([
-    {
-      id: 'FF-2026-11-0892',
-      customerName: customer.name && customer.name !== '—' ? customer.name : 'Ahmad Alkiswani',
-      phone: customer.mobile && customer.mobile !== '—' ? customer.mobile : '+971559597844',
-      email: customer.email && customer.email !== '—' ? customer.email : 'example_Ahkiswani@gmail.com',
-      vehicleInterest: 'Premium SUV • BMW X2 xDrive',
-      duration: 'Weekly (7 Days)',
-      stage: 'Contacted',
-      source: 'Inbound Phone Call',
-      assignedAgent: agentName || 'Agent Workspace',
-      date: '2026-11-25',
-      notes: 'Customer interested in weekly rental rates for BMW X2. Follow-up scheduled.',
-    },
-    {
-      id: 'FF-2026-11-0641',
-      customerName: customer.name && customer.name !== '—' ? customer.name : 'Ahmad Alkiswani',
-      phone: customer.mobile && customer.mobile !== '—' ? customer.mobile : '+971559597844',
-      email: customer.email && customer.email !== '—' ? customer.email : 'example_Ahkiswani@gmail.com',
-      vehicleInterest: 'Sedan • Monthly Long-term Lease',
-      duration: 'Monthly Lease (3 Months)',
-      stage: 'Converted',
-      source: 'Website Inquiry',
-      assignedAgent: agentName || 'Agent Workspace',
-      date: '2026-10-18',
-      notes: 'Converted to active rental DXBBDLY01160.',
-    },
-  ]);
+  // Open Tickets by Customer Phone State (GET /api/integration/v1/tickets?customerPhone=...)
+  const [openTickets, setOpenTickets] = useState<CXPulseTicketSummary[]>([]);
+  const [isLoadingOpenTickets, setIsLoadingOpenTickets] = useState(false);
+  const [openTicketsError, setOpenTicketsError] = useState<string | null>(null);
 
-  const [searchQuery, setSearchQuery] = useState(
-    customer.mobile && customer.mobile !== '—'
-      ? customer.mobile
-      : customer.email && customer.email !== '—'
-      ? customer.email
-      : ''
-  );
-  const [stageFilter, setStageFilter] = useState<string>('all');
+  // Slide-over Drawer for Ticket Details (GET /api/integration/v1/tickets/{ticketNumber}/details)
+  const [drawerTicketNo, setDrawerTicketNo] = useState<string | null>(null);
+  const [isLoadingDrawer, setIsLoadingDrawer] = useState(false);
+  const [drawerResult, setDrawerResult] = useState<{
+    success: boolean;
+    message?: string;
+    data?: CXPulseTicketDetails;
+  } | null>(null);
+
+  // Track Ticket Lookup State (GET /tickets/{ticketNumber}/details + fallback GET /tickets/{ticketNumber})
+  const [lookupTicketId, setLookupTicketId] = useState('');
+  const [lookupError, setLookupError] = useState<string | null>(null);
+  const [isFetchingStatus, setIsFetchingStatus] = useState(false);
+  const [statusResult, setStatusResult] = useState<{
+    success: boolean;
+    message?: string;
+    data?: CXPulseTicketDetails;
+  } | null>(null);
+
+  // Copy feedback state
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  const handleCopy = (text: string, keyName: string) => {
+  const handleCopy = (text: string, key?: string) => {
     if (!text) return;
     navigator.clipboard.writeText(text);
-    setCopiedKey(keyName);
-    setTimeout(() => setCopiedKey(null), 2000);
+    setCopiedKey(key || text);
+    setTimeout(() => {
+      setCopiedKey(null);
+    }, 2000);
   };
 
   const iframeSrc = 'https://funnelflow.agmcgroup.ae/dashboard';
 
-  // Handle Create Lead Submission
-  const handleCreateLeadSubmit = (e: React.FormEvent) => {
+  // Sync active customer profile fields
+  useEffect(() => {
+    setCustomerName(sanitizeCustomerValue(customer.name));
+    setCustomerEmail(sanitizeCustomerValue(customer.email));
+    setCustomerPhone(sanitizeCustomerValue(customer.mobile));
+  }, [customer.name, customer.email, customer.mobile]);
+
+  useEffect(() => {
+    if (urlExternalRef) {
+      setExternalRef(urlExternalRef);
+    }
+  }, [urlExternalRef]);
+
+  const activeCustomerPhone = sanitizeCustomerValue(customer.mobile);
+  const hasLookupPhone = activeCustomerPhone.replace(/\D/g, '').length >= 7;
+
+  // Fetch open tickets for the active customer phone
+  const fetchOpenTickets = useCallback(async (phone: string) => {
+    const cleanPhone = phone.trim();
+    if (cleanPhone.replace(/\D/g, '').length < 7) {
+      setOpenTickets([]);
+      setOpenTicketsError(null);
+      return;
+    }
+
+    setIsLoadingOpenTickets(true);
+    setOpenTicketsError(null);
+    const res = await apiService.getCXPulseOpenTicketsByPhone(cleanPhone);
+    setIsLoadingOpenTickets(false);
+
+    if (res.success) {
+      setOpenTickets(res.data || []);
+    } else {
+      setOpenTickets([]);
+      setOpenTicketsError(res.error || 'Failed to load open tickets');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (hasLookupPhone) {
+      fetchOpenTickets(activeCustomerPhone);
+    } else {
+      setOpenTickets([]);
+      setOpenTicketsError(null);
+    }
+  }, [activeCustomerPhone, hasLookupPhone, fetchOpenTickets]);
+
+  // Fetch full ticket details into Track Ticket tab (with fallback to basic status)
+  const fetchTicketDetails = useCallback(async (ticketNumber: string) => {
+    const cleanId = ticketNumber.trim();
+    if (!cleanId) {
+      setLookupError('Please fill out this field.');
+      return;
+    }
+
+    setLookupTicketId(cleanId);
+    setLookupError(null);
+    setIsFetchingStatus(true);
+    setStatusResult(null);
+
+    const detailsRes = await apiService.getCXPulseTicketDetails(cleanId);
+    if (detailsRes.success && detailsRes.data) {
+      setIsFetchingStatus(false);
+      setStatusResult({ success: true, data: detailsRes.data });
+      return;
+    }
+
+    const statusRes = await apiService.getCXPulseTicketStatus(cleanId);
+    setIsFetchingStatus(false);
+
+    if (statusRes.success && statusRes.data) {
+      setStatusResult({ success: true, data: statusRes.data });
+    } else {
+      setStatusResult({
+        success: false,
+        message: detailsRes.error || statusRes.error || `Could not find ticket ${cleanId}`,
+      });
+    }
+  }, []);
+
+  // Open slide-over drawer with full ticket details from Open Tickets table
+  const openTicketDetailsDrawer = useCallback(async (ticketNumber: string) => {
+    const cleanId = ticketNumber.trim();
+    if (!cleanId) return;
+
+    setDrawerTicketNo(cleanId);
+    setIsLoadingDrawer(true);
+    setDrawerResult(null);
+
+    const detailsRes = await apiService.getCXPulseTicketDetails(cleanId);
+    if (detailsRes.success && detailsRes.data) {
+      setIsLoadingDrawer(false);
+      setDrawerResult({ success: true, data: detailsRes.data });
+      return;
+    }
+
+    const statusRes = await apiService.getCXPulseTicketStatus(cleanId);
+    setIsLoadingDrawer(false);
+
+    if (statusRes.success && statusRes.data) {
+      setDrawerResult({ success: true, data: statusRes.data });
+    } else {
+      setDrawerResult({
+        success: false,
+        message: detailsRes.error || statusRes.error || `Could not find ticket ${cleanId}`,
+      });
+    }
+  }, []);
+
+  // Handle Create Submission
+  const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const errors: { [key: string]: string } = {};
-    if (!leadCustomerName.trim()) errors.leadCustomerName = 'Please enter customer name.';
-    if (!leadPhone.trim() && !leadEmail.trim()) {
-      errors.leadPhone = 'Please provide either mobile or email.';
+
+    const cleanSubject = subject.replace(/[\r\n]+/g, ' ').trim();
+    const cleanEmail = customerEmail.trim();
+
+    if (!cleanSubject) {
+      errors.subject = 'Subject is required.';
+    } else if (cleanSubject.length > 255) {
+      errors.subject = 'Maximum 255 characters.';
+    }
+
+    if (cleanEmail && !EMAIL_REGEX.test(cleanEmail)) {
+      errors.customerEmail = 'Enter a valid email address.';
     }
 
     if (Object.keys(errors).length > 0) {
@@ -132,484 +267,1053 @@ export const FunnelFlowPage: React.FC = () => {
     }
 
     setFormErrors({});
-    setIsSubmittingLead(true);
-    setCreatedResult(null);
+    setIsSubmitting(true);
+    setCreateResult(null);
 
-    setTimeout(() => {
-      const generatedId = `FF-2026-11-${Math.floor(1000 + Math.random() * 9000)}`;
-      const newLead: FunnelLead = {
-        id: generatedId,
-        customerName: leadCustomerName.trim(),
-        phone: leadPhone.trim() || '—',
-        email: leadEmail.trim() || '—',
-        vehicleInterest: vehicleCategory,
-        duration: duration,
-        stage: 'New',
-        source: leadSource,
-        assignedAgent: agentName || 'Agent Workspace',
-        date: new Date().toISOString().split('T')[0],
-        notes: leadNotes.trim() || 'Direct lead created via CRM Agent Workspace',
-      };
+    const res = await apiService.createCXPulseTicket({
+      subject: cleanSubject,
+      company: 'BRAC',
+      type,
+      priority,
+      description: description.trim() || undefined,
+      customerName: customerName.trim() || undefined,
+      customerEmail: cleanEmail || undefined,
+      customerPhone: customerPhone.trim() || undefined,
+      externalRef: externalRef.trim() || undefined,
+    });
 
-      setLeadsList((prev) => [newLead, ...prev]);
-      setIsSubmittingLead(false);
-      setCreatedResult({
+    setIsSubmitting(false);
+
+    if (res.success && res.data) {
+      const tNum = res.data.ticketNumber || '';
+      setCreateResult({
         success: true,
-        message: `Lead ${generatedId}`,
-        leadId: generatedId,
+        message: tNum ? `Ticket ${tNum}` : 'Created',
+        ticketNumber: tNum,
+        data: res.data,
       });
-    }, 600);
+      if (tNum) {
+        setLookupTicketId(tNum);
+      }
+      if (!urlExternalRef) {
+        setExternalRef(generateExternalRef());
+      }
+      const phoneForRefresh = customerPhone.trim() || activeCustomerPhone;
+      if (phoneForRefresh.replace(/\D/g, '').length >= 7) {
+        fetchOpenTickets(phoneForRefresh);
+      }
+    } else {
+      setCreateResult({
+        success: false,
+        message: res.error || 'Failed to create ticket.',
+        data: res.data,
+      });
+    }
   };
 
-  // Update lead stage in-place
-  const handleStageChange = (leadId: string, newStage: FunnelLead['stage']) => {
-    setLeadsList((prev) =>
-      prev.map((lead) => (lead.id === leadId ? { ...lead, stage: newStage } : lead))
-    );
+  const handleStatusLookup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await fetchTicketDetails(lookupTicketId);
   };
 
-  // Filtered Leads
-  const filteredLeads = leadsList.filter((l) => {
-    const matchesStage = stageFilter === 'all' || l.stage.toLowerCase() === stageFilter.toLowerCase();
-    const q = searchQuery.toLowerCase().trim();
-    if (!q) return matchesStage;
-    const matchesQuery =
-      l.id.toLowerCase().includes(q) ||
-      l.customerName.toLowerCase().includes(q) ||
-      l.phone.toLowerCase().includes(q) ||
-      l.email.toLowerCase().includes(q) ||
-      l.vehicleInterest.toLowerCase().includes(q) ||
-      l.stage.toLowerCase().includes(q);
-    return matchesStage && matchesQuery;
-  });
+  const handleResetForm = () => {
+    setSubject('');
+    setType('Complaint');
+    setPriority('medium');
+    setDescription('');
+    setCustomerName(sanitizeCustomerValue(customer.name));
+    setCustomerEmail(sanitizeCustomerValue(customer.email));
+    setCustomerPhone(sanitizeCustomerValue(customer.mobile));
+    setExternalRef(urlExternalRef || generateExternalRef());
+    setFormErrors({});
+    setCreateResult(null);
+  };
 
-  // Pipeline metrics
-  const totalCount = leadsList.length;
-  const activeCount = leadsList.filter(
-    (l) => l.stage === 'New' || l.stage === 'Contacted' || l.stage === 'In Discussion'
-  ).length;
-  const convertedCount = leadsList.filter((l) => l.stage === 'Converted').length;
+  const typeOptions: CXPulseTicketType[] = ['Enquiry', 'Request', 'Complaint'];
 
-  return (
-    <div className="flex-1 w-full h-full bg-slate-50/70 p-3 flex flex-col overflow-hidden select-text">
-      {/* Sleek Sub-Tabs Header Bar */}
-      <div className="bg-white border border-slate-200 rounded-xl px-3.5 py-2 flex items-center justify-between shadow-2xs shrink-0 mb-3">
-        {/* Real Segmented Tabs */}
-        <div className="inline-flex bg-slate-100 p-1 rounded-lg border border-slate-200/60 space-x-1">
-          <button
-            type="button"
-            onClick={() => setActiveTab('create')}
-            className={`flex items-center space-x-1.5 px-4 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
-              activeTab === 'create'
-                ? 'bg-blue-600 text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
-            }`}
-          >
-            <UserPlus className="w-3.5 h-3.5" />
-            <span>Create Lead</span>
-          </button>
+  const priorityOptions: Array<{
+    value: CXPulseTicketPriority;
+    label: string;
+    dotClass: string;
+  }> = [
+    { value: 'low', label: 'Low', dotClass: 'bg-emerald-500' },
+    { value: 'medium', label: 'Medium', dotClass: 'bg-amber-500' },
+    { value: 'high', label: 'High', dotClass: 'bg-orange-500' },
+    { value: 'critical', label: 'Critical', dotClass: 'bg-rose-600' },
+  ];
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('existing')}
-            className={`flex items-center space-x-1.5 px-4 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
-              activeTab === 'existing'
-                ? 'bg-blue-600 text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
-            }`}
-          >
-            <Users className="w-3.5 h-3.5" />
-            <span>Existing Lead</span>
-            <span className="ml-1 bg-white/20 text-[10px] px-1.5 py-0.2 rounded-full font-mono">
-              {totalCount}
-            </span>
-          </button>
-        </div>
-      </div>
+  const selectedPriorityDot =
+    priorityOptions.find((opt) => opt.value === priority)?.dotClass || 'bg-amber-500';
 
-      {/* VIEW 1: Create Lead Tab (Form commented out, Official FunnelFlow Iframe active) */}
-      {activeTab === 'create' && (
-        <div className="flex-1 w-full h-full flex flex-col min-h-0 overflow-hidden">
-          {/* =========================================================================
-              [COMMENTED OUT AS REQUESTED: Create FunnelFlow Lead Form Portion]
-              To re-enable, uncomment the JSX block below:
-          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs mb-3 animate-fade-in shrink-0">
-            {/*  Header  * /}
-            <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-100">
-              <div className="flex items-center space-x-2.5">
-                <div className="w-7 h-7 rounded-lg bg-blue-50 border border-blue-200/80 flex items-center justify-center text-blue-600 shadow-2xs">
-                  <UserPlus className="w-3.5 h-3.5" />
-                </div>
-                <div>
-                  <h3 className="text-xs font-bold text-slate-900 tracking-tight">
-                    Create FunnelFlow Lead
-                  </h3>
-                  <p className="text-[10px] text-slate-500">
-                    Capture customer rental inquiries, vehicle preferences, and pipeline stage
-                  </p>
-                </div>
-              </div>
+  const getPriorityBadgeClass = (p?: string) => {
+    switch (p?.toLowerCase()) {
+      case 'critical':
+        return 'bg-rose-50 text-rose-700 border-rose-200';
+      case 'high':
+        return 'bg-orange-50 text-orange-700 border-orange-200';
+      case 'medium':
+        return 'bg-amber-50 text-amber-700 border-amber-200';
+      case 'low':
+        return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+      default:
+        return 'bg-slate-100 text-slate-700 border-slate-200';
+    }
+  };
 
-              <div className="flex items-center space-x-2">
-                <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
-                  Agent: <span className="font-semibold text-slate-800 ml-1">{agentName || 'Agent'}</span>
-                </span>
-                {(leadCustomerName || leadNotes) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLeadCustomerName(customer.name && customer.name !== '—' ? customer.name : '');
-                      setLeadPhone(customer.mobile && customer.mobile !== '—' ? customer.mobile : '');
-                      setLeadEmail(customer.email && customer.email !== '—' ? customer.email : '');
-                      setLeadNotes('');
-                      setFormErrors({});
-                      setCreatedResult(null);
-                    }}
-                    className="flex items-center space-x-1 text-[10px] text-slate-400 hover:text-slate-600 px-2 py-0.5 rounded hover:bg-slate-50 transition-colors cursor-pointer"
-                    title="Reset form fields"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    <span>Reset</span>
-                  </button>
+  const getStatusBadgeClass = (status?: string) => {
+    switch (status?.toLowerCase()) {
+      case 'closed':
+        return 'bg-slate-100 text-slate-700 border-slate-200';
+      case 'new':
+        return 'bg-blue-50 text-blue-700 border-blue-200';
+      case 'reopened':
+        return 'bg-amber-50 text-amber-700 border-amber-200';
+      default:
+        return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+    }
+  };
+
+  const isDirty = Boolean(
+    subject ||
+      description ||
+      type !== 'Complaint' ||
+      priority !== 'medium' ||
+      createResult
+  );
+
+  const detailData = statusResult?.success ? statusResult.data : undefined;
+
+  const renderTicketDetailsTable = (data: CXPulseTicketDetails, compact = false) => (
+    <div className="border border-slate-200 rounded-lg overflow-hidden">
+      <div className="overflow-x-auto">
+        <table className="w-full text-left border-collapse text-xs">
+          <tbody className="divide-y divide-slate-100 bg-white">
+            {compact ? (
+              <>
+                <tr>
+                  <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 w-36 whitespace-nowrap">
+                    Status
+                  </th>
+                  <td className="py-2 px-3">
+                    <span
+                      className={`inline-block font-semibold px-2 py-0.5 rounded border text-[11px] ${getStatusBadgeClass(
+                        data.status
+                      )}`}
+                    >
+                      {data.status || '—'}
+                    </span>
+                  </td>
+                </tr>
+                <tr>
+                  <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    Subject
+                  </th>
+                  <td className="py-2 px-3 font-semibold text-slate-800">{data.subject || '—'}</td>
+                </tr>
+                <tr>
+                  <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    Type
+                  </th>
+                  <td className="py-2 px-3 text-slate-800">{data.type || '—'}</td>
+                </tr>
+                <tr>
+                  <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    Priority
+                  </th>
+                  <td className="py-2 px-3">
+                    <span
+                      className={`inline-block font-semibold px-2 py-0.5 rounded border text-[11px] capitalize ${getPriorityBadgeClass(
+                        data.priority
+                      )}`}
+                    >
+                      {data.priority || '—'}
+                    </span>
+                  </td>
+                </tr>
+                <tr>
+                  <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    Department
+                  </th>
+                  <td className="py-2 px-3 text-slate-800">{data.department || '—'}</td>
+                </tr>
+                {data.category && (
+                  <tr>
+                    <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                      Category
+                    </th>
+                    <td className="py-2 px-3 text-slate-800">{data.category}</td>
+                  </tr>
                 )}
-              </div>
-            </div>
-
-            <form onSubmit={handleCreateLeadSubmit} className="space-y-3">
-              {/*  Form Grid  * /}
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                {/*  Customer Name (4 cols)  * /}
-                <div className="sm:col-span-4">
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    Customer Name <span className="text-rose-500 font-bold">*</span>
-                  </label>
-                  <div className="relative">
-                    <User className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2 pointer-events-none" />
-                    <input
-                      type="text"
-                      required
-                      value={leadCustomerName}
-                      onChange={(e) => {
-                        setLeadCustomerName(e.target.value);
-                        if (formErrors.leadCustomerName) setFormErrors((p) => ({ ...p, leadCustomerName: '' }));
-                      }}
-                      placeholder="Customer full name"
-                      className={`w-full text-xs pl-8 pr-3 py-1.5 bg-slate-50/60 border rounded-lg transition-all focus:bg-white focus:outline-hidden ${
-                        formErrors.leadCustomerName
-                          ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
-                          : 'border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100'
+                <tr>
+                  <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    SLA
+                  </th>
+                  <td className="py-2 px-3">
+                    <span
+                      className={`font-semibold ${
+                        data.slaBreached === undefined
+                          ? 'text-slate-600'
+                          : data.slaBreached
+                          ? 'text-rose-600'
+                          : 'text-emerald-600'
                       }`}
-                    />
-                  </div>
-                </div>
-
-                {/*  Mobile No (4 cols)  * /}
-                <div className="sm:col-span-4">
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    Mobile Number <span className="text-rose-500 font-bold">*</span>
-                  </label>
-                  <div className="relative">
-                    <Phone className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2 pointer-events-none" />
-                    <input
-                      type="text"
-                      required
-                      value={leadPhone}
-                      onChange={(e) => {
-                        setLeadPhone(e.target.value);
-                        if (formErrors.leadPhone) setFormErrors((p) => ({ ...p, leadPhone: '' }));
-                      }}
-                      placeholder="+971 5X XXX XXXX"
-                      className="w-full text-xs pl-8 pr-3 py-1.5 bg-slate-50/60 border border-slate-300 rounded-lg transition-all focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-hidden font-mono"
-                    />
-                  </div>
-                </div>
-
-                {/*  Email (4 cols)  * /}
-                <div className="sm:col-span-4">
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    Email Address
-                  </label>
-                  <div className="relative">
-                    <Mail className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2 pointer-events-none" />
-                    <input
-                      type="email"
-                      value={leadEmail}
-                      onChange={(e) => setLeadEmail(e.target.value)}
-                      placeholder="customer@domain.com"
-                      className="w-full text-xs pl-8 pr-3 py-1.5 bg-slate-50/60 border border-slate-300 rounded-lg transition-all focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-hidden"
-                    />
-                  </div>
-                </div>
-
-                {/*  Vehicle Interest (4 cols)  * /}
-                <div className="sm:col-span-4">
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    Vehicle Category Interest
-                  </label>
-                  <div className="relative">
-                    <Car className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2 pointer-events-none" />
-                    <select
-                      value={vehicleCategory}
-                      onChange={(e) => setVehicleCategory(e.target.value)}
-                      className="w-full text-xs pl-8 pr-7 py-1.5 bg-slate-50/60 border border-slate-300 rounded-lg text-slate-800 font-medium focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all appearance-none cursor-pointer outline-hidden"
                     >
-                      <option value="Economy Sedan (Nissan Sunny / similar)">Economy Sedan (Nissan Sunny / similar)</option>
-                      <option value="Compact SUV / Crossover">Compact SUV / Crossover</option>
-                      <option value="Premium SUV (BMW X2 / similar)">Premium SUV (BMW X2 / similar)</option>
-                      <option value="Mid-Size Sedan">Mid-Size Sedan</option>
-                      <option value="Commercial / 7-Seater Van">Commercial / 7-Seater Van</option>
-                      <option value="Monthly Corporate Lease Fleet">Monthly Corporate Lease Fleet</option>
-                    </select>
-                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-2 pointer-events-none" />
-                  </div>
-                </div>
-
-                {/*  Rental Duration (4 cols)  * /}
-                <div className="sm:col-span-4">
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    Rental Duration
-                  </label>
-                  <div className="relative">
-                    <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2 pointer-events-none" />
-                    <select
-                      value={duration}
-                      onChange={(e) => setDuration(e.target.value)}
-                      className="w-full text-xs pl-8 pr-7 py-1.5 bg-slate-50/60 border border-slate-300 rounded-lg text-slate-800 font-medium focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all appearance-none cursor-pointer outline-hidden"
-                    >
-                      <option value="Daily (1-3 Days)">Daily (1-3 Days)</option>
-                      <option value="Weekly (7 Days)">Weekly (7 Days)</option>
-                      <option value="Fortnight (14 Days)">Fortnight (14 Days)</option>
-                      <option value="Monthly Lease (30+ Days)">Monthly Lease (30+ Days)</option>
-                      <option value="Long Term Annual Lease">Long Term Annual Lease</option>
-                    </select>
-                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-2 pointer-events-none" />
-                  </div>
-                </div>
-
-                {/*  Source (4 cols)  * /}
-                <div className="sm:col-span-4">
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    Lead Source
-                  </label>
-                  <div className="relative">
-                    <Building className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2 pointer-events-none" />
-                    <select
-                      value={leadSource}
-                      onChange={(e) => setLeadSource(e.target.value)}
-                      className="w-full text-xs pl-8 pr-7 py-1.5 bg-slate-50/60 border border-slate-300 rounded-lg text-slate-800 font-medium focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all appearance-none cursor-pointer outline-hidden"
-                    >
-                      <option value="Inbound Phone Call">Inbound Phone Call</option>
-                      <option value="Website Inquiry Form">Website Inquiry Form</option>
-                      <option value="WhatsApp Business Chat">WhatsApp Business Chat</option>
-                      <option value="Airport Counter Walk-in">Airport Counter Walk-in</option>
-                      <option value="Corporate Referral">Corporate Referral</option>
-                    </select>
-                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-2 pointer-events-none" />
-                  </div>
-                </div>
-
-                {/*  Inquiry Notes (12 cols)  * /}
-                <div className="sm:col-span-12">
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    Inquiry Notes / Customer Requirements
-                  </label>
-                  <div className="relative">
-                    <FileText className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2 pointer-events-none" />
-                    <textarea
-                      rows={2}
-                      value={leadNotes}
-                      onChange={(e) => setLeadNotes(e.target.value)}
-                      placeholder="Add any specific vehicle requests, pickup airport preference, or rate inquiries..."
-                      className="w-full text-xs pl-8 pr-3 py-1.5 bg-slate-50/60 border border-slate-300 rounded-lg transition-all focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-hidden resize-none"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/*  Submit Action Footer  * /}
-              <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-                <div className="text-xs">
-                  {createdResult && (
-                    <div className="flex items-center space-x-2 font-medium px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 animate-fade-in">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      <span className="select-text font-semibold">{createdResult.message}</span>
+                      {data.slaBreached === undefined
+                        ? '—'
+                        : data.slaBreached
+                        ? 'Breached'
+                        : 'On Target'}
+                    </span>
+                    {data.slaDueAt && (
+                      <span className="text-slate-500 ml-2">
+                        (Due: {formatDateTime(data.slaDueAt)})
+                      </span>
+                    )}
+                  </td>
+                </tr>
+                {data.source && (
+                  <tr>
+                    <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                      Source
+                    </th>
+                    <td className="py-2 px-3 text-slate-800">{data.source}</td>
+                  </tr>
+                )}
+                {data.externalRef && (
+                  <tr>
+                    <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                      Genesys Case ID
+                    </th>
+                    <td className="py-2 px-3 font-mono text-slate-800">{data.externalRef}</td>
+                  </tr>
+                )}
+                {(data.customerName || data.customerPhone || data.customerEmail) && (
+                  <tr>
+                    <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 align-top whitespace-nowrap">
+                      Customer
+                    </th>
+                    <td className="py-2 px-3 text-slate-800 space-y-0.5">
+                      {data.customerName && <div className="font-medium">{data.customerName}</div>}
+                      {data.customerPhone && (
+                        <div className="font-mono text-slate-600">{data.customerPhone}</div>
+                      )}
+                      {data.customerEmail && (
+                        <div className="text-slate-600">{data.customerEmail}</div>
+                      )}
+                    </td>
+                  </tr>
+                )}
+                <tr>
+                  <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    Created
+                  </th>
+                  <td className="py-2 px-3 text-slate-700">{formatDateTime(data.createdAt)}</td>
+                </tr>
+                {data.closedAt && (
+                  <tr>
+                    <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                      Closed
+                    </th>
+                    <td className="py-2 px-3 text-slate-700">{formatDateTime(data.closedAt)}</td>
+                  </tr>
+                )}
+                {data.description && (
+                  <tr>
+                    <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 align-top whitespace-nowrap">
+                      Description
+                    </th>
+                    <td className="py-2 px-3 text-slate-700 whitespace-pre-wrap leading-relaxed">
+                      {data.description}
+                    </td>
+                  </tr>
+                )}
+                {data.resolution && (
+                  <tr>
+                    <th className="py-2 px-3 bg-emerald-50/70 font-semibold text-emerald-700 align-top whitespace-nowrap">
+                      Resolution
+                    </th>
+                    <td className="py-2 px-3 bg-emerald-50/30 text-emerald-900 whitespace-pre-wrap leading-relaxed">
+                      {data.resolution}
+                    </td>
+                  </tr>
+                )}
+                {data.satisfactionRating !== undefined && (
+                  <tr>
+                    <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                      Satisfaction
+                    </th>
+                    <td className="py-2 px-3 text-slate-800">
+                      <span className="inline-flex items-center space-x-1 font-semibold">
+                        <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
+                        <span>{data.satisfactionRating}/5</span>
+                      </span>
+                      {data.satisfactionComment && (
+                        <p className="text-slate-600 mt-0.5">{data.satisfactionComment}</p>
+                      )}
+                    </td>
+                  </tr>
+                )}
+              </>
+            ) : (
+              <>
+                <tr>
+                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 w-36 whitespace-nowrap">
+                    Ticket Number
+                  </th>
+                  <td className="py-2.5 px-3.5">
+                    <div className="flex items-center space-x-1.5">
+                      <span className="font-mono font-bold text-blue-700">
+                        {data.ticketNumber || lookupTicketId}
+                      </span>
                       <button
                         type="button"
-                        onClick={() => handleCopy(createdResult.leadId, 'created-lead')}
-                        className="p-1 rounded-md bg-white hover:bg-emerald-100 text-emerald-700 border border-emerald-300 transition-all shadow-2xs cursor-pointer flex items-center justify-center"
-                        title="Copy Lead ID"
+                        onClick={() => handleCopy(data.ticketNumber || lookupTicketId, 'ff-detail-ticket')}
+                        className="p-0.5 text-slate-400 hover:text-blue-600 rounded transition-colors cursor-pointer"
+                        title="Copy ticket number"
                       >
-                        {copiedKey === 'created-lead' ? (
+                        {copiedKey === 'ff-detail-ticket' ? (
+                          <Check className="w-3 h-3 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-3 h-3" />
+                        )}
+                      </button>
+                    </div>
+                  </td>
+                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 w-36 whitespace-nowrap">
+                    Status
+                  </th>
+                  <td className="py-2.5 px-3.5">
+                    <span
+                      className={`inline-block font-semibold px-2 py-0.5 rounded border text-[11px] ${getStatusBadgeClass(
+                        data.status
+                      )}`}
+                    >
+                      {data.status || '—'}
+                    </span>
+                  </td>
+                </tr>
+
+                <tr>
+                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    Subject
+                  </th>
+                  <td className="py-2.5 px-3.5 font-semibold text-slate-800" colSpan={3}>
+                    {data.subject || '—'}
+                  </td>
+                </tr>
+
+                <tr>
+                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    Type
+                  </th>
+                  <td className="py-2.5 px-3.5 text-slate-800">{data.type || '—'}</td>
+                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    Priority
+                  </th>
+                  <td className="py-2.5 px-3.5">
+                    <span
+                      className={`inline-block font-semibold px-2 py-0.5 rounded border text-[11px] capitalize ${getPriorityBadgeClass(
+                        data.priority
+                      )}`}
+                    >
+                      {data.priority || '—'}
+                    </span>
+                  </td>
+                </tr>
+
+                <tr>
+                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    Department
+                  </th>
+                  <td className="py-2.5 px-3.5 text-slate-800">{data.department || '—'}</td>
+                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    Category
+                  </th>
+                  <td className="py-2.5 px-3.5 text-slate-800">{data.category || '—'}</td>
+                </tr>
+
+                <tr>
+                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    SLA Status
+                  </th>
+                  <td className="py-2.5 px-3.5">
+                    <span
+                      className={`font-semibold ${
+                        data.slaBreached === undefined
+                          ? 'text-slate-600'
+                          : data.slaBreached
+                          ? 'text-rose-600'
+                          : 'text-emerald-600'
+                      }`}
+                    >
+                      {data.slaBreached === undefined
+                        ? '—'
+                        : data.slaBreached
+                        ? 'Breached'
+                        : 'On Target'}
+                    </span>
+                  </td>
+                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    SLA Due
+                  </th>
+                  <td className="py-2.5 px-3.5 text-slate-800">{formatDateTime(data.slaDueAt)}</td>
+                </tr>
+
+                {(data.source || data.externalRef) && (
+                  <tr>
+                    <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                      Source
+                    </th>
+                    <td className="py-2.5 px-3.5 text-slate-800">{data.source || '—'}</td>
+                    <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                      Genesys Case ID
+                    </th>
+                    <td className="py-2.5 px-3.5 font-mono text-slate-800">
+                      {data.externalRef || '—'}
+                    </td>
+                  </tr>
+                )}
+
+                {(data.customerName || data.customerPhone || data.customerEmail) && (
+                  <tr>
+                    <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                      Customer
+                    </th>
+                    <td className="py-2.5 px-3.5 text-slate-800">
+                      {[data.customerName, data.customerPhone].filter(Boolean).join(' • ') || '—'}
+                    </td>
+                    <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                      Customer Email
+                    </th>
+                    <td className="py-2.5 px-3.5 text-slate-800">{data.customerEmail || '—'}</td>
+                  </tr>
+                )}
+
+                <tr>
+                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    Created
+                  </th>
+                  <td className="py-2.5 px-3.5 text-slate-700">{formatDateTime(data.createdAt)}</td>
+                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    Closed
+                  </th>
+                  <td className="py-2.5 px-3.5 text-slate-700">{formatDateTime(data.closedAt)}</td>
+                </tr>
+
+                {data.description && (
+                  <tr>
+                    <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 align-top whitespace-nowrap">
+                      Description
+                    </th>
+                    <td
+                      className="py-2.5 px-3.5 text-slate-700 whitespace-pre-wrap leading-relaxed"
+                      colSpan={3}
+                    >
+                      {data.description}
+                    </td>
+                  </tr>
+                )}
+
+                {data.resolution && (
+                  <tr>
+                    <th className="py-2.5 px-3.5 bg-emerald-50/70 font-semibold text-emerald-700 align-top whitespace-nowrap">
+                      Resolution
+                    </th>
+                    <td
+                      className="py-2.5 px-3.5 bg-emerald-50/30 text-emerald-900 whitespace-pre-wrap leading-relaxed"
+                      colSpan={3}
+                    >
+                      {data.resolution}
+                    </td>
+                  </tr>
+                )}
+
+                {data.satisfactionRating !== undefined && (
+                  <tr>
+                    <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                      Satisfaction
+                    </th>
+                    <td className="py-2.5 px-3.5 text-slate-800" colSpan={3}>
+                      <span className="inline-flex items-center space-x-1 font-semibold">
+                        <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
+                        <span>{data.satisfactionRating}/5</span>
+                      </span>
+                      {data.satisfactionComment && (
+                        <span className="text-slate-600 ml-2">— {data.satisfactionComment}</span>
+                      )}
+                    </td>
+                  </tr>
+                )}
+              </>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="flex-1 w-full h-full bg-[#f4f6f9] p-3 flex flex-col overflow-hidden select-text">
+      <div className="flex-1 min-h-0 bg-white border border-slate-200/90 rounded-xl shadow-xs flex flex-col overflow-hidden animate-fade-in">
+        {/* Top Tab Header Bar */}
+        <div className="px-4 h-12 border-b border-slate-100 bg-slate-50/60 flex items-center justify-between gap-2 shrink-0">
+          <div className="inline-flex bg-slate-200/70 p-0.5 rounded-lg space-x-0.5">
+            <button
+              type="button"
+              onClick={() => setActiveTab('create')}
+              className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+                activeTab === 'create'
+                  ? 'bg-white text-blue-600 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              <span>Create Lead</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('open')}
+              className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+                activeTab === 'open'
+                  ? 'bg-white text-blue-600 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <ListTodo className="w-3.5 h-3.5" />
+              <span>Open Tickets</span>
+              {hasLookupPhone && (
+                <span className="ml-0.5 px-1.5 py-0.2 bg-blue-100 text-blue-700 rounded-full text-[10px] font-bold">
+                  {openTickets.length}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('lookup')}
+              className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+                activeTab === 'lookup'
+                  ? 'bg-white text-blue-600 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Search className="w-3.5 h-3.5" />
+              <span>Track Ticket</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('portal')}
+              className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+                activeTab === 'portal'
+                  ? 'bg-white text-blue-600 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Globe className="w-3.5 h-3.5" />
+              <span>FunnelFlow Portal</span>
+            </button>
+          </div>
+
+          <div className="flex items-center space-x-2 shrink-0">
+            {activeTab === 'portal' && (
+              <span className="inline-flex items-center space-x-1.5 text-[11px] font-medium text-slate-500">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                <span>Live</span>
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* TAB 1: Create Lead / Raise Ticket (POST /api/integration/v1/tickets) */}
+        {activeTab === 'create' && (
+          <form onSubmit={handleCreateSubmit} noValidate className="flex-1 min-h-0 flex flex-col">
+            <div className="flex-1 min-h-0 overflow-y-auto p-5 flex flex-col space-y-4">
+              {/* Subject */}
+              <div className="shrink-0">
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[11px] font-semibold text-slate-700">
+                    Subject <span className="text-rose-500">*</span>
+                  </label>
+                  {subject.length > 0 && (
+                    <span className="text-[10px] text-slate-400">{subject.length}/255</span>
+                  )}
+                </div>
+                <div className="relative">
+                  <Tag className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    required
+                    maxLength={255}
+                    value={subject}
+                    onChange={(e) => {
+                      setSubject(e.target.value);
+                      if (formErrors.subject) setFormErrors((p) => ({ ...p, subject: '' }));
+                    }}
+                    placeholder="Subject"
+                    className={`w-full text-xs pl-9 pr-3 py-2.5 bg-white border rounded-lg transition-all focus:outline-hidden ${
+                      formErrors.subject
+                        ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
+                        : 'border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100'
+                    }`}
+                  />
+                </div>
+                {formErrors.subject && (
+                  <p className="text-[11px] text-rose-600 mt-1">{formErrors.subject}</p>
+                )}
+              </div>
+
+              {/* Type + Priority Dropdowns */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 shrink-0">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    Type
+                  </label>
+                  <div className="relative">
+                    <select
+                      value={type}
+                      onChange={(e) => setType(e.target.value as CXPulseTicketType)}
+                      className="w-full text-xs pl-3 pr-9 py-2.5 bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg text-slate-800 font-medium transition-all appearance-none cursor-pointer focus:outline-hidden"
+                    >
+                      {typeOptions.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    Priority
+                  </label>
+                  <div className="relative">
+                    <span
+                      className={`w-2 h-2 rounded-full absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${selectedPriorityDot}`}
+                    />
+                    <select
+                      value={priority}
+                      onChange={(e) => setPriority(e.target.value as CXPulseTicketPriority)}
+                      className="w-full text-xs pl-7 pr-9 py-2.5 bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg text-slate-800 font-medium transition-all appearance-none cursor-pointer focus:outline-hidden"
+                    >
+                      {priorityOptions.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
+                </div>
+              </div>
+
+              {/* Description */}
+              <div className="flex-1 flex flex-col min-h-[160px]">
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[11px] font-semibold text-slate-700">Description</label>
+                  {description.length > 0 && (
+                    <span className="text-[10px] text-slate-400">{description.length}/2000</span>
+                  )}
+                </div>
+                <div className="relative flex-1 flex flex-col">
+                  <FileText className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-3 pointer-events-none" />
+                  <textarea
+                    maxLength={2000}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="Description"
+                    className="w-full flex-1 min-h-[140px] text-xs pl-9 pr-3 py-2.5 bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg transition-all focus:outline-hidden resize-none leading-relaxed"
+                  />
+                </div>
+              </div>
+
+              {/* Result Banner */}
+              {createResult && (
+                <div
+                  className={`flex items-center justify-between gap-2 text-xs font-medium px-3.5 py-2.5 rounded-lg shrink-0 ${
+                    createResult.success
+                      ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                      : 'bg-rose-50 text-rose-700 border border-rose-200'
+                  }`}
+                >
+                  <div className="flex items-center space-x-2 min-w-0">
+                    {createResult.success ? (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    ) : (
+                      <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                    )}
+                    <span className="select-text font-semibold truncate">{createResult.message}</span>
+                  </div>
+                  {createResult.success && createResult.ticketNumber && (
+                    <div className="flex items-center space-x-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveTab('lookup');
+                          fetchTicketDetails(createResult.ticketNumber!);
+                        }}
+                        className="px-2.5 py-1 rounded-md bg-white hover:bg-emerald-100 text-emerald-700 border border-emerald-300 text-xs font-semibold transition-all cursor-pointer"
+                      >
+                        View Details
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(createResult.ticketNumber!, 'ff-created-ticket')}
+                        className="p-1.5 rounded-md bg-white hover:bg-emerald-100 text-emerald-700 border border-emerald-300 transition-all cursor-pointer"
+                        title="Copy ticket number"
+                      >
+                        {copiedKey === 'ff-created-ticket' ? (
                           <Check className="w-3.5 h-3.5 text-emerald-600" />
                         ) : (
-                          <Copy className="w-3.5 h-3.5 text-emerald-600 hover:text-emerald-800" />
+                          <Copy className="w-3.5 h-3.5 text-emerald-600" />
                         )}
                       </button>
                     </div>
                   )}
                 </div>
-
-                <button
-                  type="submit"
-                  disabled={isSubmittingLead}
-                  className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-lg text-xs font-bold transition-all shadow-xs flex items-center space-x-1.5 cursor-pointer ml-auto"
-                >
-                  {isSubmittingLead ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>Creating Lead...</span>
-                    </>
-                  ) : (
-                    <>
-                      <UserPlus className="w-3.5 h-3.5" />
-                      <span>Create Lead</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
-          ============================================================================= */}
-
-          {/* Embedded Iframe Container */}
-          <div className="flex-1 w-full h-full bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden relative">
-            <iframe
-              key={`${iframeKey}-create`}
-              src={iframeSrc}
-              title="Create Lead - Funnel Flow"
-              height="100%"
-              width="100%"
-              style={{ overflow: 'auto', border: 'none', minHeight: '100%' }}
-            />
-          </div>
-        </div>
-      )}
-
-      {/* VIEW 2: Existing Lead Tab (Pipeline Table commented out, Official FunnelFlow Iframe active) */}
-      {activeTab === 'existing' && (
-        <div className="flex-1 w-full h-full flex flex-col min-h-0 overflow-hidden">
-          {/* =========================================================================
-              [COMMENTED OUT AS REQUESTED: FunnelFlow Sales Pipeline & Leads Table Portion]
-              To re-enable, uncomment the JSX block below:
-          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs flex-1 overflow-y-auto animate-fade-in flex flex-col">
-          {/*  Header & KPI Summary Row  * /}
-          <div className="pb-3 mb-3 border-b border-slate-100">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
-              <div className="flex items-center space-x-2.5">
-                <div className="w-8 h-8 rounded-lg bg-blue-50 border border-blue-200/80 flex items-center justify-center text-blue-600 shadow-2xs">
-                  <Users className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-xs font-bold text-slate-900 tracking-tight">
-                    FunnelFlow Sales Pipeline &amp; Leads
-                  </h3>
-                  <p className="text-[10px] text-slate-500">
-                    Track, qualify, and update existing inquiries in the conversion funnel
-                  </p>
-                </div>
-              </div>
-
-              {/*  KPI Badges  * /}
-              <div className="flex items-center space-x-2 text-xs">
-                <div className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
-                  <span className="text-[10px] text-slate-400 block font-semibold leading-none">Total</span>
-                  <span className="font-mono font-bold text-slate-800 text-xs">{totalCount} Leads</span>
-                </div>
-                <div className="bg-blue-50 border border-blue-200 rounded-lg px-2.5 py-1">
-                  <span className="text-[10px] text-blue-500 block font-semibold leading-none">In Follow-up</span>
-                  <span className="font-mono font-bold text-blue-700 text-xs">{activeCount} Active</span>
-                </div>
-                <div className="bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1">
-                  <span className="text-[10px] text-emerald-600 block font-semibold leading-none">Won</span>
-                  <span className="font-mono font-bold text-emerald-700 text-xs">{convertedCount} Converted</span>
-                </div>
-              </div>
+              )}
             </div>
 
-            {/*  Filter and Search Bar  * /}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-slate-100">
-              {/*  Stage Filter Buttons  * /}
-              <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200 space-x-1 text-[11px]">
-                {['all', 'New', 'Contacted', 'In Discussion', 'Converted'].map((stage) => (
+            {/* Footer */}
+            <div className="px-5 py-3 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between shrink-0">
+              <div>
+                {isDirty && (
                   <button
-                    key={stage}
                     type="button"
-                    onClick={() => setStageFilter(stage)}
-                    className={`px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer ${
-                      stageFilter === stage
-                        ? 'bg-white text-blue-700 shadow-2xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
+                    onClick={handleResetForm}
+                    className="flex items-center space-x-1.5 text-xs font-medium text-slate-500 hover:text-slate-800 px-3 py-1.5 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
                   >
-                    {stage === 'all' ? 'All Stages' : stage}
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Reset</span>
                   </button>
-                ))}
+                )}
               </div>
 
-              {/*  Search Input  * /}
-              <div className="relative max-w-xs w-full">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search Lead ID, Name, Phone..."
-                  className="w-full text-xs pl-8 pr-3 py-1 bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all outline-hidden font-medium"
-                />
-              </div>
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="px-5 py-2 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:opacity-50 text-white rounded-lg text-xs font-semibold transition-all shadow-xs flex items-center justify-center space-x-1.5 cursor-pointer"
+              >
+                {isSubmitting ? (
+                  <span>Loading...</span>
+                ) : (
+                  <>
+                    <UserPlus className="w-3.5 h-3.5" />
+                    <span>Create Lead</span>
+                  </>
+                )}
+              </button>
             </div>
-          </div>
+          </form>
+        )}
 
-          {/*  Leads Table  * /}
-          <div className="flex-1 overflow-x-auto min-h-0">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-slate-50 text-[10px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200">
-                  <th className="py-2 px-3">Lead ID</th>
-                  <th className="py-2 px-3">Customer</th>
-                  <th className="py-2 px-3">Contact</th>
-                  <th className="py-2 px-3">Vehicle Interest</th>
-                  <th className="py-2 px-3">Duration</th>
-                  <th className="py-2 px-3">Stage / Status</th>
-                  <th className="py-2 px-3">Source</th>
-                  <th className="py-2 px-3">Date</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredLeads.length > 0 ? (
-                  filteredLeads.map((lead) => (
-                    <tr key={lead.id} className="hover:bg-slate-50/80 transition-colors">
-                      {/*  Lead ID  * /}
-                      <td className="py-2.5 px-3 whitespace-nowrap">
-                        <div className="flex items-center space-x-1.5">
-                          <span className="font-mono font-bold text-blue-700 select-text">
-                            {lead.id}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => handleCopy(lead.id, lead.id)}
-                            className="p-1 text-slate-400 hover:text-blue-600 rounded transition-colors cursor-pointer"
-                            title="Copy Lead ID"
-                          >
-                            {copiedKey === lead.id ? (
-                              <Check className="w-3.5 h-3.5 text-emerald-600" />
-                            ) : (
-                              <Copy className="w-3.5 h-3.5" />
-          ============================================================================= */}
+        {/* TAB 2: Open Tickets by Customer Phone (GET /api/integration/v1/tickets?customerPhone=...) */}
+        {activeTab === 'open' && (
+          <div className="flex-1 min-h-0 flex flex-col overflow-hidden relative">
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center space-x-2">
+                  <h3 className="text-xs font-bold text-slate-800">Customer Open Tickets</h3>
+                  {hasLookupPhone && (
+                    <span className="text-[11px] font-mono text-slate-500 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md">
+                      {activeCustomerPhone}
+                    </span>
+                  )}
+                </div>
+                {hasLookupPhone && (
+                  <button
+                    type="button"
+                    onClick={() => fetchOpenTickets(activeCustomerPhone)}
+                    disabled={isLoadingOpenTickets}
+                    className="flex items-center space-x-1.5 text-xs font-medium text-slate-600 hover:text-blue-600 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-blue-300 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isLoadingOpenTickets ? 'animate-spin' : ''}`} />
+                    <span>Refresh</span>
+                  </button>
+                )}
+              </div>
 
-          {/* Embedded Iframe Container */}
-          <div className="flex-1 w-full h-full bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden relative">
-            <iframe
-              key={`${iframeKey}-existing`}
-              src={iframeSrc}
-              title="Existing Lead - Funnel Flow"
-              height="100%"
-              width="100%"
-              style={{ overflow: 'auto', border: 'none', minHeight: '100%' }}
-            />
+              {!hasLookupPhone ? (
+                <div className="border border-slate-200 rounded-lg p-6 text-center text-xs text-slate-500">
+                  No customer phone number available to load open tickets.
+                </div>
+              ) : isLoadingOpenTickets ? (
+                <div className="border border-slate-200 rounded-lg p-6 text-center text-xs text-slate-500">
+                  Loading...
+                </div>
+              ) : openTicketsError ? (
+                <div className="text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3.5 py-2.5 flex items-center space-x-2">
+                  <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
+                  <span>{openTicketsError}</span>
+                </div>
+              ) : openTickets.length === 0 ? (
+                <div className="border border-slate-200 rounded-lg p-6 text-center text-xs text-slate-500">
+                  No open tickets found for <span className="font-mono font-semibold">{activeCustomerPhone}</span>.
+                </div>
+              ) : (
+                <div className="border border-slate-200 rounded-lg overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500">
+                          <th className="py-2.5 px-3.5 whitespace-nowrap">Ticket #</th>
+                          <th className="py-2.5 px-3.5">Subject</th>
+                          <th className="py-2.5 px-3.5 whitespace-nowrap">Type</th>
+                          <th className="py-2.5 px-3.5 whitespace-nowrap">Status</th>
+                          <th className="py-2.5 px-3.5 whitespace-nowrap">Priority</th>
+                          <th className="py-2.5 px-3.5 whitespace-nowrap">Department</th>
+                          <th className="py-2.5 px-3.5 whitespace-nowrap">SLA</th>
+                          <th className="py-2.5 px-3.5 whitespace-nowrap">Created</th>
+                          <th className="py-2.5 px-3.5 whitespace-nowrap text-right">Details</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 bg-white">
+                        {openTickets.map((t) => {
+                          const isSelected = drawerTicketNo === t.ticketNumber;
+                          return (
+                            <tr
+                              key={t.ticketNumber}
+                              onClick={() => openTicketDetailsDrawer(t.ticketNumber)}
+                              className={`transition-colors cursor-pointer ${
+                                isSelected ? 'bg-blue-50/70' : 'hover:bg-slate-50'
+                              }`}
+                            >
+                              <td className="py-2.5 px-3.5 whitespace-nowrap">
+                                <div className="flex items-center space-x-1.5">
+                                  <span className="font-mono font-bold text-blue-700">
+                                    {t.ticketNumber}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleCopy(t.ticketNumber, `ff-row-${t.ticketNumber}`);
+                                    }}
+                                    className="p-0.5 text-slate-400 hover:text-blue-600 rounded transition-colors cursor-pointer"
+                                    title="Copy ticket number"
+                                  >
+                                    {copiedKey === `ff-row-${t.ticketNumber}` ? (
+                                      <Check className="w-3 h-3 text-emerald-600" />
+                                    ) : (
+                                      <Copy className="w-3 h-3" />
+                                    )}
+                                  </button>
+                                </div>
+                              </td>
+                              <td className="py-2.5 px-3.5 text-slate-800 font-medium max-w-[280px] truncate">
+                                {t.subject || '—'}
+                              </td>
+                              <td className="py-2.5 px-3.5 whitespace-nowrap text-slate-600">
+                                {t.type || '—'}
+                              </td>
+                              <td className="py-2.5 px-3.5 whitespace-nowrap">
+                                <span
+                                  className={`inline-block font-semibold px-2 py-0.5 rounded border text-[11px] ${getStatusBadgeClass(
+                                    t.status
+                                  )}`}
+                                >
+                                  {t.status || '—'}
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-3.5 whitespace-nowrap">
+                                <span
+                                  className={`inline-block font-semibold px-2 py-0.5 rounded border text-[11px] capitalize ${getPriorityBadgeClass(
+                                    t.priority
+                                  )}`}
+                                >
+                                  {t.priority || '—'}
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-3.5 whitespace-nowrap text-slate-700">
+                                {t.department || '—'}
+                              </td>
+                              <td className="py-2.5 px-3.5 whitespace-nowrap">
+                                <span
+                                  className={`font-semibold ${
+                                    t.slaBreached === undefined
+                                      ? 'text-slate-500'
+                                      : t.slaBreached
+                                      ? 'text-rose-600'
+                                      : 'text-emerald-600'
+                                  }`}
+                                >
+                                  {t.slaBreached === undefined
+                                    ? '—'
+                                    : t.slaBreached
+                                    ? 'Breached'
+                                    : 'On Target'}
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-3.5 whitespace-nowrap text-slate-500">
+                                {formatDateTime(t.createdAt)}
+                              </td>
+                              <td className="py-2.5 px-3.5 whitespace-nowrap text-right">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openTicketDetailsDrawer(t.ticketNumber);
+                                  }}
+                                  className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:border-blue-300 hover:text-blue-700 text-slate-600 text-[11px] font-semibold transition-colors cursor-pointer"
+                                >
+                                  <Eye className="w-3 h-3" />
+                                  <span>View</span>
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Slide-Over Ticket Details Drawer */}
+            {drawerTicketNo && (
+              <div className="fixed inset-0 z-50 flex justify-end">
+                <div
+                  className="fixed inset-0 bg-slate-900/25 backdrop-blur-[1px]"
+                  onClick={() => setDrawerTicketNo(null)}
+                />
+                <div className="relative w-full max-w-lg h-full bg-white shadow-2xl border-l border-slate-200 flex flex-col animate-fade-in">
+                  <div className="px-4 h-12 border-b border-slate-200 bg-slate-50/80 flex items-center justify-between shrink-0">
+                    <div className="flex items-center space-x-2 min-w-0">
+                      <span className="text-xs font-bold text-slate-800">Ticket Details</span>
+                      <span className="font-mono text-xs font-bold text-blue-700 truncate">
+                        {drawerTicketNo}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(drawerTicketNo, 'ff-drawer-ticket')}
+                        className="p-1 text-slate-400 hover:text-blue-600 rounded transition-colors cursor-pointer"
+                        title="Copy ticket number"
+                      >
+                        {copiedKey === 'ff-drawer-ticket' ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setDrawerTicketNo(null)}
+                      className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 rounded-lg transition-colors cursor-pointer"
+                      title="Close"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="flex-1 min-h-0 overflow-y-auto p-4">
+                    {isLoadingDrawer ? (
+                      <p className="text-xs text-slate-500">Loading...</p>
+                    ) : drawerResult?.success && drawerResult.data ? (
+                      renderTicketDetailsTable(drawerResult.data, true)
+                    ) : (
+                      <div className="text-xs text-rose-600 font-medium flex items-center space-x-2 bg-rose-50 border border-rose-200 rounded-lg p-3">
+                        <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
+                        <span>{drawerResult?.message || 'Unable to load ticket details.'}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
+        )}
+
+        {/* TAB 3: Track Ticket (GET /tickets/{ticketNumber}/details + GET /tickets/{ticketNumber}) */}
+        {activeTab === 'lookup' && (
+          <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4">
+            <form
+              onSubmit={handleStatusLookup}
+              className="flex flex-col sm:flex-row sm:items-end gap-2.5 pb-4 border-b border-slate-100"
+            >
+              <div className="flex-1 max-w-md">
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  Ticket Number <span className="text-rose-500">*</span>
+                </label>
+                <div className="relative">
+                  <Tag className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    required
+                    value={lookupTicketId}
+                    onChange={(e) => {
+                      setLookupTicketId(e.target.value);
+                      if (lookupError) setLookupError(null);
+                    }}
+                    placeholder="Ticket number"
+                    className={`w-full text-xs pl-9 pr-3 py-2 bg-white border rounded-lg font-mono transition-all focus:outline-hidden ${
+                      lookupError
+                        ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
+                        : 'border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100'
+                    }`}
+                  />
+                </div>
+              </div>
+              <button
+                type="submit"
+                disabled={isFetchingStatus}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-lg text-xs font-semibold transition-all shadow-xs flex items-center justify-center space-x-1.5 cursor-pointer shrink-0 h-[34px]"
+              >
+                {isFetchingStatus ? (
+                  <span>Loading...</span>
+                ) : (
+                  <>
+                    <Search className="w-3.5 h-3.5" />
+                    <span>Search</span>
+                  </>
+                )}
+              </button>
+            </form>
+
+            {isFetchingStatus ? (
+              <p className="text-xs text-slate-500">Loading...</p>
+            ) : statusResult ? (
+              detailData ? (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-bold text-slate-800">Ticket Details</h3>
+                    <button
+                      type="button"
+                      onClick={() => setStatusResult(null)}
+                      className="text-xs text-slate-400 hover:text-slate-700 px-2 py-0.5 rounded hover:bg-slate-100 transition-colors cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                  {renderTicketDetailsTable(detailData, false)}
+                </div>
+              ) : (
+                <div className="text-xs text-rose-600 font-medium flex items-center space-x-2 bg-rose-50 border border-rose-200 rounded-lg p-3">
+                  <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
+                  <span>{statusResult.message}</span>
+                </div>
+              )
+            ) : (
+              <p className="text-xs text-slate-400">
+                Search any open or closed ticket by ticket number to view full details.
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* TAB 4: FunnelFlow Portal Iframe */}
+        <div className={`flex-1 min-h-0 flex flex-col ${activeTab === 'portal' ? '' : 'hidden'}`}>
+          <iframe
+            src={iframeSrc}
+            title="Funnel Flow"
+            className="w-full h-full flex-1 border-0"
+          />
         </div>
-      )}
+      </div>
     </div>
   );
 };

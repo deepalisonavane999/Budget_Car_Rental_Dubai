@@ -45,6 +45,7 @@ export interface CustomerDetailResult {
 export interface AgreementItem {
   id: number;
   agreementNo: string;
+  bookingNo?: string;
   agreementNoPrefix?: string;
   agreementNoMain?: number;
   agreementNoSub?: number;
@@ -64,7 +65,10 @@ export interface AgreementItem {
   manualAgreementNo?: string | null;
   agreementType?: number;
   pickupLocation?: string;
+  closingLocation?: string;
+  returnLocation?: string;
   location?: string;
+  plateNo?: string;
   vehicleType?: string | null;
   vehicle?: any;
   customer?: {
@@ -313,6 +317,79 @@ export interface ChargeSettingItem {
   } | null;
 }
 
+export const RATE_TYPES_ENUM = [
+  { id: 1, name: 'PerDay', label: 'Per Day', shortLabel: '/Day' },
+  { id: 2, name: 'PerWeek', label: 'Per Week', shortLabel: '/Week' },
+  { id: 3, name: 'PerMonth', label: 'Per Month', shortLabel: '/Month' },
+  { id: 6, name: 'OneTime', label: 'One Time', shortLabel: 'One Time' },
+] as const;
+
+export type RateTypeId = (typeof RATE_TYPES_ENUM)[number]['id'];
+
+export interface LoadTariffRequest {
+  StartDate: string;
+  EndDate: string;
+  LocationId: number;
+  VehicleGroupId: number;
+  RateTypeId: number;
+}
+
+export interface LoadTariffChargeItem {
+  id?: number;
+  agreementId?: number;
+  order?: number;
+  chargesTypeId: number;
+  rateTypeId: number;
+  rate: number;
+  discountPercent?: number;
+  excessRate?: number;
+  limit?: number;
+  included?: boolean;
+  accepted?: boolean;
+  units?: number;
+  notes?: string | null;
+  charges?: number;
+  tax?: number;
+  applyOnClosing?: boolean;
+  isMandatory?: boolean;
+  taxable?: boolean;
+  chargesType?: { id: number; name: string } | null;
+  rateType?: { id: number; name: string } | null;
+}
+
+export interface LoadTariffResult {
+  tariffFound: boolean;
+  tariffCardId?: number | null;
+  tariffPlanId?: number | null;
+  hours?: number;
+  days?: number;
+  months?: number;
+  weekEndOrHolidayDays?: number;
+  charges?: LoadTariffChargeItem[];
+}
+
+export interface CreateContactPayload {
+  firstName: string;
+  lastName: string;
+  email: string;
+  mobileNo: string;
+  locationId: number;
+  nationality?: string | null;
+  dateOfBirth?: string | null;
+  gender?: number | null;
+  address?: {
+    addressLine1?: string | null;
+    city?: string | null;
+    country?: string | null;
+    zipCode?: string | null;
+    state?: string | null;
+  };
+}
+
+export interface UpdateCustomerPayload extends CreateContactPayload {
+  id: number;
+}
+
 export interface BookingTransactionPayload {
   amount: number;
   skipBookingGewayPayment: boolean;
@@ -381,6 +458,51 @@ export interface BookingTransactionPayload {
       taxable: boolean;
     }>;
   };
+}
+
+export type CXPulseTicketType = 'Enquiry' | 'Request' | 'Complaint';
+export type CXPulseTicketPriority = 'low' | 'medium' | 'high' | 'critical';
+
+export interface CXPulseCreateTicketPayload {
+  subject: string;
+  company?: string;
+  type?: CXPulseTicketType;
+  priority?: CXPulseTicketPriority;
+  description?: string;
+  customerName?: string;
+  customerEmail?: string;
+  customerPhone?: string;
+  externalRef?: string;
+}
+
+export interface CXPulseTicketSummary {
+  ticketNumber: string;
+  externalRef?: string;
+  type?: string;
+  status: string;
+  priority?: string;
+  subject?: string;
+  department?: string;
+  createdAt?: string;
+  closedAt?: string;
+  slaDueAt?: string;
+  slaBreached?: boolean;
+}
+
+export interface CXPulseTicketDetails extends CXPulseTicketSummary {
+  description?: string;
+  resolution?: string;
+  company?: string;
+  category?: string;
+  customerName?: string;
+  customerEmail?: string;
+  customerPhone?: string;
+  source?: string;
+  direction?: string;
+  escalationLevel?: number;
+  satisfactionRating?: number;
+  satisfactionComment?: string;
+  updatedAt?: string;
 }
 
 const DEFAULT_BASE_URL = 'https://speedapi-budgetgensys-grgacxg8grhvh2cs.uaenorth-01.azurewebsites.net/api/';
@@ -607,12 +729,18 @@ export class BudgetApiService {
       payload.ManualAgreementNo = params.manualAgreementNo.trim();
     }
     if (params.status && params.status !== 'all') {
-      payload.Status = params.status;
+      const normalizedStatus = params.status.trim();
+      payload.Status = normalizedStatus.toLowerCase() === 'active' ? 'Open' : normalizedStatus;
     }
-    if (params.fromDate) {
+    // Speed Auto GetAgreementByDifferentFilters only applies date filtering when BOTH FromDate and ToDate are provided
+    if (params.fromDate && params.toDate) {
       payload.FromDate = params.fromDate;
-    }
-    if (params.toDate) {
+      payload.ToDate = params.toDate;
+    } else if (params.fromDate) {
+      payload.FromDate = params.fromDate;
+      payload.ToDate = '2099-12-31T23:59:59';
+    } else if (params.toDate) {
+      payload.FromDate = '2000-01-01T00:00:00';
       payload.ToDate = params.toDate;
     }
 
@@ -690,6 +818,14 @@ export class BudgetApiService {
     return this.request<null>('ConfirmBooking', { bookingNo });
   }
 
+  public async createContact(payload: CreateContactPayload): Promise<ApiResponse<number | null>> {
+    return this.request<number | null>('CreateContact', payload);
+  }
+
+  public async updateCustomer(payload: UpdateCustomerPayload): Promise<ApiResponse<number | null>> {
+    return this.request<number | null>('UpdateCustomer', payload);
+  }
+
   public async getLocations(
     pageNumber = 1,
     pageSize = 20
@@ -702,6 +838,10 @@ export class BudgetApiService {
 
   public async getChargesSettings(): Promise<ApiResponse<ChargeSettingItem[]>> {
     return this.request<ChargeSettingItem[]>('GetChargesSettings', {});
+  }
+
+  public async loadTariff(params: LoadTariffRequest): Promise<ApiResponse<LoadTariffResult>> {
+    return this.request<LoadTariffResult>('LoadTariff', params);
   }
 
   public async getVehicleGroups(
@@ -717,80 +857,103 @@ export class BudgetApiService {
   /**
    * CXPulse Integration APIs
    */
-  public async createCXPulseTicket(payload: {
-    customerName: string;
-    subject: string;
-    description: string;
-    priority: 'low' | 'medium' | 'high';
-  }): Promise<{ success: boolean; data?: any; error?: string }> {
-    // Keys from Postman collection: request header key + collection auth key
-    const candidateKeys = [
-      'sk-TqK7DAFxyt6jMTbY0jemlZtkjdzmPMAJnoQvLx6xqoA',
-      'cxp_JMvbX3fu2kPQyKHxeVyM8Hb09XJaDCvq0CjQTqgaJKY',
-    ];
-
-    const endpoint =
+  private getCXPulseConfig() {
+    const apiKey =
+      import.meta.env.VITE_CXPULSE_API_KEY || 'cxp_JMvbX3fu2kPQyKHxeVyM8Hb09XJaDCvq0CjQTqgaJKY';
+    const baseUrl =
       typeof window !== 'undefined'
-        ? '/cxpulse-api/api/integration/v1/tickets'
-        : 'https://cxpulse.agmcgroup.ae/api/integration/v1/tickets';
-
-    let lastError = '';
-    let lastData = null;
-
-    for (const apiKey of candidateKeys) {
-      try {
-        const res = await fetch(endpoint, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-API-Key': apiKey,
-          },
-          body: JSON.stringify(payload),
-        });
-
-        const data = await res.json().catch(() => null);
-        console.log(`[CXPulse] Key ${apiKey.substring(0, 10)}... status:`, res.status, data);
-
-        if (res.ok) {
-          return {
-            success: true,
-            data,
-          };
-        }
-
-        lastError = data?.message || data?.error || `HTTP ${res.status}: Failed to create ticket`;
-        lastData = data;
-
-        // If 401 or 403, attempt with next key
-        if (res.status === 401 || res.status === 403) {
-          continue;
-        }
-
-        return {
-          success: false,
-          error: lastError,
-          data: lastData,
-        };
-      } catch (err: any) {
-        lastError = err.message || 'Network error connecting to CXPulse API';
-      }
-    }
-
-    return {
-      success: false,
-      error: lastError || 'Failed to create ticket in CXPulse',
-      data: lastData,
-    };
+        ? '/cxpulse-api/api/integration/v1'
+        : 'https://cxpulse.agmcgroup.ae/api/integration/v1';
+    return { apiKey, baseUrl };
   }
 
-  public async getCXPulseTicketStatus(
-    ticketId: string
-  ): Promise<{ success: boolean; data?: any; error?: string }> {
-    const apiKey = 'cxp_JMvbX3fu2kPQyKHxeVyM8Hb09XJaDCvq0CjQTqgaJKY';
-    const endpoint =
-      typeof window !== 'undefined'
-        ? `/cxpulse-api/api/integration/v1/tickets/${encodeURIComponent(ticketId)}`
-        : `https://cxpulse.agmcgroup.ae/api/integration/v1/tickets/${encodeURIComponent(ticketId)}`;
+  private extractCXPulseError(data: any, fallback: string): string {
+    if (data?.errors && typeof data.errors === 'object') {
+      const details = Object.values(data.errors)
+        .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+        .join('; ');
+      if (details) return details;
+    }
+    return data?.message || data?.error || fallback;
+  }
+
+  public async createCXPulseTicket(
+    payload: CXPulseCreateTicketPayload
+  ): Promise<{ success: boolean; data?: CXPulseTicketSummary; error?: string }> {
+    const { apiKey, baseUrl } = this.getCXPulseConfig();
+    const endpoint = `${baseUrl}/tickets`;
+
+    // Build request body preserving exact required parameter names & casing
+    const body: Record<string, string> = {
+      subject: payload.subject.replace(/[\r\n]+/g, ' ').trim().slice(0, 255),
+    };
+
+    const description = payload.description?.trim();
+    if (description) body.description = description.slice(0, 2000);
+
+    body.type = payload.type || 'Complaint';
+    body.priority = payload.priority || 'medium';
+
+    const company = (payload.company ?? 'BRAC').trim();
+    if (company) body.company = company.slice(0, 50);
+
+    const customerName = payload.customerName?.trim();
+    if (customerName) body.customerName = customerName.slice(0, 255);
+
+    const customerPhone = payload.customerPhone?.trim();
+    if (customerPhone) body.customerPhone = customerPhone.slice(0, 40);
+
+    const customerEmail = payload.customerEmail?.trim();
+    if (customerEmail) body.customerEmail = customerEmail.slice(0, 255);
+
+    const externalRef = payload.externalRef?.trim();
+    if (externalRef) body.externalRef = externalRef.slice(0, 100);
+
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-API-Key': apiKey,
+        },
+        body: JSON.stringify(body),
+      });
+
+      const data = await res.json().catch(() => null);
+
+      if (!res.ok) {
+        return {
+          success: false,
+          error: this.extractCXPulseError(data, `HTTP ${res.status}: Failed to create ticket`),
+          data,
+        };
+      }
+
+      return {
+        success: true,
+        data,
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        error: err.message || 'Network error connecting to CXPulse API',
+      };
+    }
+  }
+
+  public async getCXPulseOpenTicketsByPhone(
+    customerPhone: string
+  ): Promise<{ success: boolean; data?: CXPulseTicketSummary[]; error?: string }> {
+    const digits = customerPhone.replace(/\D/g, '');
+    if (digits.length < 7) {
+      return {
+        success: false,
+        error: 'Phone number must contain at least 7 digits.',
+      };
+    }
+
+    const { apiKey, baseUrl } = this.getCXPulseConfig();
+    const endpoint = `${baseUrl}/tickets?customerPhone=${encodeURIComponent(customerPhone.trim())}`;
 
     try {
       const res = await fetch(endpoint, {
@@ -805,7 +968,42 @@ export class BudgetApiService {
       if (!res.ok) {
         return {
           success: false,
-          error: data?.message || data?.error || `HTTP ${res.status}: Failed to fetch ticket`,
+          error: this.extractCXPulseError(data, `HTTP ${res.status}: Failed to fetch open tickets`),
+        };
+      }
+
+      return {
+        success: true,
+        data: Array.isArray(data) ? data : [],
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        error: err.message || 'Network error fetching open tickets',
+      };
+    }
+  }
+
+  public async getCXPulseTicketStatus(
+    ticketId: string
+  ): Promise<{ success: boolean; data?: CXPulseTicketSummary; error?: string }> {
+    const { apiKey, baseUrl } = this.getCXPulseConfig();
+    const endpoint = `${baseUrl}/tickets/${encodeURIComponent(ticketId.trim())}`;
+
+    try {
+      const res = await fetch(endpoint, {
+        method: 'GET',
+        headers: {
+          'X-API-Key': apiKey,
+        },
+      });
+
+      const data = await res.json().catch(() => null);
+
+      if (!res.ok) {
+        return {
+          success: false,
+          error: this.extractCXPulseError(data, `HTTP ${res.status}: Failed to fetch ticket`),
           data,
         };
       }
@@ -818,6 +1016,42 @@ export class BudgetApiService {
       return {
         success: false,
         error: err.message || 'Network error fetching ticket status',
+      };
+    }
+  }
+
+  public async getCXPulseTicketDetails(
+    ticketNumber: string
+  ): Promise<{ success: boolean; data?: CXPulseTicketDetails; error?: string }> {
+    const { apiKey, baseUrl } = this.getCXPulseConfig();
+    const endpoint = `${baseUrl}/tickets/${encodeURIComponent(ticketNumber.trim())}/details`;
+
+    try {
+      const res = await fetch(endpoint, {
+        method: 'GET',
+        headers: {
+          'X-API-Key': apiKey,
+        },
+      });
+
+      const data = await res.json().catch(() => null);
+
+      if (!res.ok) {
+        return {
+          success: false,
+          error: this.extractCXPulseError(data, `HTTP ${res.status}: Failed to fetch ticket details`),
+          data,
+        };
+      }
+
+      return {
+        success: true,
+        data,
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        error: err.message || 'Network error fetching ticket details',
       };
     }
   }

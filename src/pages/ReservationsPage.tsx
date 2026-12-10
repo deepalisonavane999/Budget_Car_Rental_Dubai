@@ -8,9 +8,6 @@ import {
   CheckCircle2,
   XCircle,
   MapPin,
-  Gauge,
-  Fuel,
-  Calendar,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { apiService } from '../services/apiService';
@@ -118,7 +115,7 @@ export const ReservationsPage: React.FC = () => {
               onClick={handleCheckAvailability}
               disabled={isBusy}
               className="h-7 px-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white rounded-md text-[11px] font-semibold flex items-center space-x-1.5 shadow-2xs transition-colors cursor-pointer"
-              title="Search vehicle availability with 7 filters (Branch, Reg Status, Plate, Model, Fleet, Chassis, Group)"
+              title="Check vehicle availability"
             >
               <Search className="w-3.5 h-3.5" />
               <span>Check Vehicle Availability</span>
@@ -141,21 +138,10 @@ export const ReservationsPage: React.FC = () => {
               type="button"
               onClick={handleCreateBooking}
               className="h-7 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-md text-[11px] font-semibold flex items-center space-x-1.5 shadow-2xs transition-colors cursor-pointer"
-              title="Open Create Booking modal with ERP payload"
+              title="Open Create Booking drawer"
             >
               <CalendarPlus className="w-3.5 h-3.5 text-white" />
               <span>Create Booking</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleConfirmBooking}
-              disabled={isBusy || !hasExistingBooking}
-              title={!hasExistingBooking ? 'Create a booking first' : 'Confirm booking'}
-              className="h-7 px-3 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 disabled:opacity-45 disabled:cursor-not-allowed text-emerald-700 rounded-md text-[11px] font-semibold flex items-center space-x-1 transition-colors cursor-pointer"
-            >
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Confirm</span>
             </button>
 
             <button
@@ -236,10 +222,10 @@ export const ReservationsPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Row 2: Selected Vehicle & Real API Specs */}
+              {/* Row 2: Selected Vehicle */}
               <div className="grid grid-cols-12 gap-2 items-center">
                 {/* Selected Vehicle Card */}
-                <div className="col-span-12 md:col-span-6">
+                <div className="col-span-12">
                   <div
                     onClick={handleCheckAvailability}
                     className="flex items-center space-x-2.5 bg-white border border-slate-200/80 hover:border-blue-300 rounded-md px-2 py-1.5 cursor-pointer group transition-all"
@@ -270,49 +256,6 @@ export const ReservationsPage: React.FC = () => {
                       )}
                     </div>
                   </div>
-                </div>
-
-                {/* Odometer */}
-                <div className="col-span-4 md:col-span-2 bg-white border border-slate-200/80 rounded-md px-2.5 py-1.5 leading-tight">
-                  <span className="text-[9px] text-slate-400 font-medium flex items-center space-x-1">
-                    <Gauge className="w-2.5 h-2.5 text-slate-400" />
-                    <span>Odometer</span>
-                  </span>
-                  <span className="font-mono font-semibold text-slate-800 text-xs block mt-0.5">
-                    {selectedVehicle.kMs !== undefined && selectedVehicle.kMs !== null
-                      ? `${Number(selectedVehicle.kMs).toLocaleString()} km`
-                      : '—'}
-                  </span>
-                </div>
-
-                {/* Fuel Level */}
-                <div className="col-span-4 md:col-span-2 bg-white border border-slate-200/80 rounded-md px-2.5 py-1.5 leading-tight">
-                  <span className="text-[9px] text-slate-400 font-medium flex items-center space-x-1">
-                    <Fuel className="w-2.5 h-2.5 text-slate-400" />
-                    <span>Fuel Level</span>
-                  </span>
-                  <span className="font-mono font-semibold text-slate-800 text-xs block mt-0.5">
-                    {selectedVehicle.fuelLevel !== undefined && selectedVehicle.fuelLevel !== null
-                      ? `${Math.round(
-                          selectedVehicle.fuelLevel <= 1
-                            ? selectedVehicle.fuelLevel * 100
-                            : selectedVehicle.fuelLevel
-                        )}%`
-                      : '—'}
-                  </span>
-                </div>
-
-                {/* Registration Expiry */}
-                <div className="col-span-4 md:col-span-2 bg-white border border-slate-200/80 rounded-md px-2.5 py-1.5 leading-tight">
-                  <span className="text-[9px] text-slate-400 font-medium flex items-center space-x-1">
-                    <Calendar className="w-2.5 h-2.5 text-slate-400" />
-                    <span>Reg. Expiry</span>
-                  </span>
-                  <span className="font-mono font-semibold text-slate-800 text-xs block mt-0.5">
-                    {selectedVehicle.nextRegistrationDate
-                      ? selectedVehicle.nextRegistrationDate.split('T')[0]
-                      : '—'}
-                  </span>
                 </div>
               </div>
             </div>

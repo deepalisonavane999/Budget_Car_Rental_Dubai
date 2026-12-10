@@ -1,0 +1,293 @@
+{
+  "info": {
+    "_postman_id": "5c3f2a1e-9b7d-4c2e-a1f0-7d8e9b2c4a61",
+    "name": "CXPulse Integration API (BRAC / Genesys)",
+    "description": "Partner API for raising BRAC customer cases in CXPulse and looking them up during a call.\n\n**Setup**\n1. Open the collection's **Variables** tab and paste the BRAC API key into `apiKey` (current value). It is sent as `X-API-Key` on every request. Never commit or share this file with the key filled in.\n2. `baseUrl` is production: `https://cxpulse.agmcgroup.ae/api/integration/v1`. There is one environment — tickets you raise land in the live CRM queue, so keep the `TEST` prefix on subjects while testing and close them afterwards.\n\n**Run order**: 1 → 2 → 3 → 4. Request 1 stores the returned `ticketNumber` in a collection variable; 3 and 4 use it.\n\n**Scope**: every read returns only tickets raised with this key. A ticket raised any other way answers `404` (or is left out of the list).\n\n**Idempotency**: re-sending a POST with an `externalRef` you have used before returns the ticket already raised for it (`201`, same `ticketNumber`) instead of creating a second one. Change the `externalRef` variable to raise a new ticket.\n\n**Phone matching**: punctuation and country code are ignored and the last 9 digits are compared, so `+971 50 123 4567`, `0501234567` and `971501234567` are one customer. Fewer than 7 digits → `400`.\n\n**Timestamps** are ISO-8601 in Gulf time (`+04:00`). A field with no value is omitted from a response, never sent as `null`.\n\nFull reference page: https://claude.ai/artifact/8VVyp6FSvdFP8dVJ5wRRsb",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      { "key": "key", "value": "X-API-Key", "type": "string" },
+      { "key": "value", "value": "{{apiKey}}", "type": "string" },
+      { "key": "in", "value": "header", "type": "string" }
+    ]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "https://cxpulse.agmcgroup.ae/api/integration/v1", "type": "string" },
+    { "key": "apiKey", "value": "", "type": "string" },
+    { "key": "customerPhone", "value": "+971 50 000 0001", "type": "string" },
+    { "key": "externalRef", "value": "TEST-GENESYS-0001", "type": "string" },
+    { "key": "ticketNumber", "value": "", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "1. Raise a ticket",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"subject\": \"TEST - Genesys API check - please ignore and close\",\n  \"description\": \"Test case raised from the Postman collection. No real customer involved.\",\n  \"type\": \"Enquiry\",\n  \"priority\": \"low\",\n  \"customerName\": \"API Test Customer\",\n  \"customerPhone\": \"{{customerPhone}}\",\n  \"externalRef\": \"{{externalRef}}\"\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/tickets",
+          "host": [ "{{baseUrl}}" ],
+          "path": [ "tickets" ]
+        },
+        "description": "Creates a case in CXPulse's CRM queue for BRAC and returns its number. Routing and assignment happen inside CXPulse.\n\n| Field | Required | Limits | Notes |\n|---|---|---|---|\n| `subject` | **yes** | ≤ 255 | One line the agent sees in the queue |\n| `description` | no | ≤ 2000 | The customer's account of the issue |\n| `type` | no | `Enquiry` · `Request` · `Complaint` | Case-insensitive; omitted = `Complaint` |\n| `priority` | no | `low` · `medium` · `high` · `critical` | Lower-case; omitted = `medium`; drives the SLA deadline |\n| `customerName` | no | ≤ 255 | |\n| `customerPhone` | no | ≤ 40 | **Send it** — it is what request 2 matches on later. Any format |\n| `customerEmail` | no | valid email, ≤ 255 | Used for the satisfaction survey when the case closes |\n| `externalRef` | no | ≤ 100 | Your own id for the case (e.g. the Genesys interaction id). Makes retries safe |\n| `company` | — | | **Do not send.** The key is bound to BRAC; the field is ignored |\n\nThe sample body is a clearly marked TEST case. For a real case replace the values; keep `externalRef` unique per case."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('201 Created', () => pm.response.to.have.status(201));",
+              "const body = pm.response.json();",
+              "pm.test('ticketNumber looks like TKT-yyyy-MM-nnnn', () => pm.expect(body.ticketNumber).to.match(/^TKT-\\d{4}-\\d{2}-\\d{4}$/));",
+              "pm.collectionVariables.set('ticketNumber', body.ticketNumber);",
+              "console.log('ticketNumber stored for requests 3 and 4:', body.ticketNumber);"
+            ]
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "201 Created",
+          "originalRequest": {
+            "method": "POST",
+            "header": [ { "key": "Content-Type", "value": "application/json" } ],
+            "body": { "mode": "raw", "raw": "{\n  \"subject\": \"Charged twice for rental BK-55821\",\n  \"description\": \"Customer sees two card charges of AED 640 for the same rental on 7 Dec.\",\n  \"type\": \"Complaint\",\n  \"priority\": \"high\",\n  \"customerName\": \"Ahmed Al Mansoori\",\n  \"customerPhone\": \"+971 50 123 4567\",\n  \"customerEmail\": \"ahmed@example.com\",\n  \"externalRef\": \"GEN-7f3a9c21\"\n}" },
+            "url": { "raw": "{{baseUrl}}/tickets", "host": [ "{{baseUrl}}" ], "path": [ "tickets" ] }
+          },
+          "status": "Created",
+          "code": 201,
+          "_postman_previewlanguage": "json",
+          "header": [ { "key": "Content-Type", "value": "application/json" } ],
+          "cookie": [],
+          "body": "{\n  \"ticketNumber\": \"TKT-2026-12-0042\",\n  \"status\": \"New\",\n  \"priority\": \"high\",\n  \"department\": \"CRM\",\n  \"createdAt\": \"2026-12-09T14:05:33.120+04:00\",\n  \"slaDueAt\": \"2026-12-10T14:05:33.120+04:00\",\n  \"slaBreached\": false\n}"
+        },
+        {
+          "name": "400 Validation failed",
+          "originalRequest": {
+            "method": "POST",
+            "header": [ { "key": "Content-Type", "value": "application/json" } ],
+            "body": { "mode": "raw", "raw": "{\n  \"description\": \"No subject sent\"\n}" },
+            "url": { "raw": "{{baseUrl}}/tickets", "host": [ "{{baseUrl}}" ], "path": [ "tickets" ] }
+          },
+          "status": "Bad Request",
+          "code": 400,
+          "_postman_previewlanguage": "json",
+          "header": [ { "key": "Content-Type", "value": "application/json" } ],
+          "cookie": [],
+          "body": "{\n  \"message\": \"Validation failed\",\n  \"errors\": {\n    \"subject\": \"subject is required\"\n  }\n}"
+        },
+        {
+          "name": "401 Missing or invalid key",
+          "originalRequest": {
+            "method": "POST",
+            "header": [ { "key": "Content-Type", "value": "application/json" } ],
+            "url": { "raw": "{{baseUrl}}/tickets", "host": [ "{{baseUrl}}" ], "path": [ "tickets" ] }
+          },
+          "status": "Unauthorized",
+          "code": 401,
+          "_postman_previewlanguage": "json",
+          "header": [ { "key": "Content-Type", "value": "application/json" } ],
+          "cookie": [],
+          "body": "{\n  \"message\": \"A valid X-API-Key is required.\"\n}"
+        }
+      ]
+    },
+    {
+      "name": "2. Open tickets by customer phone  (NEW)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/tickets?customerPhone={{customerPhone}}",
+          "host": [ "{{baseUrl}}" ],
+          "path": [ "tickets" ],
+          "query": [
+            { "key": "customerPhone", "value": "{{customerPhone}}", "description": "Any format. Punctuation and country code are ignored; the last 9 digits are matched. Fewer than 7 digits → 400." }
+          ]
+        },
+        "description": "Every ticket raised with this key for the customer with this phone number that is not yet closed, newest first. Use it when the call comes in.\n\nReturns a JSON array — empty (`[]`) when nothing is open. At most 50 are returned. Closed tickets are never included; for a closed case the agent already knows the number of, use request 4.\n\nEach row carries enough to recognise and pick a case (`ticketNumber`, `externalRef`, `type`, `status`, `priority`, `subject`, `department`, `createdAt`, `slaDueAt`, `slaBreached`); request 4 returns the full content."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('body is an array', () => pm.expect(pm.response.json()).to.be.an('array'));",
+              "const stored = pm.collectionVariables.get('ticketNumber');",
+              "if (stored) {",
+              "  pm.test('the ticket raised by request 1 is listed', () => pm.expect(pm.response.json().map(t => t.ticketNumber)).to.include(stored));",
+              "}"
+            ]
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "200 Two open tickets",
+          "originalRequest": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/tickets?customerPhone=0501234567", "host": [ "{{baseUrl}}" ], "path": [ "tickets" ], "query": [ { "key": "customerPhone", "value": "0501234567" } ] }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [ { "key": "Content-Type", "value": "application/json" } ],
+          "cookie": [],
+          "body": "[\n  {\n    \"ticketNumber\": \"TKT-2026-12-0042\",\n    \"externalRef\": \"GEN-7f3a9c21\",\n    \"type\": \"Complaint\",\n    \"status\": \"In Progress\",\n    \"priority\": \"high\",\n    \"subject\": \"Charged twice for rental BK-55821\",\n    \"department\": \"CRM\",\n    \"createdAt\": \"2026-12-09T14:05:33.120+04:00\",\n    \"slaDueAt\": \"2026-12-10T14:05:33.120+04:00\",\n    \"slaBreached\": false\n  },\n  {\n    \"ticketNumber\": \"TKT-2026-11-0187\",\n    \"externalRef\": \"GEN-2b90e4d0\",\n    \"type\": \"Request\",\n    \"status\": \"Awaiting Customer\",\n    \"priority\": \"medium\",\n    \"subject\": \"Copy of rental agreement\",\n    \"department\": \"CRM\",\n    \"createdAt\": \"2026-11-28T09:12:08.004+04:00\",\n    \"slaDueAt\": \"2026-12-01T09:12:08.004+04:00\",\n    \"slaBreached\": true\n  }\n]"
+        },
+        {
+          "name": "200 Nothing open",
+          "originalRequest": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/tickets?customerPhone=0509999999", "host": [ "{{baseUrl}}" ], "path": [ "tickets" ], "query": [ { "key": "customerPhone", "value": "0509999999" } ] }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [ { "key": "Content-Type", "value": "application/json" } ],
+          "cookie": [],
+          "body": "[]"
+        },
+        {
+          "name": "400 Phone too short",
+          "originalRequest": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/tickets?customerPhone=12345", "host": [ "{{baseUrl}}" ], "path": [ "tickets" ], "query": [ { "key": "customerPhone", "value": "12345" } ] }
+          },
+          "status": "Bad Request",
+          "code": 400,
+          "_postman_previewlanguage": "json",
+          "header": [ { "key": "Content-Type", "value": "application/json" } ],
+          "cookie": [],
+          "body": "{\n  \"message\": \"customerPhone must contain at least 7 digits (punctuation and country code are ignored).\"\n}"
+        }
+      ]
+    },
+    {
+      "name": "3. Ticket status",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/tickets/{{ticketNumber}}",
+          "host": [ "{{baseUrl}}" ],
+          "path": [ "tickets", "{{ticketNumber}}" ]
+        },
+        "description": "Where a case stands, with no customer or case content. Same body as the POST response, plus `closedAt` once it is closed.\n\n`{{ticketNumber}}` is filled in automatically by request 1; set it by hand to check any other ticket raised with this key. A number raised by anyone else answers `404`, exactly as a number that does not exist does."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('status is one of the known values', () => pm.expect(['New','Assigned','In Progress','Awaiting Customer','Reopened','Closed']).to.include(pm.response.json().status));"
+            ]
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "200 Closed ticket",
+          "originalRequest": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/tickets/TKT-2026-12-0042", "host": [ "{{baseUrl}}" ], "path": [ "tickets", "TKT-2026-12-0042" ] }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [ { "key": "Content-Type", "value": "application/json" } ],
+          "cookie": [],
+          "body": "{\n  \"ticketNumber\": \"TKT-2026-12-0042\",\n  \"status\": \"Closed\",\n  \"priority\": \"high\",\n  \"department\": \"CRM\",\n  \"createdAt\": \"2026-12-09T14:05:33.120+04:00\",\n  \"closedAt\": \"2026-12-09T17:48:10.552+04:00\",\n  \"slaDueAt\": \"2026-12-10T14:05:33.120+04:00\",\n  \"slaBreached\": false\n}"
+        },
+        {
+          "name": "404 Unknown or not yours",
+          "originalRequest": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/tickets/TKT-2000-01-0001", "host": [ "{{baseUrl}}" ], "path": [ "tickets", "TKT-2000-01-0001" ] }
+          },
+          "status": "Not Found",
+          "code": 404,
+          "_postman_previewlanguage": "json",
+          "header": [ { "key": "Content-Type", "value": "application/json" } ],
+          "cookie": [],
+          "body": "{\n  \"message\": \"No ticket with number TKT-2000-01-0001\"\n}"
+        }
+      ]
+    },
+    {
+      "name": "4. Ticket details  (NEW)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/tickets/{{ticketNumber}}/details",
+          "host": [ "{{baseUrl}}" ],
+          "path": [ "tickets", "{{ticketNumber}}", "details" ]
+        },
+        "description": "The whole case for a ticket raised with this key: subject, description, type, category, the named customer, resolution notes, SLA position and the customer's satisfaction answer. The owning department is named; the individual CX staff member handling it is not.\n\n| Field | Meaning |\n|---|---|\n| `resolution` | CX staff's closing notes; absent until resolved |\n| `category` | The CXPulse category the case was filed under |\n| `source` | Where the case came from, as recorded in CXPulse |\n| `direction` | Set by CX staff during triage; absent until then |\n| `escalationLevel` | How far the case has been escalated; absent when it has not been |\n| `satisfactionRating` / `satisfactionComment` | The customer's survey answer (1–5) after closure; absent if none |\n| `slaBreached` | `true` if the case passed its deadline — judged at closure for a closed case, now for an open one; absent when no deadline applies |"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "const b = pm.response.json();",
+              "pm.test('carries the full case', () => { pm.expect(b).to.have.property('subject'); pm.expect(b).to.have.property('type'); pm.expect(b).to.have.property('department'); });"
+            ]
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "200 Full case",
+          "originalRequest": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/tickets/TKT-2026-12-0042/details", "host": [ "{{baseUrl}}" ], "path": [ "tickets", "TKT-2026-12-0042", "details" ] }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [ { "key": "Content-Type", "value": "application/json" } ],
+          "cookie": [],
+          "body": "{\n  \"ticketNumber\": \"TKT-2026-12-0042\",\n  \"externalRef\": \"GEN-7f3a9c21\",\n  \"type\": \"Complaint\",\n  \"status\": \"Closed\",\n  \"priority\": \"high\",\n  \"subject\": \"Charged twice for rental BK-55821\",\n  \"description\": \"Customer sees two card charges of AED 640 for the same rental on 7 Dec.\",\n  \"resolution\": \"Duplicate charge confirmed with the bank and refunded; refund reference RF-20991.\",\n  \"company\": \"Budget Rent A Car\",\n  \"department\": \"CRM\",\n  \"category\": \"Billing\",\n  \"customerName\": \"Ahmed Al Mansoori\",\n  \"customerEmail\": \"ahmed@example.com\",\n  \"customerPhone\": \"+971 50 123 4567\",\n  \"source\": \"Genesys\",\n  \"escalationLevel\": 1,\n  \"satisfactionRating\": 4,\n  \"satisfactionComment\": \"Sorted quickly once I reached the right team.\",\n  \"createdAt\": \"2026-12-09T14:05:33.120+04:00\",\n  \"updatedAt\": \"2026-12-11T10:02:41.310+04:00\",\n  \"closedAt\": \"2026-12-09T17:48:10.552+04:00\",\n  \"slaDueAt\": \"2026-12-10T14:05:33.120+04:00\",\n  \"slaBreached\": false\n}"
+        },
+        {
+          "name": "404 Unknown or not yours",
+          "originalRequest": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/tickets/TKT-2000-01-0001/details", "host": [ "{{baseUrl}}" ], "path": [ "tickets", "TKT-2000-01-0001", "details" ] }
+          },
+          "status": "Not Found",
+          "code": 404,
+          "_postman_previewlanguage": "json",
+          "header": [ { "key": "Content-Type", "value": "application/json" } ],
+          "cookie": [],
+          "body": "{\n  \"message\": \"No ticket with number TKT-2000-01-0001\"\n}"
+        }
+      ]
+    }
+  ]
+}

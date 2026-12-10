@@ -89,12 +89,12 @@ export interface BillingSummary {
   fines: {
     amount: number;
     evidenceFile: string;
-    status: 'Under Dispute' | 'Paid' | 'Unpaid';
+    status: 'Under Dispute' | 'Paid' | 'Unpaid' | '';
   };
   salik: {
     amount: number;
     evidenceFile: string;
-    status: 'Accepted' | 'Pending' | 'Disputed';
+    status: string;
   };
   transactions: Array<{
     date: string;
