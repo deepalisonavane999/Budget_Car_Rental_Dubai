@@ -99,12 +99,14 @@ export interface BookingItem {
   agreementStatus?: string;
   totalCharges?: number | null;
   location?: string;
+  locationId?: number;
   pickupLocation?: string;
   closingLocation?: string | null;
   returnLocation?: string | null;
   notes?: string | null;
   customerId?: number;
   vehicleId?: number | null;
+  vehicleGroupId?: number;
   vehicleType?: string | null;
   vehicle?: {
     id?: number;
@@ -693,7 +695,7 @@ export class BudgetApiService {
     if (params.bookingConfirmationNumber && params.bookingConfirmationNumber.trim()) {
       payload.BookingConfirmationNumber = params.bookingConfirmationNumber.trim();
     }
-    if (params.status && params.status !== 'all') {
+    if (params.status && params.status !== 'all' && params.status !== 'NA') {
       payload.BookingStatus = params.status;
     }
     if (params.fromDate) {
@@ -823,7 +825,7 @@ export class BudgetApiService {
   }
 
   public async updateCustomer(payload: UpdateCustomerPayload): Promise<ApiResponse<number | null>> {
-    return this.request<number | null>('UpdateCustomer', payload);
+    return this.request<number | null>('UpdateContact', payload);
   }
 
   public async getLocations(

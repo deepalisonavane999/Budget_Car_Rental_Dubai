@@ -396,6 +396,7 @@ export const CreateBookingModal: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isConfirming, setIsConfirming] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
+  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [pendingBookingNo, setPendingBookingNo] = useState<string>('');
   const [pendingConfirmationNo, setPendingConfirmationNo] = useState<string>('');
   const [copiedBookingNo, setCopiedBookingNo] = useState(false);
@@ -553,6 +554,7 @@ export const CreateBookingModal: React.FC = () => {
           Number((customer as any).tariffGroupId) ||
           10239;
         setTariffGroupId(quoteTariffId);
+        setNotes((reservationQuote as any).notes || '');
       } else {
         // Fresh Create Booking — do not copy dates, notes, or rate from any previous booking
         if (selectedVehicle?.locationId) {
@@ -589,9 +591,14 @@ export const CreateBookingModal: React.FC = () => {
       setPendingBookingNo('');
       setPendingConfirmationNo('');
       setBookingRefNo(`REF-${Math.floor(100000 + Math.random() * 900000)}`);
-      setBookingConfirmationNumber(`CONF-${Math.floor(100000 + Math.random() * 900000)}`);
+      setBookingConfirmationNumber(
+        isUpdateMode && (reservationQuote as any).bookingConfirmationNumber
+          ? (reservationQuote as any).bookingConfirmationNumber
+          : `CONF-${Math.floor(100000 + Math.random() * 900000)}`
+      );
       setIsConfirming(false);
       setIsCancelling(false);
+      setShowCancelConfirm(false);
       setCopiedBookingNo(false);
       setExtraCharges([]);
       setSelectedAddChargeId('');
@@ -600,7 +607,10 @@ export const CreateBookingModal: React.FC = () => {
       setFlightNo('');
       setTerminal('');
       setBaseRateTypeId(1);
-      setVehicleGroupId(Number(selectedVehicle?.vehicleGroupId) || 0);
+      setVehicleGroupId(
+        Number(selectedVehicle?.vehicleGroupId) ||
+          (isUpdateMode ? Number((reservationQuote as any).vehicleGroupId) || 0 : 0)
+      );
       setLoadedTariffCardId(null);
       setLoadedTariffPlanId(null);
       setTariffDays(null);
@@ -1197,6 +1207,7 @@ export const CreateBookingModal: React.FC = () => {
     try {
       const res = await cancelReservationBooking(pendingBookingNo);
       if (res.success) {
+        setShowCancelConfirm(false);
         setBookingStage('cancelled');
       } else {
         setResultMessage({
@@ -1307,7 +1318,7 @@ export const CreateBookingModal: React.FC = () => {
                     </span>
                     <button
                       type="button"
-                      onClick={() => handleCopyBookingNo(pendingBookingNo)}
+                      onClick={() => handleCopyBookingNo(pendingConfirmationNo)}
                       className="inline-flex items-center space-x-1 px-2 py-0.5 bg-white hover:bg-amber-100/60 border border-amber-200 text-amber-900 rounded text-[10px] font-semibold cursor-pointer"
                     >
                       {copiedBookingNo ? (
@@ -1318,7 +1329,7 @@ export const CreateBookingModal: React.FC = () => {
                       ) : (
                         <>
                           <Copy className="w-3 h-3" />
-                          <span>Copy No.</span>
+                          <span>Copy Confirmation #</span>
                         </>
                       )}
                     </button>
@@ -1363,7 +1374,7 @@ export const CreateBookingModal: React.FC = () => {
                     </span>
                     <button
                       type="button"
-                      onClick={() => handleCopyBookingNo(pendingBookingNo)}
+                      onClick={() => handleCopyBookingNo(pendingConfirmationNo)}
                       className="inline-flex items-center space-x-1 px-2 py-0.5 bg-white hover:bg-emerald-100/60 border border-emerald-200 text-emerald-900 rounded text-[10px] font-semibold cursor-pointer"
                     >
                       {copiedBookingNo ? (
@@ -1374,7 +1385,7 @@ export const CreateBookingModal: React.FC = () => {
                       ) : (
                         <>
                           <Copy className="w-3 h-3" />
-                          <span>Copy No.</span>
+                          <span>Copy Confirmation #</span>
                         </>
                       )}
                     </button>
@@ -1384,9 +1395,7 @@ export const CreateBookingModal: React.FC = () => {
                     <h4 className="text-sm font-bold text-emerald-950">
                       Reservation Finalized
                     </h4>
-                    <p className="text-[11px] text-emerald-800 mt-0.5">
-                      Booking <span className="font-mono font-bold">{pendingBookingNo}</span> is now confirmed in Speed Auto.
-                    </p>
+                   
                   </div>
 
                   <div className="grid grid-cols-2 gap-2.5 pt-1">
@@ -1514,36 +1523,62 @@ export const CreateBookingModal: React.FC = () => {
             {/* Pinned Footer for Confirmation Stage */}
             <div className="px-4 py-2.5 border-t border-slate-200 bg-slate-50/80 flex items-center justify-between gap-2 shrink-0">
               {bookingStage === 'pending_confirm' ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={handleCancelPendingBooking}
-                    disabled={isCancelling || isConfirming}
-                    className="px-3 py-1.5 bg-white border border-rose-200 hover:bg-rose-50 disabled:opacity-50 text-rose-700 font-semibold rounded-lg text-xs cursor-pointer transition-colors"
-                  >
-                    {isCancelling ? 'Loading...' : 'Cancel Booking'}
-                  </button>
-
-                  <div className="flex items-center space-x-2">
-                    <button
-                      type="button"
-                      onClick={() => setIsCreateBookingOpen(false)}
-                      disabled={isConfirming || isCancelling}
-                      className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 disabled:opacity-50 text-slate-700 font-semibold rounded-lg text-xs cursor-pointer transition-colors"
-                    >
-                      Confirm Later
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleConfirmPendingBooking}
-                      disabled={isConfirming || isCancelling}
-                      className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-bold rounded-lg text-xs flex items-center space-x-1.5 shadow-xs cursor-pointer transition-colors"
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>{isConfirming ? 'Loading...' : 'Confirm Booking'}</span>
-                    </button>
+                showCancelConfirm ? (
+                  <div className="w-full flex items-center justify-between gap-2 animate-fade-in">
+                    <span className="text-xs font-semibold text-rose-700">
+                      Are you sure you want to cancel booking <span className="font-mono font-bold">{pendingBookingNo}</span>?
+                    </span>
+                    <div className="flex items-center space-x-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setShowCancelConfirm(false)}
+                        disabled={isCancelling}
+                        className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-50 text-slate-700 font-semibold rounded-lg text-xs cursor-pointer transition-colors"
+                      >
+                        No
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleCancelPendingBooking}
+                        disabled={isCancelling}
+                        className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white font-bold rounded-lg text-xs cursor-pointer transition-colors"
+                      >
+                        {isCancelling ? 'Loading...' : 'Yes, Cancel'}
+                      </button>
+                    </div>
                   </div>
-                </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setShowCancelConfirm(true)}
+                      disabled={isCancelling || isConfirming}
+                      className="px-3 py-1.5 bg-white border border-rose-200 hover:bg-rose-50 disabled:opacity-50 text-rose-700 font-semibold rounded-lg text-xs cursor-pointer transition-colors"
+                    >
+                      Cancel Booking
+                    </button>
+
+                    <div className="flex items-center space-x-2">
+                      <button
+                        type="button"
+                        onClick={() => setIsCreateBookingOpen(false)}
+                        disabled={isConfirming || isCancelling}
+                        className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 disabled:opacity-50 text-slate-700 font-semibold rounded-lg text-xs cursor-pointer transition-colors"
+                      >
+                        Confirm Later
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleConfirmPendingBooking}
+                        disabled={isConfirming || isCancelling}
+                        className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-bold rounded-lg text-xs flex items-center space-x-1.5 shadow-xs cursor-pointer transition-colors"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>{isConfirming ? 'Loading...' : 'Confirm Booking'}</span>
+                      </button>
+                    </div>
+                  </>
+                )
               ) : (
                 <div className="w-full flex justify-end">
                   <button

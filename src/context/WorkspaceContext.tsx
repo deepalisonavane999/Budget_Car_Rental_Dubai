@@ -174,7 +174,7 @@ interface WorkspaceContextType {
   bookingModalMode: 'create' | 'update';
   setBookingModalMode: React.Dispatch<React.SetStateAction<'create' | 'update'>>;
   openCreateBookingModal: () => void;
-  openUpdateBookingModal: () => void;
+  openUpdateBookingModal: (booking?: BookingItem) => void;
   setReservationQuote: React.Dispatch<React.SetStateAction<ReservationQuote>>;
 
   // Search & Profile Actions
@@ -429,7 +429,49 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setIsCreateBookingOpen(true);
   };
 
-  const openUpdateBookingModal = () => {
+  const openUpdateBookingModal = (booking?: BookingItem) => {
+    if (booking) {
+      const bNo = booking.agreementNo || booking.bookingNo || `BKG-${booking.id}`;
+      const [startDt, startTm] = (booking.startDate || '').split(/T| /);
+      const [endDt, endTm] = (booking.endDate || '').split(/T| /);
+      const days = calcRentalDays(booking.startDate, booking.endDate, 1);
+      const rType = days >= 30 ? 'Monthly' : days >= 7 ? 'Weekly' : 'Daily';
+      const locName = (booking.location || (booking as any).pickupLocation || '').trim();
+      const matchedLoc = locations.find(
+        (l) =>
+          (booking.locationId && l.id === booking.locationId) ||
+          (locName && l.name?.trim().toLowerCase() === locName.toLowerCase())
+      );
+      const resolvedPickupLocId = booking.locationId || (booking as any).pickupLocationId || matchedLoc?.id || 0;
+      const resolvedReturnLocId = (booking as any).closingLocationId || resolvedPickupLocId;
+      const resolvedTotal = Number(booking.totalCharges || 0);
+
+      setReservationQuote((prev) => ({
+        ...prev,
+        quoteNo: bNo,
+        status: booking.bookingStatus || booking.agreementStatus || prev.status,
+        pickupDate: startDt || prev.pickupDate,
+        pickupTime: startTm ? startTm.slice(0, 5) : prev.pickupTime,
+        returnDate: endDt || prev.returnDate,
+        returnTime: endTm ? endTm.slice(0, 5) : prev.returnTime,
+        rentalDays: days,
+        rentalType: rType,
+        pickupLocation: locName || matchedLoc?.name || prev.pickupLocation,
+        pickupLocationId: resolvedPickupLocId || undefined,
+        returnLocation: (booking as any).closingLocation || locName || matchedLoc?.name || prev.returnLocation,
+        returnLocationId: resolvedReturnLocId || undefined,
+        vehicleGroup: booking.vehicleGroup?.name || prev.vehicleGroup,
+        vehicleGroupId: booking.vehicleGroupId || booking.vehicleGroup?.id || undefined,
+        tariffGroupId: (booking as any).tariffGroupId || undefined,
+        notes: (booking as any).notes || '',
+        bookingConfirmationNumber: (booking as any).bookingConfirmationNumber || undefined,
+        quoteBreakdown: {
+          rentalCharges: resolvedTotal ? Math.round((resolvedTotal / 1.05) * 100) / 100 : prev.quoteBreakdown.rentalCharges,
+          vatAmount: resolvedTotal ? Math.round((resolvedTotal - resolvedTotal / 1.05) * 100) / 100 : prev.quoteBreakdown.vatAmount,
+          totalAmount: resolvedTotal || prev.quoteBreakdown.totalAmount,
+        },
+      } as any));
+    }
     setBookingModalMode('update');
     setIsCreateBookingOpen(true);
   };
@@ -1072,33 +1114,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         },
       }));
 
-      // Add newly created booking to live bookingResults list
-      if (res.result) {
-        setBookingResults((prev) => [
-          {
-            id: res.result.id || Date.now(),
-            bookingNo: assignedNo,
-            agreementNo: res.result.agreementNo || assignedNo,
-            bookingStatus: 'Pending',
-            startDate: payload.booking.startDate,
-            endDate: payload.booking.endDate,
-            totalCharges: payload.booking.totalCharges,
-            location: resolvedPickupLoc,
-            locationId: payload.booking.locationId,
-            vehicleGroup: {
-              id: payload.booking.tariffGroupId || 35,
-              name: selectedVehicle?.vehicleGroupName || '—',
-              groupNo: selectedVehicle?.vehicleGroupName || '',
-            },
-            customer: {
-              id: res.result?.customerId || payload.booking.customerId,
-              name: `${payload.booking.customer.firstName} ${payload.booking.customer.lastName}`.trim(),
-              email: payload.booking.customer.email,
-              mobileNo: payload.booking.customer.mobileNo,
-            },
-          } as any,
-          ...prev,
-        ]);
+      // Refresh bookingResults strictly from GetBookingByDifferentFilters API (no local synthetic entries)
+      const refreshCustId = Number(res.result?.customerId || payload.booking.customerId || 0);
+      if (refreshCustId > 0) {
+        apiService.getBookings({ customerId: refreshCustId }).then((bRes) => {
+          if (bRes.success && Array.isArray(bRes.result?.items)) {
+            setBookingResults(bRes.result.items);
+          }
+        }).catch(() => {});
       }
 
       // Clear selected vehicle from Availability & Quote UI once booking is created
@@ -1246,13 +1269,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const res = await apiService.confirmBooking(targetNo);
     if (res.success) {
       setReservationQuote((prev) => ({ ...prev, status: 'Confirmed', availabilityStatus: 'Available' }));
-      setBookingResults((prev) =>
-        prev.map((b) =>
-          b.bookingNo === targetNo || b.agreementNo === targetNo
-            ? { ...b, bookingStatus: 'Confirmed' }
-            : b
-        )
-      );
+      const custId = Number(String(customer.id || '').replace(/\D/g, ''));
+      if (custId > 0) {
+        apiService.getBookings({ customerId: custId }).then((bRes) => {
+          if (bRes.success && Array.isArray(bRes.result?.items)) {
+            setBookingResults(bRes.result.items);
+          }
+        }).catch(() => {});
+      }
       return { success: true, message: `Booking ${targetNo} confirmed` };
     }
     return { success: false, message: res.error || 'Unable to confirm booking right now' };
@@ -1263,13 +1287,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const res = await apiService.cancelBooking({ bookingNo: targetNo, reason });
     if (res.success) {
       setReservationQuote((prev) => ({ ...prev, status: 'Cancelled' }));
-      setBookingResults((prev) =>
-        prev.map((b) =>
-          b.bookingNo === targetNo || b.agreementNo === targetNo
-            ? { ...b, bookingStatus: 'Cancelled' }
-            : b
-        )
-      );
+      const custId = Number(String(customer.id || '').replace(/\D/g, ''));
+      if (custId > 0) {
+        apiService.getBookings({ customerId: custId }).then((bRes) => {
+          if (bRes.success && Array.isArray(bRes.result?.items)) {
+            setBookingResults(bRes.result.items);
+          }
+        }).catch(() => {});
+      }
       return { success: true, message: `Booking ${targetNo} cancelled` };
     }
     return { success: false, message: res.error || 'Unable to cancel booking right now' };

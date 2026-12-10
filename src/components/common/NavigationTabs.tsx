@@ -127,12 +127,7 @@ export const NavigationTabs: React.FC = () => {
   };
 
   const handleApplyFilters = async () => {
-    if (!filterFromDate || !filterToDate) {
-      setFilterDateError('Please select both From Date and To Date.');
-      setIsFilterOpen(true);
-      return;
-    }
-    if (filterToDate < filterFromDate) {
+    if (filterFromDate && filterToDate && filterToDate < filterFromDate) {
       setFilterDateError('To Date must be on or after From Date.');
       setIsFilterOpen(true);
       return;
@@ -149,8 +144,8 @@ export const NavigationTabs: React.FC = () => {
       bookingNo: bookingQuery.trim() || undefined,
       bookingConfirmationNumber: filterConfirmationNo.trim() || undefined,
       status: filterStatus && filterStatus !== 'all' ? filterStatus : 'NA',
-      fromDate: `${filterFromDate}T00:00:00`,
-      toDate: `${filterToDate}T23:59:59`,
+      fromDate: filterFromDate ? `${filterFromDate}T00:00:00` : undefined,
+      toDate: filterToDate ? `${filterToDate}T23:59:59` : undefined,
     });
 
     setBookingFeedback(res.message);
@@ -303,29 +298,25 @@ export const NavigationTabs: React.FC = () => {
 
                   <div>
                     <label className="text-[9px] text-slate-500 font-semibold block mb-0.5">
-                      From Date <span className="text-rose-500">*</span>
+                      From Date
                     </label>
                     <input
                       type="date"
-                      required
                       value={filterFromDate}
                       onChange={(e) => {
                         setFilterFromDate(e.target.value);
                         if (filterDateError) setFilterDateError(null);
                       }}
-                      className={`w-full px-1 py-0.5 bg-slate-50 border rounded text-[10px] ${
-                        filterDateError && !filterFromDate ? 'border-rose-400 bg-rose-50/40' : 'border-slate-300'
-                      }`}
+                      className="w-full px-1 py-0.5 bg-slate-50 border border-slate-300 rounded text-[10px]"
                     />
                   </div>
 
                   <div>
                     <label className="text-[9px] text-slate-500 font-semibold block mb-0.5">
-                      To Date <span className="text-rose-500">*</span>
+                      To Date
                     </label>
                     <input
                       type="date"
-                      required
                       min={filterFromDate || undefined}
                       value={filterToDate}
                       onChange={(e) => {
@@ -333,9 +324,7 @@ export const NavigationTabs: React.FC = () => {
                         if (filterDateError) setFilterDateError(null);
                       }}
                       className={`w-full px-1 py-0.5 bg-slate-50 border rounded text-[10px] ${
-                        filterDateError && (!filterToDate || filterToDate < filterFromDate)
-                          ? 'border-rose-400 bg-rose-50/40'
-                          : 'border-slate-300'
+                        filterDateError ? 'border-rose-400 bg-rose-50/40' : 'border-slate-300'
                       }`}
                     />
                   </div>

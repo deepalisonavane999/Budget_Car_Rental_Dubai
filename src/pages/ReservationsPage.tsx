@@ -144,6 +144,7 @@ export const ReservationsPage: React.FC = () => {
               <span>Create Booking</span>
             </button>
 
+            {/*
             <button
               type="button"
               onClick={handleUpdateBooking}
@@ -165,6 +166,7 @@ export const ReservationsPage: React.FC = () => {
               <XCircle className="w-3.5 h-3.5 text-rose-500" />
               <span>Cancel Booking</span>
             </button>
+            */}
           </div>
 
           {/* Selected Vehicle Details (100% Real API Data from GetVehicles — shown only after selecting a vehicle) */}

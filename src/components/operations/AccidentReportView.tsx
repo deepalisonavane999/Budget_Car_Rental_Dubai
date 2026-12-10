@@ -12,34 +12,56 @@ export const AccidentReportView: React.FC = () => {
   const { customer, activeRental, previousRental } = useWorkspace();
   const [searchParams] = useSearchParams();
   const urlPlate = searchParams.get('plate');
-  const urlCustId = searchParams.get('customerId');
-  const defaultPlate = urlPlate || activeRental?.vehicle?.plateNo || previousRental?.vehicle?.plateNo || '';
+  const urlPoliceReport = searchParams.get('policeReportNo');
+  const sanitizePlate = (val?: string | null) => {
+    const s = (val || '').trim();
+    return s && s !== '—' && s !== '-' ? s : '';
+  };
+  const defaultPlate =
+    sanitizePlate(urlPlate) ||
+    sanitizePlate(activeRental?.vehicle?.plateNo) ||
+    sanitizePlate(previousRental?.vehicle?.plateNo) ||
+    '';
 
-  const [plateQuery, setPlateQuery] = useState(defaultPlate);
+  type AccidentSearchType = 'plateNo' | 'policeReportNo' | 'customerId';
+  const [searchBy, setSearchBy] = useState<AccidentSearchType>(
+    urlPoliceReport ? 'policeReportNo' : 'plateNo'
+  );
+  const [searchQuery, setSearchQuery] = useState(urlPoliceReport || defaultPlate);
   const [loading, setLoading] = useState(false);
   const [accidentRecord, setAccidentRecord] = useState<(AccidentResult & Record<string, any>) | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  const fetchAccident = async (targetPlate: string) => {
-    if (!targetPlate.trim()) return;
+  const fetchAccident = async (query: string, mode: AccidentSearchType) => {
+    const trimmed = query.trim();
+    if (!trimmed) return;
     setLoading(true);
     setFeedback(null);
     try {
-      const parsedCustId = urlCustId
-        ? parseInt(urlCustId, 10)
-        : customer.id && customer.id !== '—'
-        ? parseInt(String(customer.id).replace(/\D/g, ''), 10)
-        : undefined;
+      const payload: { plateNo?: string; policeReportNo?: string; customerId?: number } = {};
+      if (mode === 'plateNo') {
+        payload.plateNo = trimmed;
+      } else if (mode === 'policeReportNo') {
+        payload.policeReportNo = trimmed;
+      } else {
+        const parsedId = parseInt(trimmed.replace(/\D/g, ''), 10);
+        if (!parsedId || isNaN(parsedId)) {
+          setAccidentRecord(null);
+          setFeedback('Please enter a valid numeric Customer ID.');
+          setLoading(false);
+          return;
+        }
+        payload.customerId = parsedId;
+      }
 
-      const res = await apiService.getAccident({
-        plateNo: targetPlate.trim(),
-        customerId: parsedCustId && !isNaN(parsedCustId) ? parsedCustId : undefined,
-      });
+      const res = await apiService.getAccident(payload);
       if (res.success && res.result) {
         setAccidentRecord(res.result);
       } else {
         setAccidentRecord(null);
-        setFeedback(res.error || `No accident or police report on file for plate "${targetPlate}".`);
+        const label =
+          mode === 'policeReportNo' ? 'police report' : mode === 'customerId' ? 'customer ID' : 'plate';
+        setFeedback(res.error || `No accident or police report on file for ${label} "${trimmed}".`);
       }
     } catch {
       setAccidentRecord(null);
@@ -50,17 +72,22 @@ export const AccidentReportView: React.FC = () => {
   };
 
   useEffect(() => {
-    if (urlPlate) {
-      setPlateQuery(urlPlate);
-      fetchAccident(urlPlate);
+    if (urlPoliceReport) {
+      setSearchBy('policeReportNo');
+      setSearchQuery(urlPoliceReport);
+      fetchAccident(urlPoliceReport, 'policeReportNo');
+    } else if (urlPlate) {
+      setSearchBy('plateNo');
+      setSearchQuery(urlPlate);
+      fetchAccident(urlPlate, 'plateNo');
     } else if (defaultPlate) {
-      fetchAccident(defaultPlate);
+      fetchAccident(defaultPlate, 'plateNo');
     }
-  }, [urlPlate]);
+  }, [urlPlate, urlPoliceReport]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (plateQuery.trim()) fetchAccident(plateQuery.trim());
+    if (searchQuery.trim()) fetchAccident(searchQuery.trim(), searchBy);
   };
 
   const getFaultBadge = (faultCode?: number, faultText?: string | null) => {
@@ -112,22 +139,47 @@ export const AccidentReportView: React.FC = () => {
         </div>
 
         <form onSubmit={handleSearchSubmit} className="flex items-center space-x-1.5">
+          <select
+            value={searchBy}
+            onChange={(e) => {
+              const nextMode = e.target.value as AccidentSearchType;
+              setSearchBy(nextMode);
+              if (nextMode === 'customerId' && customer.id && customer.id !== '—') {
+                setSearchQuery(String(customer.id).replace(/\D/g, ''));
+              } else if (nextMode === 'plateNo') {
+                setSearchQuery(defaultPlate);
+              } else {
+                setSearchQuery('');
+              }
+            }}
+            className="px-2 py-1 bg-slate-50 border border-slate-300 rounded text-xs font-medium text-slate-700 focus:ring-1 focus:ring-blue-500"
+          >
+            <option value="plateNo">Plate No</option>
+            <option value="policeReportNo">Police Report No</option>
+            <option value="customerId">Customer ID</option>
+          </select>
           <div className="relative">
             <Search className="w-3 h-3 text-slate-400 absolute left-2 top-2 pointer-events-none" />
             <input
               type="text"
-              value={plateQuery}
-              onChange={(e) => setPlateQuery(e.target.value)}
-              placeholder="Enter plate number..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={
+                searchBy === 'policeReportNo'
+                  ? 'Police report no'
+                  : searchBy === 'customerId'
+                  ? 'Customer ID'
+                  : 'Plate number'
+              }
               className="pl-7 pr-3 py-1 bg-slate-50 border border-slate-300 rounded text-xs focus:ring-1 focus:ring-blue-500 font-mono w-44"
             />
           </div>
           <button
             type="submit"
             disabled={loading}
-            className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded font-semibold text-xs transition-colors"
+            className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded font-semibold text-xs transition-colors cursor-pointer"
           >
-            {loading ? 'Searching...' : 'Lookup'}
+            {loading ? 'Loading...' : 'Lookup'}
           </button>
         </form>
       </div>
@@ -157,8 +209,12 @@ export const AccidentReportView: React.FC = () => {
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
               <div>
-                <span className="text-slate-400 block text-[9px] uppercase">Vehicle Plate</span>
-                <strong className="text-slate-800 font-mono">{plateQuery}</strong>
+                <span className="text-slate-400 block text-[9px] uppercase">Vehicle Plate / ID</span>
+                <strong className="text-slate-800 font-mono">
+                  {accidentRecord.vehicle?.plateNo ||
+                    accidentRecord.plateNo ||
+                    (searchBy === 'plateNo' && searchQuery ? searchQuery : accidentRecord.vehicleId ? `#${accidentRecord.vehicleId}` : '—')}
+                </strong>
               </div>
               <div>
                 <span className="text-slate-400 block text-[9px] uppercase">Movement Ref</span>
@@ -175,6 +231,17 @@ export const AccidentReportView: React.FC = () => {
                   <span>{accidentRecord.isPoliceReport ? 'Verified' : 'Pending'}</span>
                 </span>
               </div>
+              {accidentRecord.movement?.contact?.name && (
+                <div className="col-span-2 sm:col-span-4 pt-1 border-t border-slate-200/70">
+                  <span className="text-slate-400 block text-[9px] uppercase">Driver / Contact</span>
+                  <strong className="text-slate-800">
+                    {accidentRecord.movement.contact.name}
+                    {(accidentRecord.movement.contact as any).contactNo
+                      ? ` • ${(accidentRecord.movement.contact as any).contactNo}`
+                      : ''}
+                  </strong>
+                </div>
+              )}
             </div>
 
             {accidentRecord.calcDetail && (
@@ -227,7 +294,17 @@ export const AccidentReportView: React.FC = () => {
       ) : (
         <div className="py-8 text-center text-slate-400 space-y-1">
           <Car className="w-6 h-6 mx-auto text-slate-300" />
-          <p>No accident incidents reported for plate {plateQuery}.</p>
+          <p>
+            {searchQuery
+              ? `No accident incidents reported for ${
+                  searchBy === 'policeReportNo'
+                    ? `police report ${searchQuery}`
+                    : searchBy === 'customerId'
+                    ? `customer ID ${searchQuery}`
+                    : `plate ${searchQuery}`
+                }.`
+              : 'Search by Plate No, Police Report No, or Customer ID.'}
+          </p>
         </div>
       )}
     </div>
