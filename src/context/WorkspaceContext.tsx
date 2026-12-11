@@ -46,7 +46,7 @@ import {
 
 export type CommMode = 'phone' | 'chat' | 'email';
 export type ActivityTab = 'all' | 'calls' | 'chats' | 'emails' | 'tickets';
-export type OperationsSubTab = 'roadside' | 'accidents' | 'maintenance' | 'replacement' | 'delivery' | 'lost_found';
+export type OperationsSubTab = 'roadside' | 'accidents' | 'traffic_fines' | 'salik_tolls' | 'darb_tolls' | 'maintenance' | 'replacement' | 'delivery' | 'lost_found';
 export type CustomerMode = 'idle' | 'existing' | 'new';
 
 interface WorkspaceContextType {
@@ -539,6 +539,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (tab !== 'operations') {
       params.delete('op');
       params.delete('plate');
+      params.delete('searchBy');
+      params.delete('policeReportNo');
+      params.delete('customerId');
     }
     const query = params.toString();
     navigate(`/${tab}${query ? `?${query}` : ''}`);
@@ -578,6 +581,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const operationsSubTab: OperationsSubTab = [
     // 'roadside',
     'accidents',
+    'traffic_fines',
+    'salik_tolls',
+    'darb_tolls',
     // 'maintenance',
     // 'replacement',
     // 'delivery',
@@ -2041,9 +2047,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         depositStatus = rawStatus;
       }
 
-      // 5. Call GetTrafficFines (Live API Data Only — no static fallback)
+      // 5. Call GetTrafficFines by AgreementNo only (fine records have contactId: null in backend DB,
+      // so sending CustomerId alongside AgreementNo filters out all fines)
       const finesRes = await apiService.getTrafficFines({
-        customerId: resolvedCustomerId,
         agreementNo: trimmed,
       });
 

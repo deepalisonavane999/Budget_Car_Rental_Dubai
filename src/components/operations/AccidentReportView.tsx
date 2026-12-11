@@ -13,6 +13,7 @@ export const AccidentReportView: React.FC = () => {
   const [searchParams] = useSearchParams();
   const urlPlate = searchParams.get('plate');
   const urlPoliceReport = searchParams.get('policeReportNo');
+  const urlSearchBy = searchParams.get('searchBy');
   const sanitizePlate = (val?: string | null) => {
     const s = (val || '').trim();
     return s && s !== '—' && s !== '-' ? s : '';
@@ -24,10 +25,13 @@ export const AccidentReportView: React.FC = () => {
     '';
 
   type AccidentSearchType = 'plateNo' | 'policeReportNo' | 'customerId';
+  const startWithPoliceReport = Boolean(urlPoliceReport || urlSearchBy === 'policeReportNo');
   const [searchBy, setSearchBy] = useState<AccidentSearchType>(
-    urlPoliceReport ? 'policeReportNo' : 'plateNo'
+    startWithPoliceReport ? 'policeReportNo' : 'plateNo'
   );
-  const [searchQuery, setSearchQuery] = useState(urlPoliceReport || defaultPlate);
+  const [searchQuery, setSearchQuery] = useState(
+    startWithPoliceReport ? urlPoliceReport || '' : sanitizePlate(urlPlate)
+  );
   const [loading, setLoading] = useState(false);
   const [accidentRecord, setAccidentRecord] = useState<(AccidentResult & Record<string, any>) | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -76,57 +80,47 @@ export const AccidentReportView: React.FC = () => {
       setSearchBy('policeReportNo');
       setSearchQuery(urlPoliceReport);
       fetchAccident(urlPoliceReport, 'policeReportNo');
+    } else if (urlSearchBy === 'policeReportNo') {
+      setSearchBy('policeReportNo');
+      setSearchQuery('');
+      setAccidentRecord(null);
+      setFeedback(null);
     } else if (urlPlate) {
       setSearchBy('plateNo');
       setSearchQuery(urlPlate);
       fetchAccident(urlPlate, 'plateNo');
-    } else if (defaultPlate) {
-      fetchAccident(defaultPlate, 'plateNo');
     }
-  }, [urlPlate, urlPoliceReport]);
+  }, [urlPlate, urlPoliceReport, urlSearchBy]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (searchQuery.trim()) fetchAccident(searchQuery.trim(), searchBy);
   };
 
-  const getFaultBadge = (faultCode?: number, faultText?: string | null) => {
-    /* Assumed whosFault enum mapping commented out until Speed Auto confirms exact enum codes:
-    if (faultCode === 2) {
-      return (
-        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
-          🟢 Third Party at Fault (Covered)
-        </span>
-      );
-    }
-    if (faultCode === 1) {
-      return (
-        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-300">
-          🔴 Customer at Fault (Deductible Applies)
-        </span>
-      );
-    }
+  const getFaultBadge = (faultText?: string | null, calcDetail?: string | null) => {
+    const resolvedFault =
+      (faultText && faultText.trim()) ||
+      (calcDetail
+        ? calcDetail
+            .split(/\r?\n/)
+            .map((line) => line.trim())
+            .find((line) => /fault/i.test(line)) || null
+        : null);
+
+    if (!resolvedFault) return null;
+
+    const isDriverAtFault = /driver at fault|customer at fault/i.test(resolvedFault);
     return (
-      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
-        🟡 Under Police Investigation
+      <span
+        className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+          isDriverAtFault
+            ? 'bg-rose-50 text-rose-700 border-rose-200'
+            : 'bg-slate-100 text-slate-800 border-slate-300'
+        }`}
+      >
+        {resolvedFault}
       </span>
     );
-    */
-    if (faultText) {
-      return (
-        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-800 border border-slate-300">
-          {faultText}
-        </span>
-      );
-    }
-    if (faultCode !== undefined && faultCode !== null) {
-      return (
-        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-800 border border-slate-300">
-          Fault Code: {faultCode}
-        </span>
-      );
-    }
-    return null;
   };
 
   return (
@@ -199,7 +193,7 @@ export const AccidentReportView: React.FC = () => {
                 <span className="font-mono font-bold text-slate-900 text-sm">
                   Incident #{accidentRecord.id}
                 </span>
-                {getFaultBadge(accidentRecord.whosFault, accidentRecord.whosFaultName || accidentRecord.faultName)}
+                {getFaultBadge(accidentRecord.whosFaultName || accidentRecord.faultName, accidentRecord.calcDetail)}
               </div>
 
               <span className="text-slate-500 font-mono text-[11px]">
@@ -283,9 +277,14 @@ export const AccidentReportView: React.FC = () => {
               </div>
             </div>
             */}
-            {(accidentRecord.state || accidentRecord.excessAmount !== undefined) && (
-              <div className="p-2 bg-white rounded border border-slate-200 flex items-center justify-between text-[11px] text-slate-600">
+            {(accidentRecord.state || accidentRecord.excessAmount !== undefined || accidentRecord.invoice?.voucherNo) && (
+              <div className="p-2 bg-white rounded border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
                 <span>State: <strong className="text-slate-800">{accidentRecord.state || '—'}</strong></span>
+                {accidentRecord.invoice?.voucherNo && (
+                  <span>
+                    Voucher No: <strong className="text-slate-800 font-mono">{accidentRecord.invoice.voucherNo}</strong>
+                  </span>
+                )}
                 <span>Excess: <strong className="text-slate-800">AED {accidentRecord.excessAmount ?? 0}</strong></span>
               </div>
             )}

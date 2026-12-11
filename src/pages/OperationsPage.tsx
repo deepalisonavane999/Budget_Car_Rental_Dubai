@@ -13,10 +13,14 @@ import {
   Clock,
   Luggage,
   Car,
+  Receipt,
+  ShieldAlert,
 } from 'lucide-react';
 import { useWorkspace, OperationsSubTab } from '../context/WorkspaceContext';
 import { CommunicationDock } from '../components/communication/CommunicationDock';
 import { AccidentReportView } from '../components/operations/AccidentReportView';
+import { TrafficFinesView } from '../components/operations/TrafficFinesView';
+import { TollsLookupView } from '../components/operations/TollsLookupView';
 
 export const OperationsPage: React.FC = () => {
   const {
@@ -35,6 +39,9 @@ export const OperationsPage: React.FC = () => {
   const subTabs: { id: OperationsSubTab; label: string; icon: any }[] = [
     // { id: 'roadside', label: 'Roadside Assistance', icon: Navigation },
     { id: 'accidents', label: 'Accidents / Police Reports', icon: AlertTriangle },
+    { id: 'traffic_fines', label: 'Traffic Fines', icon: ShieldAlert },
+    { id: 'salik_tolls', label: 'Salik Tolls', icon: Receipt },
+    { id: 'darb_tolls', label: 'Darb Tolls', icon: Receipt },
     // { id: 'maintenance', label: 'Maintenance', icon: Wrench },
     // { id: 'replacement', label: 'Replacement', icon: RotateCcw },
     // { id: 'delivery', label: 'Delivery / Collection', icon: Truck },
@@ -55,7 +62,7 @@ export const OperationsPage: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 flex flex-col justify-start overflow-hidden p-2 space-y-2 animate-fade-in select-none">
+    <div className="flex-1 flex flex-col justify-start overflow-y-auto p-2 space-y-2 animate-fade-in select-none">
       {/* Upper Area: Operations Dashboard */}
       <div className="space-y-1.5 shrink-0">
         {/* Operations Sub-Navigation */}
@@ -83,6 +90,12 @@ export const OperationsPage: React.FC = () => {
         {/* Operations Content Area */}
         {operationsSubTab === 'accidents' ? (
           <AccidentReportView />
+        ) : operationsSubTab === 'traffic_fines' ? (
+          <TrafficFinesView />
+        ) : operationsSubTab === 'salik_tolls' ? (
+          <TollsLookupView mode="salik" />
+        ) : operationsSubTab === 'darb_tolls' ? (
+          <TollsLookupView mode="darb" />
         ) : (
         <div className="bg-white border border-slate-200 rounded p-2 shadow-2xs space-y-1.5">
           {/* Header */}

@@ -330,7 +330,6 @@ export const CustomerSidebar: React.FC = () => {
                     <span className="text-[10px] text-slate-400">New Customer</span>
                   </div>
                 </div>
-                {/* Temporarily hidden until Speed Auto fixes EF Core IdentityDocument tracking bug in UpdateContact
                 <button
                   type="button"
                   onClick={() => setIsCustomerEditOpen(true)}
@@ -339,7 +338,6 @@ export const CustomerSidebar: React.FC = () => {
                 >
                   <Pencil className="w-3.5 h-3.5" />
                 </button>
-                */}
               </div>
 
               <div className="space-y-1 text-[11px]">
@@ -433,7 +431,6 @@ export const CustomerSidebar: React.FC = () => {
                 </div>
               </div>
             </div>
-            {/* Temporarily hidden until Speed Auto fixes EF Core IdentityDocument tracking bug in UpdateContact
             <button
               type="button"
               onClick={() => setIsCustomerEditOpen(true)}
@@ -442,7 +439,6 @@ export const CustomerSidebar: React.FC = () => {
             >
               <Pencil className="w-3.5 h-3.5" />
             </button>
-            */}
           </div>
 
           {/* Core Profile Fields */}

@@ -254,7 +254,7 @@ export const AddPaymentCardModal: React.FC = () => {
                   type="text"
                   value={bankName}
                   onChange={(e) => setBankName(e.target.value)}
-                  placeholder="e.g. Emirates NBD, HBL, UBL"
+                  placeholder="Issuing bank"
                   className="w-full px-3 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold focus:ring-2 focus:ring-blue-100 focus:border-blue-500"
                 />
               </div>

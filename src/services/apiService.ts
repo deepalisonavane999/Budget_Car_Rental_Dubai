@@ -217,8 +217,44 @@ export interface TrafficFineItem {
   amountWithSurcharge?: number;
   plateNo?: string;
   plateInfo?: string;
-  fineDescription?: string;
+  plateSource?: string | null;
+  fineDescription?: string | null;
+  location?: string | null;
+  blackPoints?: number | null;
+  agreementId?: number | null;
   isPaid?: boolean;
+}
+
+export interface TollRecordItem {
+  id: number;
+  transactionId?: number | null;
+  transactionPostDate?: string | null;
+  tripDateTime?: string | null;
+  server?: number | null;
+  plateTagNo?: number | null;
+  plateCode?: string | null;
+  plateNo?: string | null;
+  plateState?: string | null;
+  tollGateLocationEN?: string | null;
+  tollGateDirectionEN?: string | null;
+  amount: number;
+  surcharge?: number | null;
+  amountWithSurcharge?: number | null;
+  agreementId?: number | null;
+  vehicleId?: number | null;
+  invoiceId?: number | null;
+  agreementNo?: string | null;
+  contactId?: number | null;
+  contactName?: string | null;
+  driverName?: string | null;
+  salikAccountId?: number | null;
+}
+
+export interface TollQueryResult {
+  count: number;
+  amount: number;
+  error?: string | null;
+  tolls: TollRecordItem[];
 }
 
 export interface VehicleItem {
@@ -772,6 +808,14 @@ export class BudgetApiService {
       };
     }
     return res;
+  }
+
+  public async getSalikTolls(plateNo: string): Promise<ApiResponse<TollQueryResult>> {
+    return this.request<TollQueryResult>('GetSalikTolls', { PlateNo: plateNo.trim() });
+  }
+
+  public async getDarbTolls(plateNo: string): Promise<ApiResponse<TollQueryResult>> {
+    return this.request<TollQueryResult>('GetDarbTolls', { PlateNo: plateNo.trim() });
   }
 
   public async createBooking(payload: BookingTransactionPayload): Promise<ApiResponse<any>> {

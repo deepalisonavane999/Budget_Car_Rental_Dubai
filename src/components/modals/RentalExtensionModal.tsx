@@ -56,7 +56,7 @@ export const RentalExtensionModal: React.FC = () => {
             <div>
               <h3 className="font-bold text-slate-800 text-sm">Extend Rental Agreement</h3>
               <p className="text-[10px] text-slate-500 font-mono">
-                Agreement #{activeRental.agreementNo} • {activeRental.vehicle.model}
+                Agreement{activeRental.agreementNo} • {activeRental.vehicle.model}
               </p>
             </div>
           </div>

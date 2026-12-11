@@ -379,7 +379,7 @@ export const RentalsPage: React.FC = () => {
                 )}
                 {selectedRentalModal.manualAgreementNo && (
                   <div>
-                    <span className="text-slate-400 block text-[9px]">Manual Agreement #</span>
+                    <span className="text-slate-400 block text-[9px]">Manual Agreement</span>
                     <span className="font-mono font-semibold text-slate-800">
                       {selectedRentalModal.manualAgreementNo}
                     </span>

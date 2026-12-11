@@ -185,7 +185,7 @@ export const EditRentalModal: React.FC<EditRentalModalProps> = ({
                     required
                     value={agreementNo}
                     onChange={(e) => setAgreementNo(e.target.value)}
-                    placeholder="e.g. DXBBDLY01160"
+                    placeholder="Agreement / Booking No."
                     className="w-full text-xs pl-8 pr-2.5 py-1.5 bg-white border border-slate-300 rounded-lg font-mono font-bold text-slate-800 focus:ring-2 focus:ring-blue-100 focus:border-blue-500 outline-none"
                   />
                 </div>
@@ -224,7 +224,7 @@ export const EditRentalModal: React.FC<EditRentalModalProps> = ({
                   required
                   value={model}
                   onChange={(e) => setModel(e.target.value)}
-                  placeholder="e.g. Small Sedan"
+                  placeholder="Model & Make"
                   className="w-full text-xs px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg font-semibold text-slate-800 focus:ring-2 focus:ring-blue-100 focus:border-blue-500 outline-none"
                 />
               </div>
@@ -237,7 +237,7 @@ export const EditRentalModal: React.FC<EditRentalModalProps> = ({
                   type="text"
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
-                  placeholder="e.g. Group B or Economy"
+                  placeholder="Category / Group"
                   className="w-full text-xs px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-800 focus:ring-2 focus:ring-blue-100 focus:border-blue-500 outline-none"
                 />
               </div>
@@ -250,7 +250,7 @@ export const EditRentalModal: React.FC<EditRentalModalProps> = ({
                   type="text"
                   value={plateNo}
                   onChange={(e) => setPlateNo(e.target.value)}
-                  placeholder="e.g. 92306-10-AUH"
+                  placeholder="Plate Number"
                   className="w-full text-xs px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg font-mono font-bold text-blue-700 focus:ring-2 focus:ring-blue-100 focus:border-blue-500 outline-none"
                 />
               </div>
@@ -278,7 +278,7 @@ export const EditRentalModal: React.FC<EditRentalModalProps> = ({
                     type="text"
                     value={pickupLocation}
                     onChange={(e) => setPickupLocation(e.target.value)}
-                    placeholder="e.g. DXB ARRIVAL TER 1"
+                    placeholder="Location / Branch"
                     className="w-full text-xs px-2 py-1 bg-slate-50 border border-slate-300 rounded text-slate-800 font-medium focus:bg-white focus:border-blue-500 outline-none"
                   />
                 </div>
@@ -313,7 +313,7 @@ export const EditRentalModal: React.FC<EditRentalModalProps> = ({
                     type="text"
                     value={returnLocation}
                     onChange={(e) => setReturnLocation(e.target.value)}
-                    placeholder="e.g. DXB ARRIVAL TER 1"
+                    placeholder="Location / Branch"
                     className="w-full text-xs px-2 py-1 bg-slate-50 border border-slate-300 rounded text-slate-800 font-medium focus:bg-white focus:border-blue-500 outline-none"
                   />
                 </div>

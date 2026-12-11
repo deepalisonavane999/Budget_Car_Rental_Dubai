@@ -192,7 +192,7 @@ export const NavigationTabs: React.FC = () => {
                   type="text"
                   value={bookingQuery}
                   onChange={(e) => setBookingQuery(e.target.value)}
-                  placeholder="Search Booking # or ref..."
+                  placeholder="Search Booking"
                   className="w-44 sm:w-52 pl-7 pr-6 py-0.5 text-[10px] bg-slate-50 hover:bg-white focus:bg-white border border-slate-300 rounded focus:ring-1 focus:ring-blue-500 transition-all font-mono text-slate-800"
                 />
                 {bookingQuery && (
@@ -291,7 +291,7 @@ export const NavigationTabs: React.FC = () => {
                       type="text"
                       value={filterConfirmationNo}
                       onChange={(e) => setFilterConfirmationNo(e.target.value)}
-                      placeholder="e.g. CONF-153600..."
+                      placeholder="Booking Confirmation Number"
                       className="w-full px-1.5 py-0.5 bg-slate-50 border border-slate-300 rounded text-[10px] font-mono text-slate-800 placeholder:text-slate-400"
                     />
                   </div>

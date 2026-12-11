@@ -58,6 +58,7 @@ export const BillingPage: React.FC = () => {
   const [activeBillingSection, setActiveBillingSection] = useState<'agreements_billing' | 'booking_details'>('agreements_billing');
   const [lowerTab, setLowerTab] = useState<'bookings' | 'vouchers' | 'invoice_lines'>('bookings');
   const [selectedAgreementNo, setSelectedAgreementNo] = useState<string | null>(null);
+  const [hasUserSelectedAgreement, setHasUserSelectedAgreement] = useState<boolean>(false);
   const [selectedVoucherNo, setSelectedVoucherNo] = useState<string | null>(null);
   const [actionSuccessMsg, setActionSuccessMsg] = useState<string | null>(null);
 
@@ -116,10 +117,9 @@ export const BillingPage: React.FC = () => {
     if (initialAgr?.agreementNo && lastInitializedAgrRef.current !== initialAgr.agreementNo) {
       lastInitializedAgrRef.current = initialAgr.agreementNo;
       setSelectedAgreementNo(initialAgr.agreementNo);
-      const custId = initialAgr.customer?.id || initialAgr.customerId;
-      loadBillingForAgreement(initialAgr.agreementNo, custId);
+      setHasUserSelectedAgreement(false);
     }
-  }, [agreementResults, loadBillingForAgreement]);
+  }, [agreementResults]);
 
   const handleSelectAgreement = async (
     bNo: string,
@@ -127,11 +127,13 @@ export const BillingPage: React.FC = () => {
     targetTab: 'vouchers' | 'invoice_lines' = 'vouchers'
   ) => {
     setSelectedAgreementNo(bNo);
+    setHasUserSelectedAgreement(true);
     const matchedIdx = agreementResults.findIndex((a) => a.agreementNo === bNo);
     if (matchedIdx >= 0) {
       setSelectedHeaderIdx(matchedIdx);
     }
     setActiveBillingSection('agreements_billing');
+    setLowerTab(targetTab);
     const workspaceCustId =
       customer.id && customer.id !== '—'
         ? parseInt(String(customer.id).replace(/\D/g, ''), 10)
@@ -139,7 +141,6 @@ export const BillingPage: React.FC = () => {
     const resolvedCustId = custId && custId > 0 ? custId : workspaceCustId;
     const res = await loadBillingForAgreement(bNo, resolvedCustId);
     showFeedback(res.message);
-    setLowerTab(targetTab);
   };
 
   // Agreement Filter Controls (maps directly to GetAgreementByDifferentFilters API)
@@ -293,7 +294,7 @@ export const BillingPage: React.FC = () => {
     }
 
     if (!custId && !cleanAgrNo && !agreementFromDate && !agreementToDate) {
-      setAgreementFilterNotice('Enter a Customer ID, Agreement #, or Date Range to search.');
+      setAgreementFilterNotice('Enter a Customer ID, Agreement, or Date Range to search.');
       return;
     }
 
@@ -337,9 +338,8 @@ export const BillingPage: React.FC = () => {
       {/* Upper Area: Billing Details */}
       <div className="space-y-2 shrink-0">
         {/* 1. Header Card with Rental Agreement Selector (GetAgreementByDifferentFilters: Open = Active, else = Previous) */}
+        {selectedHeaderAgreement && (
         <div className="bg-white border border-slate-200 rounded p-2 shadow-2xs space-y-1.5">
-          {selectedHeaderAgreement ? (
-            <>
               <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
                 <div className="flex items-center space-x-2">
                   <h2 className="text-xs font-bold text-slate-900 tracking-tight">
@@ -366,6 +366,7 @@ export const BillingPage: React.FC = () => {
                         const agr = agreementResults[idx];
                         if (agr?.agreementNo) {
                           setSelectedAgreementNo(agr.agreementNo);
+                          setHasUserSelectedAgreement(true);
                           const custId = agr.customer?.id || agr.customerId;
                           loadBillingForAgreement(agr.agreementNo, custId);
                         }
@@ -422,10 +423,14 @@ export const BillingPage: React.FC = () => {
                         onClick={() => {
                           const params = new URLSearchParams(window.location.search);
                           params.set('op', 'accidents');
-                          params.set('plate', displayedRental.vehicle.plateNo!);
+                          params.set('searchBy', 'policeReportNo');
+                          params.delete('plate');
+                          const reportNo = (selectedHeaderAgreement as any)?.policeReportNo;
+                          if (reportNo) params.set('policeReportNo', String(reportNo));
+                          else params.delete('policeReportNo');
                           navigate(`/operations?${params.toString()}`);
                         }}
-                        title="Check Accident & Police Reports for this plate"
+                        title="Check Accident & Police Reports by Police Report No"
                         className="px-1.5 py-0.5 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 rounded text-[9px] font-semibold flex items-center space-x-0.5 transition-colors cursor-pointer"
                       >
                         <AlertTriangle className="w-2.5 h-2.5 text-amber-600 shrink-0" />
@@ -457,25 +462,45 @@ export const BillingPage: React.FC = () => {
                   </div>
                 </div>
               </div>
-            </>
-          ) : (
-            <div className="py-3 text-center text-slate-400 text-xs">
-              No rental agreements found.
-            </div>
-          )}
         </div>
+        )}
 
-        {/* 2. Compact Financial Summary Grid (3 columns — shown only when values exist) */}
-        {(Number(billingSummary.invoiceTotal || 0) !== 0 ||
-          Number(billingSummary.amountPaid || 0) !== 0 ||
-          Number(billingSummary.balance || 0) !== 0 ||
-          Number(billingSummary.totalInclVat || 0) !== 0 ||
-          billingSummary.chargeBreakdown.length > 0 ||
-          Number(billingSummary.fines?.amount || 0) !== 0 ||
-          Boolean(billingSummary.fines?.evidenceFile && billingSummary.fines.evidenceFile !== '—')) && (
-        <div className="grid grid-cols-12 gap-2 text-[10px]">
+        {/* 2. Compact Financial Summary Grid (shown only after selecting an agreement & when data exists) */}
+        {hasUserSelectedAgreement && (isLoadingBillingAgreement ? (
+          <div className="bg-white border border-slate-200 rounded p-3 text-center text-slate-500 text-xs font-medium shadow-2xs">
+            Loading...
+          </div>
+        ) : (() => {
+          const hasFinancialSummary =
+            Number(billingSummary.invoiceTotal || 0) !== 0 ||
+            Number(billingSummary.amountPaid || 0) !== 0 ||
+            (Boolean(selectedHeaderAgreement) && Number(billingSummary.balance || 0) !== 0);
+          const hasChargeBreakdown =
+            billingSummary.chargeBreakdown.length > 0 ||
+            Number(billingSummary.totalInclVat || 0) !== 0;
+          const hasTrafficFines =
+            Number(billingSummary.fines?.amount || 0) !== 0 ||
+            Boolean(billingSummary.fines?.evidenceFile && billingSummary.fines.evidenceFile !== '—');
+
+          const visibleCardCount =
+            (hasFinancialSummary ? 1 : 0) +
+            (hasChargeBreakdown ? 1 : 0) +
+            (hasTrafficFines ? 1 : 0);
+
+          if (visibleCardCount === 0) return null;
+
+          const gridColsClass =
+            visibleCardCount === 3
+              ? 'grid-cols-1 md:grid-cols-3'
+              : visibleCardCount === 2
+              ? 'grid-cols-1 md:grid-cols-2'
+              : 'grid-cols-1';
+
+          return (
+            <div className={`grid ${gridColsClass} gap-2 text-[10px]`}>
               {/* Box 1: Financial Summary */}
-              <div className="col-span-4 bg-white border border-slate-200 rounded p-2 shadow-2xs space-y-1.5">
+              {hasFinancialSummary && (
+              <div className="bg-white border border-slate-200 rounded p-2 shadow-2xs space-y-1.5">
                 <h3 className="font-bold text-slate-900 text-[11px] border-b border-slate-100 pb-1">
                   Financial Summary
                 </h3>
@@ -514,9 +539,11 @@ export const BillingPage: React.FC = () => {
                   </div>
                 </div>
               </div>
+              )}
 
               {/* Box 2: Charge Breakdown Table */}
-              <div className="col-span-4 bg-white border border-slate-200 rounded p-2 shadow-2xs space-y-1">
+              {hasChargeBreakdown && (
+              <div className="bg-white border border-slate-200 rounded p-2 shadow-2xs space-y-1">
                 <h3 className="font-bold text-slate-900 text-[11px] border-b border-slate-100 pb-1">
                   Charge Breakdown (AED)
                 </h3>
@@ -534,9 +561,11 @@ export const BillingPage: React.FC = () => {
                   </div>
                 </div>
               </div>
+              )}
 
               {/* Box 3: Traffic Fines (Salik Charges commented out until Speed Auto confirms Salik API/mapping) */}
-              <div className="col-span-4 bg-white border border-slate-200 rounded p-2 shadow-2xs space-y-1.5">
+              {hasTrafficFines && (
+              <div className="bg-white border border-slate-200 rounded p-2 shadow-2xs space-y-1.5">
                 <h3 className="font-bold text-slate-900 text-[11px] border-b border-slate-100 pb-1">
                   Traffic Fines
                 </h3>
@@ -593,8 +622,10 @@ export const BillingPage: React.FC = () => {
                 </div>
                 */}
               </div>
+              )}
             </div>
-        )}
+          );
+        })())}
 
             {/* 3. Available Actions Bar (Hidden for now) */}
             {/*
@@ -676,7 +707,7 @@ export const BillingPage: React.FC = () => {
             */}
 
             {/* 4. Single Clean Tabbed Container for Connected Billing Flow */}
-            {isSearchingBooking || isSearchingAgreement || isLoadingBillingAgreement ? (
+            {isSearchingBooking || isSearchingAgreement ? (
               <div className="bg-white border border-slate-200 rounded p-8 text-center text-slate-400">
                 <Loader2 className="w-5 h-5 animate-spin mx-auto text-blue-600" />
                 <span className="text-xs text-slate-500 mt-2 block font-medium">
@@ -743,7 +774,7 @@ export const BillingPage: React.FC = () => {
                             type="text"
                             value={bookingSearchQuery}
                             onChange={(e) => setBookingSearchQuery(e.target.value)}
-                            placeholder="Search booking # or plate..."
+                            placeholder="Search booking"
                             className="pl-5 pr-2 py-0.5 bg-white border border-slate-300 rounded text-[10px] text-slate-700 focus:ring-1 focus:ring-blue-500 w-44"
                           />
                         </div>
@@ -775,7 +806,6 @@ export const BillingPage: React.FC = () => {
                               <th className="py-1.5 px-3 bg-slate-50">Booking #</th>
                               <th className="py-1.5 px-3 bg-slate-50">Booking Status</th>
                               <th className="py-1.5 px-3 bg-slate-50">Vehicle / Group</th>
-                              <th className="py-1.5 px-3 bg-slate-50">Assigned Plate</th>
                               <th className="py-1.5 px-3 bg-slate-50">Booking Dates</th>
                               <th className="py-1.5 px-3 bg-slate-50">Location</th>
                               <th className="py-1.5 px-3 bg-slate-50">Total Charges</th>
@@ -786,9 +816,19 @@ export const BillingPage: React.FC = () => {
                             {paginatedBookingsList.length > 0 ? (
                               paginatedBookingsList.map((b) => {
                                 const bNo = b.agreementNo || b.bookingNo || `BKG-${b.id}`;
-                                const plate = (b as any).vehicle?.plateNo || (b as any).plateNo || '—';
                                 const status = b.bookingStatus || 'New';
                                 const isClosed = status === 'Closed';
+                                const prefix = ((b as any).agreementNoPrefix || bNo.replace(/\d.*$/, '')).toUpperCase();
+                                const isActualBooking =
+                                  (b as any).isBooking === true ||
+                                  (prefix.length >= 7 && prefix[3] === 'B') ||
+                                  Boolean((b as any).bookingConfirmationNumber);
+                                const agrStatusLower = (b.agreementStatus || '').toLowerCase();
+                                const statusLower = status.toLowerCase();
+                                const canCancelBooking =
+                                  isActualBooking &&
+                                  (statusLower === 'new' || statusLower === 'confirmed' || statusLower === 'pending') &&
+                                  !['closed', 'preclosed', 'cancelled', 'voided'].includes(agrStatusLower);
 
                                 return (
                                   <tr key={b.id || bNo} className="hover:bg-slate-50/70 transition-colors">
@@ -817,11 +857,6 @@ export const BillingPage: React.FC = () => {
                                     <td className="py-1.5 px-3 text-slate-700 text-[10px]">
                                       {b.vehicleGroup?.name ? `Group ${b.vehicleGroup.name}` : 'Rental Vehicle'}
                                     </td>
-                                    <td className="py-1.5 px-3">
-                                      <span className="font-mono font-bold text-slate-800 text-[10px] px-1.5 py-0.5 bg-slate-100 rounded border border-slate-200">
-                                        {plate}
-                                      </span>
-                                    </td>
                                     <td className="py-1.5 px-3 text-slate-600 text-[10px]">
                                       <span>{b.startDate?.split('T')[0] || '—'} → {b.endDate?.split('T')[0] || '—'}</span>
                                     </td>
@@ -833,48 +868,46 @@ export const BillingPage: React.FC = () => {
                                     </td>
                                     <td className="py-1.5 px-3 text-right">
                                       <div className="flex items-center justify-end space-x-1.5">
-                                        <button
-                                          type="button"
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            openUpdateBookingModal(b);
-                                          }}
-                                          className="px-2 py-0.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded text-[9px] font-semibold flex items-center space-x-0.5 transition-colors cursor-pointer"
-                                          title="Update Booking"
-                                        >
-                                          <Edit3 className="w-2.5 h-2.5 text-blue-600" />
-                                          <span>Update</span>
-                                        </button>
-                                        <button
-                                          type="button"
-                                          disabled={
-                                            cancellingBookingNo === bNo ||
-                                            status === 'Cancelled' ||
-                                            isClosed
-                                          }
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            setConfirmCancelBookingNo(bNo);
-                                          }}
-                                          className="px-2 py-0.5 bg-rose-50 hover:bg-rose-100 disabled:opacity-45 disabled:cursor-not-allowed text-rose-700 border border-rose-200 rounded text-[9px] font-semibold flex items-center space-x-0.5 transition-colors cursor-pointer"
-                                          title={
-                                            status === 'Cancelled'
-                                              ? 'Booking already cancelled'
-                                              : isClosed
-                                              ? 'Booking already closed'
-                                              : 'Cancel Booking'
-                                          }
-                                        >
-                                          <XCircle className="w-2.5 h-2.5 text-rose-600" />
-                                          <span>{cancellingBookingNo === bNo ? 'Loading...' : 'Cancel'}</span>
-                                        </button>
+                                        {canCancelBooking && (
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              openUpdateBookingModal(b);
+                                            }}
+                                            className="px-2 py-0.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded text-[9px] font-semibold flex items-center space-x-0.5 transition-colors cursor-pointer"
+                                            title="Update Booking"
+                                          >
+                                            <Edit3 className="w-2.5 h-2.5 text-blue-600" />
+                                            <span>Update</span>
+                                          </button>
+                                        )}
+                                        {canCancelBooking && (
+                                          <button
+                                            type="button"
+                                            disabled={cancellingBookingNo === bNo}
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              setConfirmCancelBookingNo(bNo);
+                                            }}
+                                            className="px-2 py-0.5 bg-rose-50 hover:bg-rose-100 disabled:opacity-45 disabled:cursor-not-allowed text-rose-700 border border-rose-200 rounded text-[9px] font-semibold flex items-center space-x-0.5 transition-colors cursor-pointer"
+                                            title="Cancel Booking"
+                                          >
+                                            <XCircle className="w-2.5 h-2.5 text-rose-600" />
+                                            <span>{cancellingBookingNo === bNo ? 'Loading...' : 'Cancel'}</span>
+                                          </button>
+                                        )}
                                         <button
                                           type="button"
                                           onClick={(e) => {
                                             e.stopPropagation();
                                             const params = new URLSearchParams(window.location.search);
                                             params.set('op', 'accidents');
-                                            if (plate && plate !== '—') params.set('plate', plate);
+                                            params.set('searchBy', 'policeReportNo');
+                                            params.delete('plate');
+                                            const reportNo = (b as any).policeReportNo;
+                                            if (reportNo) params.set('policeReportNo', String(reportNo));
+                                            else params.delete('policeReportNo');
                                             navigate(`/operations?${params.toString()}`);
                                           }}
                                           className="px-2 py-0.5 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 rounded text-[9px] font-semibold flex items-center space-x-0.5 transition-colors cursor-pointer"
@@ -890,7 +923,7 @@ export const BillingPage: React.FC = () => {
                               })
                             ) : (
                               <tr>
-                                <td colSpan={8} className="py-8 text-center text-slate-400 text-xs">
+                                <td colSpan={7} className="py-8 text-center text-slate-400 text-xs">
                                   No booking records found. Use the <strong>Filter Bookings</strong> button in the top navbar to filter by date range or booking status.
                                 </td>
                               </tr>
@@ -1072,7 +1105,7 @@ export const BillingPage: React.FC = () => {
                               setAgreementSearchQuery(e.target.value);
                               if (agreementFilterNotice) setAgreementFilterNotice(null);
                             }}
-                            placeholder="Agreement #"
+                            placeholder="Agreement"
                             className="pl-5 pr-2 py-0.5 bg-white border border-slate-300 rounded text-[10px] text-slate-700 font-mono focus:ring-1 focus:ring-blue-500 w-36"
                             title="Exact Agreement Number"
                           />
@@ -1141,7 +1174,7 @@ export const BillingPage: React.FC = () => {
                         <table className="w-full text-left text-[11px] select-text">
                           <thead className="bg-slate-50 text-[10px] text-slate-500 font-semibold border-b border-slate-200 uppercase tracking-wider sticky top-0 z-10 shadow-2xs">
                             <tr>
-                              <th className="py-1.5 px-3 bg-slate-50">Rental Agreement #</th>
+                              <th className="py-1.5 px-3 bg-slate-50">Rental Agreement</th>
                               <th className="py-1.5 px-3 bg-slate-50">Status</th>
                               <th className="py-1.5 px-3 bg-slate-50">Assigned Plate</th>
                               <th className="py-1.5 px-3 bg-slate-50">Rental Dates</th>
@@ -1200,22 +1233,20 @@ export const BillingPage: React.FC = () => {
                                       <div className="flex items-center justify-end space-x-1.5">
                                         <button
                                           type="button"
-                                          disabled={!plate}
                                           onClick={(e) => {
                                             e.stopPropagation();
-                                            if (!plate) return;
                                             const params = new URLSearchParams(window.location.search);
                                             params.set('op', 'accidents');
-                                            params.set('plate', plate);
-                                            if (itemCustId) params.set('customerId', String(itemCustId));
+                                            params.set('searchBy', 'policeReportNo');
+                                            params.delete('plate');
+                                            params.delete('customerId');
+                                            const reportNo = (b as any).policeReportNo;
+                                            if (reportNo) params.set('policeReportNo', String(reportNo));
+                                            else params.delete('policeReportNo');
                                             navigate(`/operations?${params.toString()}`);
                                           }}
-                                          className={`px-2 py-0.5 rounded text-[9px] font-semibold flex items-center space-x-0.5 transition-colors ${
-                                            plate
-                                              ? 'bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 cursor-pointer'
-                                              : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-50'
-                                          }`}
-                                          title={plate ? `Check Accident & Police Reports for plate ${plate}` : 'No plate assigned'}
+                                          className="px-2 py-0.5 rounded text-[9px] font-semibold flex items-center space-x-0.5 transition-colors bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 cursor-pointer"
+                                          title="Check Accident & Police Reports by Police Report No"
                                         >
                                           <AlertTriangle className="w-2.5 h-2.5 text-amber-600" />
                                           <span>Accidents</span>
@@ -1365,7 +1396,13 @@ export const BillingPage: React.FC = () => {
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100">
-                            {selectedAgreementVouchers.length > 0 ? (
+                            {isLoadingBillingAgreement ? (
+                              <tr>
+                                <td colSpan={7} className="py-8 text-center text-slate-500 text-xs font-medium">
+                                  Loading...
+                                </td>
+                              </tr>
+                            ) : selectedAgreementVouchers.length > 0 ? (
                               selectedAgreementVouchers.map((v) => {
                                 const type = (v.voucherTypesName || v.voucherSubTypeName || '').toLowerCase();
                                 const isInvoice = type.includes('invoice') || v.type === 1;
@@ -1472,7 +1509,13 @@ export const BillingPage: React.FC = () => {
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100">
-                            {selectedInvoiceLines.length > 0 ? (
+                            {isLoadingBillingAgreement ? (
+                              <tr>
+                                <td colSpan={8} className="py-8 text-center text-slate-500 text-xs font-medium">
+                                  Loading...
+                                </td>
+                              </tr>
+                            ) : selectedInvoiceLines.length > 0 ? (
                               selectedInvoiceLines.map((line, idx) => {
                                 const total = Number((line.credit || 0) + (line.tax || 0)).toFixed(2);
                                 return (

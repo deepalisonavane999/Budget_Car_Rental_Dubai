@@ -74,7 +74,7 @@ export const InvoiceExplorer: React.FC = () => {
               type="text"
               value={invoiceQuery}
               onChange={(e) => setInvoiceQuery(e.target.value)}
-              placeholder="e.g. INV-387951"
+              placeholder="Invoice No."
               className="pl-7 pr-3 py-1 bg-slate-50 border border-slate-300 rounded text-xs focus:ring-1 focus:ring-blue-500 font-mono w-40"
             />
           </div>
