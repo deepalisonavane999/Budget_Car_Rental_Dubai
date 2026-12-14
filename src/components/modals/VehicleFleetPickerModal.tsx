@@ -567,7 +567,7 @@ export const VehicleFleetPickerModal: React.FC = () => {
                       <div>
                         <span className="text-[8px] text-slate-400 block font-semibold uppercase">Fleet ID</span>
                         <span className="font-mono font-semibold text-slate-700 block select-text cursor-text">
-                          #{veh.fleetCode}
+                          {veh.fleetCode}
                         </span>
                       </div>
                       <div>

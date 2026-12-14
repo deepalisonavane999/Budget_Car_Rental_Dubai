@@ -1,11 +1,13 @@
-import React, { useState, useMemo } from 'react';
-import { Search, ShieldAlert, RotateCcw, ChevronLeft, ChevronRight } from 'lucide-react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { Search, ShieldAlert, RotateCcw, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react';
+import { useWorkspace } from '../../context/WorkspaceContext';
 import { apiService, TrafficFineItem } from '../../services/apiService';
 import { Badge } from '../common/Badge';
 
 const PAGE_SIZE = 25;
 
 export const TrafficFinesView: React.FC = () => {
+  const { agreementResults } = useWorkspace();
   const [agreementNo, setAgreementNo] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -14,17 +16,47 @@ export const TrafficFinesView: React.FC = () => {
   const [fines, setFines] = useState<TrafficFineItem[]>([]);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
+  const [isAgrDropdownOpen, setIsAgrDropdownOpen] = useState(false);
+  const agrDropdownRef = useRef<HTMLDivElement>(null);
 
-  const handleSearch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmedAgr = agreementNo.trim();
+  const customerAgreements = useMemo(() => {
+    const seen = new Set<string>();
+    const list: { agreementNo: string; plateNo: string; status: string }[] = [];
+    for (const agr of agreementResults) {
+      const aNo = (agr.agreementNo || '').trim();
+      if (aNo && !seen.has(aNo.toLowerCase())) {
+        seen.add(aNo.toLowerCase());
+        list.push({
+          agreementNo: aNo,
+          plateNo: ((agr as any).vehicle?.plateNo || (agr as any).plateNo || '').trim(),
+          status: agr.agreementStatus || '',
+        });
+      }
+    }
+    return list;
+  }, [agreementResults]);
 
-    if (!trimmedAgr && !fromDate && !toDate) {
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (agrDropdownRef.current && !agrDropdownRef.current.contains(e.target as Node)) {
+        setIsAgrDropdownOpen(false);
+      }
+    };
+    if (isAgrDropdownOpen) {
+      document.addEventListener('mousedown', handleOutside);
+    }
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [isAgrDropdownOpen]);
+
+  const executeSearch = async (agrVal: string, fromVal: string, toVal: string) => {
+    const trimmedAgr = agrVal.trim();
+
+    if (!trimmedAgr && !fromVal && !toVal) {
       setFeedback('Enter an Agreement or select a date range to search.');
       return;
     }
 
-    if (fromDate && toDate && toDate < fromDate) {
+    if (fromVal && toVal && toVal < fromVal) {
       setFeedback('To Date must be on or after From Date.');
       return;
     }
@@ -37,8 +69,8 @@ export const TrafficFinesView: React.FC = () => {
     try {
       const res = await apiService.getTrafficFines({
         agreementNo: trimmedAgr || undefined,
-        fromDate: fromDate ? `${fromDate}T00:00:00` : undefined,
-        toDate: toDate ? `${toDate}T23:59:59` : undefined,
+        fromDate: fromVal ? `${fromVal}T00:00:00` : undefined,
+        toDate: toVal ? `${toVal}T23:59:59` : undefined,
       });
 
       if (res.success && res.result?.items) {
@@ -56,6 +88,12 @@ export const TrafficFinesView: React.FC = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsAgrDropdownOpen(false);
+    await executeSearch(agreementNo, fromDate, toDate);
   };
 
   const handleReset = () => {
@@ -112,18 +150,75 @@ export const TrafficFinesView: React.FC = () => {
         </div>
 
         <form onSubmit={handleSearch} className="flex flex-wrap items-center gap-1.5">
-          <div className="relative">
+          <div className="relative" ref={agrDropdownRef}>
             <Search className="w-3 h-3 text-slate-400 absolute left-2 top-2 pointer-events-none" />
             <input
               type="text"
               value={agreementNo}
+              onFocus={() => customerAgreements.length > 0 && setIsAgrDropdownOpen(true)}
               onChange={(e) => {
                 setAgreementNo(e.target.value);
+                if (customerAgreements.length > 0) setIsAgrDropdownOpen(true);
                 if (feedback) setFeedback(null);
               }}
-              placeholder="Agreement"
-              className="pl-7 pr-2.5 py-1 bg-slate-50 border border-slate-300 rounded text-xs focus:ring-1 focus:ring-blue-500 font-mono w-36"
+              placeholder={customerAgreements.length > 0 ? 'Select or type agreement' : 'Agreement'}
+              className={`pl-7 ${customerAgreements.length > 0 ? 'pr-7' : 'pr-2.5'} py-1 bg-slate-50 border border-slate-300 rounded text-xs focus:ring-1 focus:ring-blue-500 font-mono w-44`}
             />
+            {customerAgreements.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setIsAgrDropdownOpen((v) => !v)}
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                title="Select customer agreement"
+              >
+                <ChevronDown className={`w-3 h-3 transition-transform ${isAgrDropdownOpen ? 'rotate-180' : ''}`} />
+              </button>
+            )}
+            {isAgrDropdownOpen && customerAgreements.length > 0 && (() => {
+              const q = agreementNo.trim().toLowerCase();
+              const isExact = customerAgreements.some((a) => a.agreementNo.toLowerCase() === q);
+              const filtered =
+                !q || isExact
+                  ? customerAgreements
+                  : customerAgreements.filter(
+                      (a) =>
+                        a.agreementNo.toLowerCase().includes(q) ||
+                        a.plateNo.toLowerCase().includes(q)
+                    );
+              if (filtered.length === 0) return null;
+              return (
+                <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg z-30 max-h-52 overflow-y-auto divide-y divide-slate-100">
+                  {filtered.map((a) => (
+                    <button
+                      key={a.agreementNo}
+                      type="button"
+                      onClick={() => {
+                        setAgreementNo(a.agreementNo);
+                        setIsAgrDropdownOpen(false);
+                        executeSearch(a.agreementNo, fromDate, toDate);
+                      }}
+                      className="w-full text-left px-2.5 py-1.5 hover:bg-blue-50/70 transition-colors cursor-pointer flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-mono font-bold text-slate-800 text-[11px] truncate">
+                          {a.agreementNo}
+                        </div>
+                        {a.plateNo && (
+                          <div className="font-mono text-[9px] text-slate-400 truncate">
+                            {a.plateNo}
+                          </div>
+                        )}
+                      </div>
+                      {a.status && (
+                        <span className="shrink-0 text-[9px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                          {a.status}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              );
+            })()}
           </div>
 
           <div className="flex items-center space-x-1">
@@ -212,7 +307,7 @@ export const TrafficFinesView: React.FC = () => {
               <table className="w-full text-left border-collapse text-[11px]">
                 <thead className="bg-slate-50 text-[10px] text-slate-500 font-semibold uppercase tracking-wider border-b border-slate-200 sticky top-0 z-10">
                   <tr>
-                    <th className="py-1.5 px-2.5">Fine #</th>
+                    <th className="py-1.5 px-2.5">Fine No.</th>
                     <th className="py-1.5 px-2.5">Date &amp; Time</th>
                     <th className="py-1.5 px-2.5">Authority</th>
                     <th className="py-1.5 px-2.5">Plate</th>

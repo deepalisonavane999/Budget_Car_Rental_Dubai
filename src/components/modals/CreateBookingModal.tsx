@@ -838,7 +838,7 @@ export const CreateBookingModal: React.FC = () => {
               name:
                 c.chargesType?.name ||
                 matchedSetting?.chargesType?.name ||
-                `Charge #${c.chargesTypeId}`,
+                `Charge ${c.chargesTypeId}`,
               rate: Number(c.rate || 0),
               units,
               taxable: Boolean(c.taxable || matchedSetting?.taxable),
@@ -925,7 +925,7 @@ export const CreateBookingModal: React.FC = () => {
         key: `${cId}-${Date.now()}`,
         chargesTypeId: cId,
         rateTypeId: rId,
-        name: picked.chargesType?.name || `Charge #${cId}`,
+        name: picked.chargesType?.name || `Charge ${cId}`,
         rate: 0,
         units: calcUnitsForRateType(rId, rentalDays, tariffMonths),
         taxable: Boolean(picked.taxable),
@@ -1329,7 +1329,7 @@ export const CreateBookingModal: React.FC = () => {
                       ) : (
                         <>
                           <Copy className="w-3 h-3" />
-                          <span>Copy Confirmation #</span>
+                          <span>Copy Confirmation</span>
                         </>
                       )}
                     </button>
@@ -1355,7 +1355,7 @@ export const CreateBookingModal: React.FC = () => {
                     </div>
                     <div className="bg-white px-3 py-2 rounded-lg border border-amber-200/80">
                       <span className="block text-[9px] uppercase tracking-wider text-slate-400 font-semibold">
-                        Confirmation #
+                        Confirmation
                       </span>
                       <span className="font-mono font-bold text-xs text-slate-900">
                         {pendingConfirmationNo || '—'}
@@ -1385,7 +1385,7 @@ export const CreateBookingModal: React.FC = () => {
                       ) : (
                         <>
                           <Copy className="w-3 h-3" />
-                          <span>Copy Confirmation #</span>
+                          <span>Copy Confirmation</span>
                         </>
                       )}
                     </button>
@@ -1409,7 +1409,7 @@ export const CreateBookingModal: React.FC = () => {
                     </div>
                     <div className="bg-white px-3 py-2 rounded-lg border border-emerald-200/80">
                       <span className="block text-[9px] uppercase tracking-wider text-slate-400 font-semibold">
-                        Confirmation #
+                        Confirmation
                       </span>
                       <span className="font-mono font-bold text-xs text-slate-900">
                         {pendingConfirmationNo || '—'}

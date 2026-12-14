@@ -25,17 +25,20 @@ const FunnelFlowPage = lazy(() =>
   import('../pages/FunnelFlowPage').then((m) => ({ default: m.FunnelFlowPage }))
 );
 
-const RedirectToRentals: React.FC = () => {
+const RedirectToDefault: React.FC = () => {
   const location = useLocation();
-  return <Navigate to={`/rentals${location.search}`} replace />;
+  const params = new URLSearchParams(location.search);
+  const hasCustomerParam = Boolean(params.get('mobile') || params.get('email'));
+  const target = hasCustomerParam ? '/rentals' : '/reservations';
+  return <Navigate to={`${target}${location.search}`} replace />;
 };
 
 export const AppRoutes: React.FC = () => {
   return (
     <Routes>
       <Route path="/" element={<AppLayout />}>
-        {/* Default route redirects to rentals, preserving search query */}
-        <Route index element={<RedirectToRentals />} />
+        {/* Default route: Reservations when no customer in URL, Rentals when customer screen-popped */}
+        <Route index element={<RedirectToDefault />} />
         <Route path="rentals" element={<RentalsPage />} />
         <Route path="reservations" element={<ReservationsPage />} />
         <Route path="billing" element={<BillingPage />} />
@@ -43,8 +46,8 @@ export const AppRoutes: React.FC = () => {
         <Route path="cases" element={<CasesPage />} />
         <Route path="cx-pulse" element={<CXPulsePage />} />
         <Route path="funnel-flow" element={<FunnelFlowPage />} />
-        {/* Catch-all redirect to rentals to avoid 404 on refresh, preserving search query */}
-        <Route path="*" element={<RedirectToRentals />} />
+        {/* Catch-all redirect to avoid 404 on refresh, preserving search query */}
+        <Route path="*" element={<RedirectToDefault />} />
       </Route>
     </Routes>
   );

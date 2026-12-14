@@ -203,6 +203,8 @@ export interface DepositItem {
   statusName?: string;
   statusText?: string;
   voucherTypesName?: string;
+  isAuthorized?: boolean;
+  url?: string | null;
 }
 
 export interface TrafficFineItem {
@@ -541,6 +543,65 @@ export interface CXPulseTicketDetails extends CXPulseTicketSummary {
   satisfactionRating?: number;
   satisfactionComment?: string;
   updatedAt?: string;
+}
+
+export type FunnelFlowNewUsed = 'NEW' | 'USED';
+
+export interface FunnelFlowLeadHistoryItem {
+  from?: string;
+  to: string;
+  at: string;
+  by?: string;
+  channel?: string;
+}
+
+export interface FunnelFlowCreateLeadPayload {
+  referenceId: string;
+  company?: string;
+  department?: string;
+  firstName?: string;
+  lastName?: string;
+  email?: string;
+  phone?: string;
+  source?: string;
+  model?: string;
+  newUsed?: FunnelFlowNewUsed | '';
+  branch?: string;
+  remarks?: string;
+  dealValue?: number;
+}
+
+export interface FunnelFlowCreateLeadResponse {
+  id: string;
+  referenceId: string;
+  created: boolean;
+}
+
+export interface FunnelFlowLead {
+  id: string;
+  referenceId?: string;
+  company?: string;
+  department?: string;
+  leadGroup?: string;
+  pipeline?: string;
+  stage?: string;
+  outcome?: 'WON' | 'LOST' | string;
+  closed?: boolean;
+  score?: number;
+  assignedAgent?: string;
+  contactName?: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  model?: string;
+  newUsed?: FunnelFlowNewUsed | string;
+  branch?: string;
+  source?: string;
+  remarks?: string;
+  dealValue?: number;
+  createdAt?: string;
+  updatedAt?: string;
+  availableStages?: string[];
+  history?: FunnelFlowLeadHistoryItem[];
 }
 
 const DEFAULT_BASE_URL = 'https://speedapi-budgetgensys-grgacxg8grhvh2cs.uaenorth-01.azurewebsites.net/api/';
@@ -940,7 +1001,8 @@ export class BudgetApiService {
     body.type = payload.type || 'Complaint';
     body.priority = payload.priority || 'medium';
 
-    const company = (payload.company ?? 'BRAC').trim();
+    // Per CXPulse Integration API (BRAC / Genesys): company is bound to the API key; only send if explicitly specified
+    const company = payload.company?.trim();
     if (company) body.company = company.slice(0, 50);
 
     const customerName = payload.customerName?.trim();
@@ -1098,6 +1160,262 @@ export class BudgetApiService {
       return {
         success: false,
         error: err.message || 'Network error fetching ticket details',
+      };
+    }
+  }
+
+  /**
+   * FunnelFlow Lead Integration APIs (FunnelFlow-Lead-API.postman_collection.json)
+   */
+  private getFunnelFlowConfig() {
+    let storedKey = '';
+    if (typeof window !== 'undefined') {
+      try {
+        storedKey = localStorage.getItem('funnelflow_api_key') || '';
+      } catch {
+        storedKey = '';
+      }
+    }
+    const apiKey = (
+      storedKey ||
+      import.meta.env.VITE_FUNNELFLOW_API_KEY ||
+      'ffk_062d0cdd4e3fa5e906a9cc185671d0402233f563b9dfe08d8d8f748f5857251c'
+    ).trim();
+    const baseUrl =
+      typeof window !== 'undefined'
+        ? '/funnelflow-api/api/integrations/leads'
+        : 'https://funnelflow.agmcgroup.ae/api/integrations/leads';
+    return { apiKey, baseUrl };
+  }
+
+  public getFunnelFlowApiKey(): string {
+    return this.getFunnelFlowConfig().apiKey;
+  }
+
+  public setFunnelFlowApiKey(key: string): void {
+    if (typeof window !== 'undefined') {
+      try {
+        const trimmed = key.trim();
+        if (trimmed) localStorage.setItem('funnelflow_api_key', trimmed);
+        else localStorage.removeItem('funnelflow_api_key');
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }
+
+  public async createFunnelFlowLead(
+    payload: FunnelFlowCreateLeadPayload
+  ): Promise<{ success: boolean; data?: FunnelFlowCreateLeadResponse; statusCode?: number; error?: string }> {
+    const { apiKey, baseUrl } = this.getFunnelFlowConfig();
+    if (!apiKey) {
+      return {
+        success: false,
+        error: 'FunnelFlow API key is not configured. Set VITE_FUNNELFLOW_API_KEY or click "API Key" to enter it.',
+      };
+    }
+
+    const body: Record<string, any> = {
+      referenceId: payload.referenceId.trim().slice(0, 128),
+      company: (payload.company || 'BRAC').trim(),
+    };
+
+    const department = payload.department?.trim();
+    if (department) body.department = department;
+    const firstName = payload.firstName?.trim();
+    if (firstName) body.firstName = firstName;
+    const lastName = payload.lastName?.trim();
+    if (lastName) body.lastName = lastName;
+    const email = payload.email?.trim();
+    if (email) body.email = email;
+    const phone = payload.phone?.trim();
+    if (phone) body.phone = phone;
+    const source = payload.source?.trim();
+    if (source) body.source = source;
+    const model = payload.model?.trim();
+    if (model) body.model = model;
+    if (payload.newUsed === 'NEW' || payload.newUsed === 'USED') body.newUsed = payload.newUsed;
+    const branch = payload.branch?.trim();
+    if (branch) body.branch = branch;
+    const remarks = payload.remarks?.trim();
+    if (remarks) body.remarks = remarks.slice(0, 2000);
+    if (payload.dealValue !== undefined && !Number.isNaN(Number(payload.dealValue))) {
+      body.dealValue = Number(payload.dealValue);
+    }
+
+    try {
+      const res = await fetch(baseUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-API-Key': apiKey,
+        },
+        body: JSON.stringify(body),
+      });
+
+      const data = await res.json().catch(() => null);
+
+      if (!res.ok) {
+        return {
+          success: false,
+          statusCode: res.status,
+          error: this.extractCXPulseError(data, `HTTP ${res.status}: Failed to create lead`),
+          data,
+        };
+      }
+
+      return {
+        success: true,
+        statusCode: res.status,
+        data,
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        error: err.message || 'Network error connecting to FunnelFlow Lead API',
+      };
+    }
+  }
+
+  public async getFunnelFlowOpenLeadsByPhone(
+    phone: string
+  ): Promise<{ success: boolean; data?: FunnelFlowLead[]; error?: string }> {
+    const digits = phone.replace(/\D/g, '');
+    if (digits.length < 9) {
+      return {
+        success: false,
+        error: 'Phone number must contain at least 9 digits.',
+      };
+    }
+
+    const { apiKey, baseUrl } = this.getFunnelFlowConfig();
+    if (!apiKey) {
+      return {
+        success: false,
+        error: 'FunnelFlow API key is not configured. Set VITE_FUNNELFLOW_API_KEY or click "API Key" to enter it.',
+      };
+    }
+
+    const endpoint = `${baseUrl}?phone=${encodeURIComponent(phone.trim())}`;
+    try {
+      const res = await fetch(endpoint, {
+        method: 'GET',
+        headers: {
+          'X-API-Key': apiKey,
+        },
+      });
+
+      const data = await res.json().catch(() => null);
+
+      if (!res.ok) {
+        return {
+          success: false,
+          error: this.extractCXPulseError(data, `HTTP ${res.status}: Failed to fetch open leads`),
+        };
+      }
+
+      return {
+        success: true,
+        data: Array.isArray(data) ? data : [],
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        error: err.message || 'Network error fetching open leads',
+      };
+    }
+  }
+
+  public async getFunnelFlowLeadById(
+    leadId: string
+  ): Promise<{ success: boolean; data?: FunnelFlowLead; error?: string }> {
+    const trimmed = leadId.trim();
+    if (!trimmed) {
+      return { success: false, error: 'Lead ID is required.' };
+    }
+
+    const { apiKey, baseUrl } = this.getFunnelFlowConfig();
+    if (!apiKey) {
+      return {
+        success: false,
+        error: 'FunnelFlow API key is not configured. Set VITE_FUNNELFLOW_API_KEY or click "API Key" to enter it.',
+      };
+    }
+
+    const endpoint = `${baseUrl}/by-id/${encodeURIComponent(trimmed)}`;
+    try {
+      const res = await fetch(endpoint, {
+        method: 'GET',
+        headers: {
+          'X-API-Key': apiKey,
+        },
+      });
+
+      const data = await res.json().catch(() => null);
+
+      if (!res.ok) {
+        return {
+          success: false,
+          error: this.extractCXPulseError(data, `HTTP ${res.status}: Lead not found`),
+          data,
+        };
+      }
+
+      return {
+        success: true,
+        data,
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        error: err.message || 'Network error fetching lead details',
+      };
+    }
+  }
+
+  public async getFunnelFlowLeadByReferenceId(
+    referenceId: string
+  ): Promise<{ success: boolean; data?: FunnelFlowLead; error?: string }> {
+    const trimmed = referenceId.trim();
+    if (!trimmed) {
+      return { success: false, error: 'Reference ID is required.' };
+    }
+
+    const { apiKey, baseUrl } = this.getFunnelFlowConfig();
+    if (!apiKey) {
+      return {
+        success: false,
+        error: 'FunnelFlow API key is not configured. Set VITE_FUNNELFLOW_API_KEY or click "API Key" to enter it.',
+      };
+    }
+
+    const endpoint = `${baseUrl}/${encodeURIComponent(trimmed)}`;
+    try {
+      const res = await fetch(endpoint, {
+        method: 'GET',
+        headers: {
+          'X-API-Key': apiKey,
+        },
+      });
+
+      const data = await res.json().catch(() => null);
+
+      if (!res.ok) {
+        return {
+          success: false,
+          error: this.extractCXPulseError(data, `HTTP ${res.status}: Lead not found`),
+          data,
+        };
+      }
+
+      return {
+        success: true,
+        data,
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        error: err.message || 'Network error fetching lead details',
       };
     }
   }

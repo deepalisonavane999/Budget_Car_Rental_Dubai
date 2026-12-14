@@ -27,6 +27,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { apiService, DepositItem } from '../services/apiService';
 import { Badge } from '../components/common/Badge';
 import { CommunicationDock } from '../components/communication/CommunicationDock';
 import { useNavigate } from 'react-router-dom';
@@ -55,7 +56,7 @@ export const BillingPage: React.FC = () => {
   } = useWorkspace();
   const navigate = useNavigate();
   const [selectedHeaderIdx, setSelectedHeaderIdx] = useState<number>(0);
-  const [activeBillingSection, setActiveBillingSection] = useState<'agreements_billing' | 'booking_details'>('agreements_billing');
+  const [activeBillingSection, setActiveBillingSection] = useState<'agreements_billing' | 'booking_details' | 'deposits'>('booking_details');
   const [lowerTab, setLowerTab] = useState<'bookings' | 'vouchers' | 'invoice_lines'>('bookings');
   const [selectedAgreementNo, setSelectedAgreementNo] = useState<string | null>(null);
   const [hasUserSelectedAgreement, setHasUserSelectedAgreement] = useState<boolean>(false);
@@ -153,6 +154,82 @@ export const BillingPage: React.FC = () => {
   const [agreementSearchQuery, setAgreementSearchQuery] = useState<string>('');
   const [agreementFilterNotice, setAgreementFilterNotice] = useState<string | null>(null);
 
+  // Deposits Tab State (maps directly to GetDeposit API)
+  const [depositCustomerId, setDepositCustomerId] = useState<string>(() => {
+    return customer.id && customer.id !== '—' ? customer.id : '';
+  });
+  const [depositAgreementNo, setDepositAgreementNo] = useState<string>('');
+  const [depositsList, setDepositsList] = useState<DepositItem[]>([]);
+  const [isLoadingDeposits, setIsLoadingDeposits] = useState<boolean>(false);
+  const [hasLoadedDeposits, setHasLoadedDeposits] = useState<boolean>(false);
+  const [depositNotice, setDepositNotice] = useState<string | null>(null);
+  const [depositCurrentPage, setDepositCurrentPage] = useState<number>(1);
+  const [depositPageSize, setDepositPageSize] = useState<number>(10);
+
+  const fetchDeposits = async (custIdStr: string, agrNoStr: string) => {
+    const cleanCust = custIdStr.trim();
+    const parsedCustId = cleanCust ? parseInt(cleanCust.replace(/\D/g, ''), 10) || undefined : undefined;
+    const cleanAgr = agrNoStr.trim() || undefined;
+
+    if (!parsedCustId && !cleanAgr) {
+      setDepositNotice('Enter a Customer ID or Agreement No. to search deposits.');
+      return;
+    }
+
+    setIsLoadingDeposits(true);
+    setDepositNotice(null);
+    setHasLoadedDeposits(true);
+    setDepositCurrentPage(1);
+    try {
+      const res = await apiService.getDeposit({
+        customerId: parsedCustId,
+        agreementNo: cleanAgr,
+      });
+      if (res.success && res.result?.items) {
+        setDepositsList(res.result.items);
+        if (res.result.items.length === 0) {
+          setDepositNotice('No deposits found for the selected criteria.');
+        }
+      } else {
+        setDepositsList([]);
+        setDepositNotice(res.error || 'No deposits found.');
+      }
+    } catch {
+      setDepositsList([]);
+      setDepositNotice('Unable to load deposits right now.');
+    } finally {
+      setIsLoadingDeposits(false);
+    }
+  };
+
+  const handleOpenDepositsTab = () => {
+    setActiveBillingSection('deposits');
+    if (!hasLoadedDeposits && !isLoadingDeposits) {
+      const defaultCust = depositCustomerId || (customer.id && customer.id !== '—' ? customer.id : '');
+      if (defaultCust || depositAgreementNo.trim()) {
+        fetchDeposits(defaultCust, depositAgreementNo);
+      }
+    }
+  };
+
+  const handleSearchDeposits = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await fetchDeposits(depositCustomerId, depositAgreementNo);
+  };
+
+  const handleResetDeposits = async () => {
+    const defaultCust = customer.id && customer.id !== '—' ? customer.id : '';
+    setDepositCustomerId(defaultCust);
+    setDepositAgreementNo('');
+    setDepositNotice(null);
+    if (defaultCust) {
+      await fetchDeposits(defaultCust, '');
+    } else {
+      setDepositsList([]);
+      setHasLoadedDeposits(false);
+    }
+  };
+
   // Sync Customer ID whenever the active workspace customer changes
   const prevCustomerIdRef = useRef<string>(customer.id);
   useEffect(() => {
@@ -165,8 +242,19 @@ export const BillingPage: React.FC = () => {
       setAgreementStatusFilter('all');
       setAgreementSearchQuery('');
       setAgreementFilterNotice(null);
-    } else if (nextId && !agreementCustomerId) {
-      setAgreementCustomerId(nextId);
+      setDepositCustomerId(nextId);
+      setDepositAgreementNo('');
+      setDepositsList([]);
+      setHasLoadedDeposits(false);
+      setDepositNotice(null);
+      setDepositCurrentPage(1);
+    } else {
+      if (nextId && !agreementCustomerId) {
+        setAgreementCustomerId(nextId);
+      }
+      if (nextId && !depositCustomerId) {
+        setDepositCustomerId(nextId);
+      }
     }
   }, [customer.id]);
 
@@ -471,10 +559,12 @@ export const BillingPage: React.FC = () => {
             Loading...
           </div>
         ) : (() => {
+          const hasDeposit = Number(billingSummary.securityDeposit || 0) > 0;
           const hasFinancialSummary =
             Number(billingSummary.invoiceTotal || 0) !== 0 ||
             Number(billingSummary.amountPaid || 0) !== 0 ||
-            (Boolean(selectedHeaderAgreement) && Number(billingSummary.balance || 0) !== 0);
+            (Boolean(selectedHeaderAgreement) && Number(billingSummary.balance || 0) !== 0) ||
+            hasDeposit;
           const hasChargeBreakdown =
             billingSummary.chargeBreakdown.length > 0 ||
             Number(billingSummary.totalInclVat || 0) !== 0;
@@ -505,7 +595,7 @@ export const BillingPage: React.FC = () => {
                   Financial Summary
                 </h3>
 
-                <div className="grid grid-cols-3 gap-1 pt-0.5">
+                <div className={`grid ${hasDeposit ? 'grid-cols-4' : 'grid-cols-3'} gap-1 pt-0.5`}>
                   <div>
                     <span className="text-[9px] text-slate-400 block">Invoice Total</span>
                     <span className="font-bold text-slate-900 text-[10px]">
@@ -537,6 +627,35 @@ export const BillingPage: React.FC = () => {
                         : ''}
                     </span>
                   </div>
+                  {hasDeposit && (
+                    <div className="border-l border-slate-100 pl-2">
+                      <span className="text-[9px] text-slate-400 block">Security Deposit</span>
+                      <div className="flex items-center space-x-1 flex-wrap">
+                        <span className="font-bold text-blue-700 text-[10px]">
+                          AED {billingSummary.securityDeposit}
+                        </span>
+                        {billingSummary.refundStatus && billingSummary.refundStatus !== '—' && (
+                          <Badge
+                            variant={
+                              ['settled', 'closed', 'refunded'].includes(
+                                billingSummary.refundStatus.toLowerCase()
+                              )
+                                ? 'green'
+                                : 'amber'
+                            }
+                            className="text-[8px] py-0 px-1"
+                          >
+                            {billingSummary.refundStatus}
+                          </Badge>
+                        )}
+                      </div>
+                      {billingSummary.refundStatusSubtext && (
+                        <span className="text-[9px] text-slate-400 font-mono block">
+                          {billingSummary.refundStatusSubtext}
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
               )}
@@ -749,12 +868,31 @@ export const BillingPage: React.FC = () => {
                         {filteredAgreements.length}
                       </span>
                     </button>
+                    <button
+                      type="button"
+                      onClick={handleOpenDepositsTab}
+                      className={`flex items-center space-x-1.5 px-3 py-1 rounded-md transition-all cursor-pointer ${
+                        activeBillingSection === 'deposits'
+                          ? 'bg-white text-blue-600 shadow-2xs font-bold'
+                          : 'hover:text-slate-900 text-slate-600'
+                      }`}
+                    >
+                      <CreditCard className="w-3.5 h-3.5 text-blue-600" />
+                      <span>Deposits</span>
+                      {hasLoadedDeposits && (
+                        <span className="text-[10px] bg-blue-50 text-blue-700 px-1.5 py-0.2 rounded-full font-mono font-bold border border-blue-200">
+                          {depositsList.length}
+                        </span>
+                      )}
+                    </button>
                   
                   </div>
 
                   <span className="text-[10px] text-slate-400">
                     {activeBillingSection === 'agreements_billing'
                       ? 'Agreements → Vouchers (Receipts) → Invoices (Charges)'
+                      : activeBillingSection === 'deposits'
+                      ? 'Customer & Agreement Security Deposits'
                       : 'Filtered via Top Navbar Booking Search'}
                   </span>
                 </div>
@@ -803,7 +941,7 @@ export const BillingPage: React.FC = () => {
                         <table className="w-full text-left text-[11px] select-text">
                           <thead className="bg-slate-50 text-[10px] text-slate-500 font-semibold border-b border-slate-200 uppercase tracking-wider sticky top-0 z-10 shadow-2xs">
                             <tr>
-                              <th className="py-1.5 px-3 bg-slate-50">Booking #</th>
+                              <th className="py-1.5 px-3 bg-slate-50">Booking No.</th>
                               <th className="py-1.5 px-3 bg-slate-50">Booking Status</th>
                               <th className="py-1.5 px-3 bg-slate-50">Vehicle / Group</th>
                               <th className="py-1.5 px-3 bg-slate-50">Booking Dates</th>
@@ -933,6 +1071,283 @@ export const BillingPage: React.FC = () => {
                       </div>
                     </div>
                   </div>
+                ) : activeBillingSection === 'deposits' ? (
+                  /* Deposits Table (Populated by GetDeposit API) */
+                  (() => {
+                    const depTotalAmount = depositsList.reduce((s, d) => s + Math.abs(Number(d.amount || 0)), 0);
+                    const depTotalUsed = depositsList.reduce((s, d) => s + Math.abs(Number(d.amountUsed || 0)), 0);
+                    const depTotalRefunded = depositsList.reduce((s, d) => s + Math.abs(Number(d.amountRefunded || 0)), 0);
+                    const depTotalRemaining = depositsList.reduce((s, d) => s + Math.abs(Number(d.amountRemaining || 0)), 0);
+                    const hasDepNotes = depositsList.some((d) => Boolean(d.notes?.trim()));
+                    const hasDepUrl = depositsList.some((d) => Boolean(d.url));
+                    const totalDepPages = Math.max(1, Math.ceil(depositsList.length / depositPageSize));
+                    const paginatedDeposits = depositsList.slice(
+                      (depositCurrentPage - 1) * depositPageSize,
+                      depositCurrentPage * depositPageSize
+                    );
+                    const defaultCust = customer.id && customer.id !== '—' ? customer.id : '';
+
+                    return (
+                      <div className="space-y-2 animate-fade-in">
+                        <form
+                          onSubmit={handleSearchDeposits}
+                          className="bg-slate-50 p-2 rounded-lg border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[10px]"
+                        >
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-slate-700 flex items-center space-x-1">
+                              <Filter className="w-3 h-3 text-blue-600" />
+                              <span>Filter Deposits:</span>
+                            </span>
+
+                            <div className="flex items-center space-x-1">
+                              <span className="text-slate-500 font-medium">Customer ID:</span>
+                              <input
+                                type="text"
+                                value={depositCustomerId}
+                                onChange={(e) => {
+                                  setDepositCustomerId(e.target.value);
+                                  if (depositNotice) setDepositNotice(null);
+                                }}
+                                placeholder="Customer ID"
+                                className="px-1.5 py-0.5 bg-white border border-slate-300 rounded text-[10px] text-slate-700 font-mono focus:ring-1 focus:ring-blue-500 w-24"
+                              />
+                            </div>
+
+                            <div className="relative">
+                              <Search className="w-2.5 h-2.5 text-slate-400 absolute left-1.5 top-1.5 pointer-events-none" />
+                              <input
+                                type="text"
+                                value={depositAgreementNo}
+                                onChange={(e) => {
+                                  setDepositAgreementNo(e.target.value);
+                                  if (depositNotice) setDepositNotice(null);
+                                }}
+                                placeholder="Agreement No."
+                                className="pl-5 pr-2 py-0.5 bg-white border border-slate-300 rounded text-[10px] text-slate-700 font-mono focus:ring-1 focus:ring-blue-500 w-36"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="flex items-center space-x-1.5">
+                            <div className="flex items-center space-x-1 text-[10px] text-slate-600 mr-1">
+                              <span className="font-medium">Rows:</span>
+                              <select
+                                value={depositPageSize}
+                                onChange={(e) => {
+                                  setDepositPageSize(Number(e.target.value));
+                                  setDepositCurrentPage(1);
+                                }}
+                                className="bg-white border border-slate-300 rounded px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 cursor-pointer"
+                              >
+                                <option value={10}>10 / page</option>
+                                <option value={15}>15 / page</option>
+                                <option value={25}>25 / page</option>
+                              </select>
+                            </div>
+                            {(depositCustomerId !== defaultCust || depositAgreementNo) && (
+                              <button
+                                type="button"
+                                onClick={handleResetDeposits}
+                                disabled={isLoadingDeposits}
+                                className="px-2 py-0.5 bg-white hover:bg-slate-100 disabled:opacity-50 text-slate-600 border border-slate-300 rounded text-[10px] font-medium flex items-center space-x-0.5 cursor-pointer"
+                              >
+                                <RotateCcw className="w-2.5 h-2.5 text-slate-500" />
+                                <span>Reset</span>
+                              </button>
+                            )}
+                            <button
+                              type="submit"
+                              disabled={isLoadingDeposits}
+                              className="px-2.5 py-0.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded text-[10px] font-semibold flex items-center space-x-1 transition-colors cursor-pointer shadow-2xs"
+                            >
+                              <Search className="w-2.5 h-2.5" />
+                              <span>{isLoadingDeposits ? 'Loading...' : 'Search'}</span>
+                            </button>
+                          </div>
+                        </form>
+
+                        {depositNotice && (
+                          <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2.5 py-1.5 flex items-center justify-between">
+                            <span>{depositNotice}</span>
+                            <button
+                              type="button"
+                              onClick={() => setDepositNotice(null)}
+                              className="text-amber-600 hover:text-amber-900 ml-2 cursor-pointer"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </div>
+                        )}
+
+                        {depositsList.length > 0 && (
+                          <div className="grid grid-cols-5 gap-2 p-2 bg-slate-50 border border-slate-200 rounded text-[10px]">
+                            <div>
+                              <span className="text-[9px] text-slate-400 uppercase block">Deposits</span>
+                              <strong className="font-mono text-slate-900">{depositsList.length}</strong>
+                            </div>
+                            <div>
+                              <span className="text-[9px] text-slate-400 uppercase block">Total Amount</span>
+                              <strong className="font-mono text-slate-900">AED {depTotalAmount.toFixed(2)}</strong>
+                            </div>
+                            <div>
+                              <span className="text-[9px] text-slate-400 uppercase block">Used</span>
+                              <strong className="font-mono text-slate-700">AED {depTotalUsed.toFixed(2)}</strong>
+                            </div>
+                            <div>
+                              <span className="text-[9px] text-slate-400 uppercase block">Refunded</span>
+                              <strong className="font-mono text-emerald-700">AED {depTotalRefunded.toFixed(2)}</strong>
+                            </div>
+                            <div>
+                              <span className="text-[9px] text-slate-400 uppercase block">Remaining</span>
+                              <strong className="font-mono text-blue-700">AED {depTotalRemaining.toFixed(2)}</strong>
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="border border-slate-200 rounded overflow-hidden">
+                          <div className="overflow-x-auto max-h-[340px] overflow-y-auto">
+                            <table className="w-full text-left text-[11px] select-text">
+                              <thead className="bg-slate-50 text-[10px] text-slate-500 font-semibold border-b border-slate-200 uppercase tracking-wider sticky top-0 z-10 shadow-2xs">
+                                <tr>
+                                  <th className="py-1.5 px-3 bg-slate-50">Voucher No.</th>
+                                  <th className="py-1.5 px-3 bg-slate-50">Date</th>
+                                  <th className="py-1.5 px-3 bg-slate-50 text-right">Amount</th>
+                                  <th className="py-1.5 px-3 bg-slate-50 text-right">Used</th>
+                                  <th className="py-1.5 px-3 bg-slate-50 text-right">Refunded</th>
+                                  <th className="py-1.5 px-3 bg-slate-50 text-right">Remaining</th>
+                                  <th className="py-1.5 px-3 bg-slate-50 text-center">Status</th>
+                                  {hasDepNotes && <th className="py-1.5 px-3 bg-slate-50">Notes</th>}
+                                  {hasDepUrl && <th className="py-1.5 px-3 bg-slate-50 text-right">Receipt</th>}
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-100">
+                                {isLoadingDeposits ? (
+                                  <tr>
+                                    <td
+                                      colSpan={7 + (hasDepNotes ? 1 : 0) + (hasDepUrl ? 1 : 0)}
+                                      className="py-8 text-center text-slate-500 text-xs font-medium"
+                                    >
+                                      Loading...
+                                    </td>
+                                  </tr>
+                                ) : paginatedDeposits.length > 0 ? (
+                                  paginatedDeposits.map((dep, idx) => {
+                                    const depStatus =
+                                      (dep.statusName && dep.statusName !== 'NA' ? dep.statusName : '') ||
+                                      dep.statusText ||
+                                      (dep.isClosed ? 'Settled' : 'Open');
+                                    const statusLower = depStatus.toLowerCase();
+                                    return (
+                                      <tr key={dep.id ?? idx} className="hover:bg-slate-50/70 transition-colors">
+                                        <td className="py-1.5 px-3 font-mono font-bold text-slate-900">
+                                          {dep.voucherNo || `DEP-${dep.id}`}
+                                        </td>
+                                        <td className="py-1.5 px-3 font-mono text-slate-600 text-[10px] whitespace-nowrap">
+                                          {formatAgrDateTime(dep.date)}
+                                        </td>
+                                        <td className="py-1.5 px-3 font-mono font-bold text-slate-900 text-right whitespace-nowrap">
+                                          AED {Number(dep.amount || 0).toFixed(2)}
+                                        </td>
+                                        <td className="py-1.5 px-3 font-mono text-slate-700 text-right whitespace-nowrap">
+                                          AED {Number(dep.amountUsed || 0).toFixed(2)}
+                                        </td>
+                                        <td className="py-1.5 px-3 font-mono text-emerald-700 text-right whitespace-nowrap">
+                                          AED {Number(dep.amountRefunded || 0).toFixed(2)}
+                                        </td>
+                                        <td className="py-1.5 px-3 font-mono font-bold text-blue-700 text-right whitespace-nowrap">
+                                          AED {Number(dep.amountRemaining || 0).toFixed(2)}
+                                        </td>
+                                        <td className="py-1.5 px-3 text-center">
+                                          <Badge
+                                            variant={
+                                              ['settled', 'closed', 'refunded'].includes(statusLower)
+                                                ? 'green'
+                                                : ['cancelled', 'voided'].includes(statusLower)
+                                                ? 'red'
+                                                : 'amber'
+                                            }
+                                            className="text-[9px] py-0 px-1.5"
+                                          >
+                                            {depStatus}
+                                          </Badge>
+                                        </td>
+                                        {hasDepNotes && (
+                                          <td className="py-1.5 px-3 text-slate-600 text-[10px] max-w-[180px] truncate" title={dep.notes || ''}>
+                                            {dep.notes || '—'}
+                                          </td>
+                                        )}
+                                        {hasDepUrl && (
+                                          <td className="py-1.5 px-3 text-right">
+                                            {dep.url ? (
+                                              <a
+                                                href={dep.url}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="inline-flex items-center space-x-1 px-2 py-0.5 bg-blue-600 hover:bg-blue-700 text-white rounded text-[9px] font-semibold"
+                                              >
+                                                <span>Report</span>
+                                                <Download className="w-2.5 h-2.5" />
+                                              </a>
+                                            ) : (
+                                              '—'
+                                            )}
+                                          </td>
+                                        )}
+                                      </tr>
+                                    );
+                                  })
+                                ) : (
+                                  <tr>
+                                    <td
+                                      colSpan={7 + (hasDepNotes ? 1 : 0) + (hasDepUrl ? 1 : 0)}
+                                      className="py-8 text-center text-slate-400 text-xs"
+                                    >
+                                      {hasLoadedDeposits
+                                        ? 'No deposit records found for the selected criteria.'
+                                        : 'Enter a Customer ID or Agreement No. and click Search to view deposits.'}
+                                    </td>
+                                  </tr>
+                                )}
+                              </tbody>
+                            </table>
+                          </div>
+
+                          {totalDepPages > 1 && (
+                            <div className="flex items-center justify-between px-3 py-1.5 bg-slate-50 border-t border-slate-200 text-[10px] text-slate-600">
+                              <span>
+                                Showing {(depositCurrentPage - 1) * depositPageSize + 1}–
+                                {Math.min(depositCurrentPage * depositPageSize, depositsList.length)} of{' '}
+                                {depositsList.length} deposits
+                              </span>
+                              <div className="flex items-center space-x-1.5">
+                                <button
+                                  type="button"
+                                  disabled={depositCurrentPage === 1}
+                                  onClick={() => setDepositCurrentPage((p) => Math.max(1, p - 1))}
+                                  className="px-2 py-0.5 bg-white hover:bg-slate-100 disabled:opacity-40 border border-slate-300 rounded flex items-center space-x-0.5 cursor-pointer disabled:cursor-not-allowed"
+                                >
+                                  <ChevronLeft className="w-3 h-3" />
+                                  <span>Prev</span>
+                                </button>
+                                <span className="font-mono font-semibold text-slate-700">
+                                  {depositCurrentPage} / {totalDepPages}
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={depositCurrentPage === totalDepPages}
+                                  onClick={() => setDepositCurrentPage((p) => Math.min(totalDepPages, p + 1))}
+                                  className="px-2 py-0.5 bg-white hover:bg-slate-100 disabled:opacity-40 border border-slate-300 rounded flex items-center space-x-0.5 cursor-pointer disabled:cursor-not-allowed"
+                                >
+                                  <span>Next</span>
+                                  <ChevronRight className="w-3 h-3" />
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()
                 ) : (
                   /* Rental Agreements & Billing Stepper Flow */
                   <div className="space-y-2 animate-fade-in">
@@ -1386,7 +1801,7 @@ export const BillingPage: React.FC = () => {
                         <table className="w-full text-left text-[11px] select-text">
                           <thead className="bg-slate-50 text-[10px] text-slate-500 font-semibold border-b border-slate-200 uppercase tracking-wider sticky top-0 z-10 shadow-2xs">
                             <tr>
-                              <th className="py-1.5 px-3 bg-slate-50">Voucher #</th>
+                              <th className="py-1.5 px-3 bg-slate-50">Voucher No.</th>
                               <th className="py-1.5 px-3 bg-slate-50">Type</th>
                               <th className="py-1.5 px-3 bg-slate-50">Date</th>
                               <th className="py-1.5 px-3 bg-slate-50">Amount</th>
@@ -1498,7 +1913,7 @@ export const BillingPage: React.FC = () => {
                         <table className="w-full text-left text-[11px] select-text">
                           <thead className="bg-slate-50 text-[10px] text-slate-500 font-semibold border-b border-slate-200 uppercase tracking-wider sticky top-0 z-10 shadow-2xs">
                             <tr>
-                              <th className="py-1.5 px-3 bg-slate-50">Line #</th>
+                              <th className="py-1.5 px-3 bg-slate-50">Line No.</th>
                               <th className="py-1.5 px-3 bg-slate-50">Charge Type</th>
                               <th className="py-1.5 px-3 bg-slate-50">Description</th>
                               <th className="py-1.5 px-3 bg-slate-50">Assigned Plate</th>

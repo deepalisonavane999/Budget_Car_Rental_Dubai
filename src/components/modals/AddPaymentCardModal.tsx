@@ -127,7 +127,7 @@ export const AddPaymentCardModal: React.FC = () => {
               {activeTab === 'view' ? 'Card Details' : 'Update Card Details'}
             </h3>
             <span className="text-[10px] font-mono bg-white/20 text-white px-2 py-0.5 rounded font-medium">
-              Card ID #{editingCard.id ?? '—'}
+              Card ID {editingCard.id ?? '—'}
             </span>
           </div>
           <button

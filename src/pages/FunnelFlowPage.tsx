@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   UserPlus,
@@ -14,22 +14,24 @@ import {
   RefreshCw,
   Eye,
   X,
-  Star,
-  ChevronDown,
   ListTodo,
+  Phone,
+  ArrowRight,
+  Clock,
+  ChevronDown,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import {
   apiService,
-  CXPulseTicketType,
-  CXPulseTicketPriority,
-  CXPulseTicketSummary,
-  CXPulseTicketDetails,
+  FunnelFlowLead,
+  FunnelFlowNewUsed,
+  FunnelFlowCreateLeadResponse,
 } from '../services/apiService';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const REF_ID_REGEX = /^[A-Za-z0-9_-]+$/;
 
-const generateExternalRef = (): string => {
+const generateReferenceId = (): string => {
   const now = new Date();
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, '0');
@@ -64,61 +66,83 @@ export const FunnelFlowPage: React.FC = () => {
   const { customer } = useWorkspace();
   const [searchParams] = useSearchParams();
 
-  const urlExternalRef = (
+  const urlRefId = (
+    searchParams.get('referenceId') ||
     searchParams.get('externalRef') ||
-    searchParams.get('caseId') ||
     searchParams.get('interactionId') ||
     searchParams.get('conversationId') ||
     ''
   )
     .trim()
-    .slice(0, 100);
+    .replace(/[^A-Za-z0-9_-]/g, '')
+    .slice(0, 128);
 
-  // 4 Tabs covering all 4 APIs from CXPulse-Integration-API.postman_collection.json + FunnelFlow Portal
+  // 4 Tabs covering all FunnelFlow Lead API endpoints + FunnelFlow Portal
   const [activeTab, setActiveTab] = useState<'create' | 'open' | 'lookup' | 'portal'>('create');
 
-  // Create Ticket / Lead Form State (POST /api/integration/v1/tickets)
-  const [subject, setSubject] = useState('');
-  const [type, setType] = useState<CXPulseTicketType>('Complaint');
-  const [priority, setPriority] = useState<CXPulseTicketPriority>('medium');
-  const [description, setDescription] = useState('');
-  const [customerName, setCustomerName] = useState('');
-  const [customerEmail, setCustomerEmail] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('');
-  const [externalRef, setExternalRef] = useState(() => urlExternalRef || generateExternalRef());
+  // 1. Create Lead Form State (POST /api/integrations/leads)
+  const [referenceId, setReferenceId] = useState(() => urlRefId || generateReferenceId());
+  const [company, setCompany] = useState('BRAC');
+  const [department, setDepartment] = useState('CRM');
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [source, setSource] = useState('Genesys');
+  const [model, setModel] = useState('');
+  const [newUsed, setNewUsed] = useState<FunnelFlowNewUsed | ''>('');
+  const [branch, setBranch] = useState('');
+  const [dealValue, setDealValue] = useState('');
+  const [remarks, setRemarks] = useState('');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formErrors, setFormErrors] = useState<{ [key: string]: string }>({});
   const [createResult, setCreateResult] = useState<{
     success: boolean;
     message: string;
-    ticketNumber?: string;
-    data?: CXPulseTicketSummary;
+    data?: FunnelFlowCreateLeadResponse;
   } | null>(null);
 
-  // Open Tickets by Customer Phone State (GET /api/integration/v1/tickets?customerPhone=...)
-  const [openTickets, setOpenTickets] = useState<CXPulseTicketSummary[]>([]);
-  const [isLoadingOpenTickets, setIsLoadingOpenTickets] = useState(false);
-  const [openTicketsError, setOpenTicketsError] = useState<string | null>(null);
+  // 2. Open Leads by Customer Phone (GET /api/integrations/leads?phone=...)
+  const [openPhoneQuery, setOpenPhoneQuery] = useState('');
+  const [searchedPhone, setSearchedPhone] = useState('');
+  const [openLeads, setOpenLeads] = useState<FunnelFlowLead[]>([]);
+  const [isLoadingOpenLeads, setIsLoadingOpenLeads] = useState(false);
+  const [openLeadsError, setOpenLeadsError] = useState<string | null>(null);
 
-  // Slide-over Drawer for Ticket Details (GET /api/integration/v1/tickets/{ticketNumber}/details)
-  const [drawerTicketNo, setDrawerTicketNo] = useState<string | null>(null);
+  // Slide-over Drawer for Lead Details (GET /api/integrations/leads/by-id/{leadId})
+  const [drawerLeadId, setDrawerLeadId] = useState<string | null>(null);
   const [isLoadingDrawer, setIsLoadingDrawer] = useState(false);
   const [drawerResult, setDrawerResult] = useState<{
     success: boolean;
     message?: string;
-    data?: CXPulseTicketDetails;
+    data?: FunnelFlowLead;
   } | null>(null);
 
-  // Track Ticket Lookup State (GET /tickets/{ticketNumber}/details + fallback GET /tickets/{ticketNumber})
-  const [lookupTicketId, setLookupTicketId] = useState('');
+  // 3 & 3b. Track Lead State (by FunnelFlow id OR by referenceId)
+  const [lookupMode, setLookupMode] = useState<'id' | 'referenceId'>('id');
+  const [lookupQuery, setLookupQuery] = useState('');
   const [lookupError, setLookupError] = useState<string | null>(null);
-  const [isFetchingStatus, setIsFetchingStatus] = useState(false);
-  const [statusResult, setStatusResult] = useState<{
+  const [isFetchingLead, setIsFetchingLead] = useState(false);
+  const [leadResult, setLeadResult] = useState<{
     success: boolean;
     message?: string;
-    data?: CXPulseTicketDetails;
+    data?: FunnelFlowLead;
   } | null>(null);
+  const [isLeadDropdownOpen, setIsLeadDropdownOpen] = useState(false);
+  const leadDropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (leadDropdownRef.current && !leadDropdownRef.current.contains(e.target as Node)) {
+        setIsLeadDropdownOpen(false);
+      }
+    };
+    if (isLeadDropdownOpen) {
+      document.addEventListener('mousedown', handleOutside);
+    }
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [isLeadDropdownOpen]);
 
   // Copy feedback state
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -127,138 +151,153 @@ export const FunnelFlowPage: React.FC = () => {
     if (!text) return;
     navigator.clipboard.writeText(text);
     setCopiedKey(key || text);
-    setTimeout(() => {
-      setCopiedKey(null);
-    }, 2000);
+    setTimeout(() => setCopiedKey(null), 2000);
   };
 
   const iframeSrc = 'https://funnelflow.agmcgroup.ae/dashboard';
 
   // Sync active customer profile fields
   useEffect(() => {
-    setCustomerName(sanitizeCustomerValue(customer.name));
-    setCustomerEmail(sanitizeCustomerValue(customer.email));
-    setCustomerPhone(sanitizeCustomerValue(customer.mobile));
-  }, [customer.name, customer.email, customer.mobile]);
+    const cleanFirst = sanitizeCustomerValue(customer.firstName);
+    const cleanLast = sanitizeCustomerValue(customer.lastName);
+    if (cleanFirst || cleanLast) {
+      setFirstName(cleanFirst);
+      setLastName(cleanLast);
+    } else {
+      const fullName = sanitizeCustomerValue(customer.name);
+      const parts = fullName.split(/\s+/).filter(Boolean);
+      setFirstName(parts[0] || '');
+      setLastName(parts.slice(1).join(' '));
+    }
+    setEmail(sanitizeCustomerValue(customer.email));
+    const cleanPhone = sanitizeCustomerValue(customer.mobile);
+    setPhone(cleanPhone);
+    setOpenPhoneQuery(cleanPhone);
+    setBranch(sanitizeCustomerValue(customer.locationName));
+  }, [customer.firstName, customer.lastName, customer.name, customer.email, customer.mobile, customer.locationName]);
 
   useEffect(() => {
-    if (urlExternalRef) {
-      setExternalRef(urlExternalRef);
+    if (urlRefId) {
+      setReferenceId(urlRefId);
     }
-  }, [urlExternalRef]);
+  }, [urlRefId]);
 
   const activeCustomerPhone = sanitizeCustomerValue(customer.mobile);
-  const hasLookupPhone = activeCustomerPhone.replace(/\D/g, '').length >= 7;
+  const hasLookupPhone = activeCustomerPhone.replace(/\D/g, '').length >= 9;
 
-  // Fetch open tickets for the active customer phone
-  const fetchOpenTickets = useCallback(async (phone: string) => {
-    const cleanPhone = phone.trim();
-    if (cleanPhone.replace(/\D/g, '').length < 7) {
-      setOpenTickets([]);
-      setOpenTicketsError(null);
+  // Fetch open leads by phone
+  const fetchOpenLeads = useCallback(async (phoneVal: string) => {
+    const cleanPhone = phoneVal.trim();
+    if (cleanPhone.replace(/\D/g, '').length < 9) {
+      setOpenLeads([]);
+      setOpenLeadsError('Phone number must contain at least 9 digits.');
       return;
     }
 
-    setIsLoadingOpenTickets(true);
-    setOpenTicketsError(null);
-    const res = await apiService.getCXPulseOpenTicketsByPhone(cleanPhone);
-    setIsLoadingOpenTickets(false);
+    setSearchedPhone(cleanPhone);
+    setIsLoadingOpenLeads(true);
+    setOpenLeadsError(null);
+    const res = await apiService.getFunnelFlowOpenLeadsByPhone(cleanPhone);
+    setIsLoadingOpenLeads(false);
 
     if (res.success) {
-      setOpenTickets(res.data || []);
+      setOpenLeads(res.data || []);
     } else {
-      setOpenTickets([]);
-      setOpenTicketsError(res.error || 'Failed to load open tickets');
+      setOpenLeads([]);
+      setOpenLeadsError(res.error || 'Failed to load open leads');
     }
   }, []);
 
   useEffect(() => {
     if (hasLookupPhone) {
-      fetchOpenTickets(activeCustomerPhone);
+      fetchOpenLeads(activeCustomerPhone);
     } else {
-      setOpenTickets([]);
-      setOpenTicketsError(null);
+      setSearchedPhone('');
+      setOpenLeads([]);
+      setOpenLeadsError(null);
     }
-  }, [activeCustomerPhone, hasLookupPhone, fetchOpenTickets]);
+  }, [activeCustomerPhone, hasLookupPhone, fetchOpenLeads]);
 
-  // Fetch full ticket details into Track Ticket tab (with fallback to basic status)
-  const fetchTicketDetails = useCallback(async (ticketNumber: string) => {
-    const cleanId = ticketNumber.trim();
-    if (!cleanId) {
+  // Fetch lead details into Track Lead tab
+  const fetchLeadDetails = useCallback(async (query: string, mode: 'id' | 'referenceId') => {
+    const cleanVal = query.trim();
+    if (!cleanVal) {
       setLookupError('Please fill out this field.');
       return;
     }
 
-    setLookupTicketId(cleanId);
+    setLookupMode(mode);
+    setLookupQuery(cleanVal);
     setLookupError(null);
-    setIsFetchingStatus(true);
-    setStatusResult(null);
+    setIsFetchingLead(true);
+    setLeadResult(null);
 
-    const detailsRes = await apiService.getCXPulseTicketDetails(cleanId);
-    if (detailsRes.success && detailsRes.data) {
-      setIsFetchingStatus(false);
-      setStatusResult({ success: true, data: detailsRes.data });
-      return;
-    }
+    const res =
+      mode === 'id'
+        ? await apiService.getFunnelFlowLeadById(cleanVal)
+        : await apiService.getFunnelFlowLeadByReferenceId(cleanVal);
 
-    const statusRes = await apiService.getCXPulseTicketStatus(cleanId);
-    setIsFetchingStatus(false);
+    setIsFetchingLead(false);
 
-    if (statusRes.success && statusRes.data) {
-      setStatusResult({ success: true, data: statusRes.data });
+    if (res.success && res.data) {
+      setLeadResult({ success: true, data: res.data });
     } else {
-      setStatusResult({
+      setLeadResult({
         success: false,
-        message: detailsRes.error || statusRes.error || `Could not find ticket ${cleanId}`,
+        message: res.error || `No lead found for ${cleanVal}`,
       });
     }
   }, []);
 
-  // Open slide-over drawer with full ticket details from Open Tickets table
-  const openTicketDetailsDrawer = useCallback(async (ticketNumber: string) => {
-    const cleanId = ticketNumber.trim();
+  // Open slide-over drawer with full lead details
+  const openLeadDetailsDrawer = useCallback(async (leadId: string) => {
+    const cleanId = leadId.trim();
     if (!cleanId) return;
 
-    setDrawerTicketNo(cleanId);
+    setDrawerLeadId(cleanId);
     setIsLoadingDrawer(true);
     setDrawerResult(null);
 
-    const detailsRes = await apiService.getCXPulseTicketDetails(cleanId);
-    if (detailsRes.success && detailsRes.data) {
-      setIsLoadingDrawer(false);
-      setDrawerResult({ success: true, data: detailsRes.data });
-      return;
-    }
-
-    const statusRes = await apiService.getCXPulseTicketStatus(cleanId);
+    const res = await apiService.getFunnelFlowLeadById(cleanId);
     setIsLoadingDrawer(false);
 
-    if (statusRes.success && statusRes.data) {
-      setDrawerResult({ success: true, data: statusRes.data });
+    if (res.success && res.data) {
+      setDrawerResult({ success: true, data: res.data });
     } else {
       setDrawerResult({
         success: false,
-        message: detailsRes.error || statusRes.error || `Could not find ticket ${cleanId}`,
+        message: res.error || `Unable to load lead ${cleanId}`,
       });
     }
   }, []);
 
-  // Handle Create Submission
+  // Handle Create Lead Submission
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const errors: { [key: string]: string } = {};
 
-    const cleanSubject = subject.replace(/[\r\n]+/g, ' ').trim();
-    const cleanEmail = customerEmail.trim();
+    const cleanRef = referenceId.trim();
+    const cleanCompany = company.trim();
+    const cleanEmail = email.trim();
 
-    if (!cleanSubject) {
-      errors.subject = 'Subject is required.';
-    } else if (cleanSubject.length > 255) {
-      errors.subject = 'Maximum 255 characters.';
+    if (!cleanRef) {
+      errors.referenceId = 'Reference ID is required.';
+    } else if (cleanRef.length > 128) {
+      errors.referenceId = 'Maximum 128 characters.';
+    } else if (!REF_ID_REGEX.test(cleanRef)) {
+      errors.referenceId = 'Only letters, digits, dashes, and underscores allowed.';
+    }
+
+    if (!cleanCompany) {
+      errors.company = 'Company is required.';
     }
 
     if (cleanEmail && !EMAIL_REGEX.test(cleanEmail)) {
-      errors.customerEmail = 'Enter a valid email address.';
+      errors.email = 'Enter a valid email address.';
+    }
+
+    if (dealValue.trim() && (Number.isNaN(Number(dealValue)) || Number(dealValue) < 0)) {
+      errors.dealValue = 'Enter a valid deal value.';
     }
 
     if (Object.keys(errors).length > 0) {
@@ -270,493 +309,499 @@ export const FunnelFlowPage: React.FC = () => {
     setIsSubmitting(true);
     setCreateResult(null);
 
-    const res = await apiService.createCXPulseTicket({
-      subject: cleanSubject,
-      company: 'BRAC',
-      type,
-      priority,
-      description: description.trim() || undefined,
-      customerName: customerName.trim() || undefined,
-      customerEmail: cleanEmail || undefined,
-      customerPhone: customerPhone.trim() || undefined,
-      externalRef: externalRef.trim() || undefined,
+    const res = await apiService.createFunnelFlowLead({
+      referenceId: cleanRef,
+      company: cleanCompany,
+      department: department.trim() || undefined,
+      firstName: firstName.trim() || undefined,
+      lastName: lastName.trim() || undefined,
+      email: cleanEmail || undefined,
+      phone: phone.trim() || undefined,
+      source: source.trim() || undefined,
+      model: model.trim() || undefined,
+      newUsed: newUsed || undefined,
+      branch: branch.trim() || undefined,
+      remarks: remarks.trim() || undefined,
+      dealValue: dealValue.trim() ? Number(dealValue) : undefined,
     });
 
     setIsSubmitting(false);
 
     if (res.success && res.data) {
-      const tNum = res.data.ticketNumber || '';
+      const actionLabel = res.data.created === false ? 'Lead updated' : 'Lead created';
       setCreateResult({
         success: true,
-        message: tNum ? `Ticket ${tNum}` : 'Created',
-        ticketNumber: tNum,
+        message: `${actionLabel} — ${res.data.referenceId || cleanRef}`,
         data: res.data,
       });
-      if (tNum) {
-        setLookupTicketId(tNum);
+      if (res.data.id) {
+        setLookupMode('id');
+        setLookupQuery(res.data.id);
       }
-      if (!urlExternalRef) {
-        setExternalRef(generateExternalRef());
+      if (!urlRefId) {
+        setReferenceId(generateReferenceId());
       }
-      const phoneForRefresh = customerPhone.trim() || activeCustomerPhone;
-      if (phoneForRefresh.replace(/\D/g, '').length >= 7) {
-        fetchOpenTickets(phoneForRefresh);
+      const phoneForRefresh = phone.trim() || activeCustomerPhone;
+      if (phoneForRefresh.replace(/\D/g, '').length >= 9) {
+        fetchOpenLeads(phoneForRefresh);
       }
     } else {
       setCreateResult({
         success: false,
-        message: res.error || 'Failed to create ticket.',
-        data: res.data,
+        message: res.error || 'Failed to create lead.',
       });
     }
   };
 
-  const handleStatusLookup = async (e: React.FormEvent) => {
+  const handleOpenPhoneSearch = async (e: React.FormEvent) => {
     e.preventDefault();
-    await fetchTicketDetails(lookupTicketId);
+    await fetchOpenLeads(openPhoneQuery);
+  };
+
+  const handleLookupSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await fetchLeadDetails(lookupQuery, lookupMode);
   };
 
   const handleResetForm = () => {
-    setSubject('');
-    setType('Complaint');
-    setPriority('medium');
-    setDescription('');
-    setCustomerName(sanitizeCustomerValue(customer.name));
-    setCustomerEmail(sanitizeCustomerValue(customer.email));
-    setCustomerPhone(sanitizeCustomerValue(customer.mobile));
-    setExternalRef(urlExternalRef || generateExternalRef());
+    setReferenceId(urlRefId || generateReferenceId());
+    setCompany('BRAC');
+    setDepartment('CRM');
+    setSource('Genesys');
+    setModel('');
+    setNewUsed('');
+    setDealValue('');
+    setRemarks('');
+    const cleanFirst = sanitizeCustomerValue(customer.firstName);
+    const cleanLast = sanitizeCustomerValue(customer.lastName);
+    if (cleanFirst || cleanLast) {
+      setFirstName(cleanFirst);
+      setLastName(cleanLast);
+    } else {
+      const fullName = sanitizeCustomerValue(customer.name);
+      const parts = fullName.split(/\s+/).filter(Boolean);
+      setFirstName(parts[0] || '');
+      setLastName(parts.slice(1).join(' '));
+    }
+    setEmail(sanitizeCustomerValue(customer.email));
+    setPhone(sanitizeCustomerValue(customer.mobile));
+    setBranch(sanitizeCustomerValue(customer.locationName));
     setFormErrors({});
     setCreateResult(null);
   };
 
-  const typeOptions: CXPulseTicketType[] = ['Enquiry', 'Request', 'Complaint'];
-
-  const priorityOptions: Array<{
-    value: CXPulseTicketPriority;
-    label: string;
-    dotClass: string;
-  }> = [
-    { value: 'low', label: 'Low', dotClass: 'bg-emerald-500' },
-    { value: 'medium', label: 'Medium', dotClass: 'bg-amber-500' },
-    { value: 'high', label: 'High', dotClass: 'bg-orange-500' },
-    { value: 'critical', label: 'Critical', dotClass: 'bg-rose-600' },
-  ];
-
-  const selectedPriorityDot =
-    priorityOptions.find((opt) => opt.value === priority)?.dotClass || 'bg-amber-500';
-
-  const getPriorityBadgeClass = (p?: string) => {
-    switch (p?.toLowerCase()) {
-      case 'critical':
-        return 'bg-rose-50 text-rose-700 border-rose-200';
-      case 'high':
-        return 'bg-orange-50 text-orange-700 border-orange-200';
-      case 'medium':
-        return 'bg-amber-50 text-amber-700 border-amber-200';
-      case 'low':
-        return 'bg-emerald-50 text-emerald-700 border-emerald-200';
-      default:
-        return 'bg-slate-100 text-slate-700 border-slate-200';
+  const getStageBadgeClass = (stage?: string, closed?: boolean, outcome?: string) => {
+    if (outcome?.toUpperCase() === 'WON') {
+      return 'bg-emerald-50 text-emerald-700 border-emerald-200';
     }
-  };
-
-  const getStatusBadgeClass = (status?: string) => {
-    switch (status?.toLowerCase()) {
-      case 'closed':
-        return 'bg-slate-100 text-slate-700 border-slate-200';
+    if (outcome?.toUpperCase() === 'LOST') {
+      return 'bg-rose-50 text-rose-700 border-rose-200';
+    }
+    if (closed) {
+      return 'bg-slate-100 text-slate-700 border-slate-200';
+    }
+    switch (stage?.toLowerCase()) {
       case 'new':
         return 'bg-blue-50 text-blue-700 border-blue-200';
-      case 'reopened':
-        return 'bg-amber-50 text-amber-700 border-amber-200';
+      case 'qualified':
+      case 'negotiation':
+        return 'bg-indigo-50 text-indigo-700 border-indigo-200';
       default:
-        return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+        return 'bg-amber-50 text-amber-700 border-amber-200';
     }
   };
 
-  const isDirty = Boolean(
-    subject ||
-      description ||
-      type !== 'Complaint' ||
-      priority !== 'medium' ||
-      createResult
-  );
+  const isDirty = Boolean(model || newUsed || dealValue || remarks || createResult);
+  const detailData = leadResult?.success ? leadResult.data : undefined;
 
-  const detailData = statusResult?.success ? statusResult.data : undefined;
+  const renderLeadDetails = (lead: FunnelFlowLead, compact = false) => {
+    const stages = lead.availableStages || [];
+    const currentStageIdx = lead.stage
+      ? stages.findIndex((s) => s.toLowerCase() === lead.stage!.toLowerCase())
+      : -1;
 
-  const renderTicketDetailsTable = (data: CXPulseTicketDetails, compact = false) => (
-    <div className="border border-slate-200 rounded-lg overflow-hidden">
-      <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse text-xs">
-          <tbody className="divide-y divide-slate-100 bg-white">
-            {compact ? (
-              <>
-                <tr>
-                  <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 w-36 whitespace-nowrap">
-                    Status
-                  </th>
-                  <td className="py-2 px-3">
+    return (
+      <div className="space-y-3">
+        {/* Stage Progress Bar */}
+        {stages.length > 0 && (
+          <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 space-y-1.5">
+            <div className="flex items-center justify-between text-[10px] text-slate-500 font-semibold">
+              <span>{lead.pipeline || 'Lead Pipeline'}</span>
+              {lead.outcome && (
+                <span
+                  className={`px-1.5 py-0.5 rounded border font-bold ${getStageBadgeClass(
+                    lead.stage,
+                    lead.closed,
+                    lead.outcome
+                  )}`}
+                >
+                  {lead.outcome}
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-1">
+              {stages.map((st, idx) => {
+                const isCurrent = idx === currentStageIdx;
+                const isPassed = currentStageIdx >= 0 && idx < currentStageIdx;
+                return (
+                  <React.Fragment key={st}>
                     <span
-                      className={`inline-block font-semibold px-2 py-0.5 rounded border text-[11px] ${getStatusBadgeClass(
-                        data.status
-                      )}`}
-                    >
-                      {data.status || '—'}
-                    </span>
-                  </td>
-                </tr>
-                <tr>
-                  <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
-                    Subject
-                  </th>
-                  <td className="py-2 px-3 font-semibold text-slate-800">{data.subject || '—'}</td>
-                </tr>
-                <tr>
-                  <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
-                    Type
-                  </th>
-                  <td className="py-2 px-3 text-slate-800">{data.type || '—'}</td>
-                </tr>
-                <tr>
-                  <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
-                    Priority
-                  </th>
-                  <td className="py-2 px-3">
-                    <span
-                      className={`inline-block font-semibold px-2 py-0.5 rounded border text-[11px] capitalize ${getPriorityBadgeClass(
-                        data.priority
-                      )}`}
-                    >
-                      {data.priority || '—'}
-                    </span>
-                  </td>
-                </tr>
-                <tr>
-                  <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
-                    Department
-                  </th>
-                  <td className="py-2 px-3 text-slate-800">{data.department || '—'}</td>
-                </tr>
-                {data.category && (
-                  <tr>
-                    <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
-                      Category
-                    </th>
-                    <td className="py-2 px-3 text-slate-800">{data.category}</td>
-                  </tr>
-                )}
-                <tr>
-                  <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
-                    SLA
-                  </th>
-                  <td className="py-2 px-3">
-                    <span
-                      className={`font-semibold ${
-                        data.slaBreached === undefined
-                          ? 'text-slate-600'
-                          : data.slaBreached
-                          ? 'text-rose-600'
-                          : 'text-emerald-600'
+                      className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
+                        isCurrent
+                          ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
+                          : isPassed
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-white text-slate-500 border-slate-200'
                       }`}
                     >
-                      {data.slaBreached === undefined
-                        ? '—'
-                        : data.slaBreached
-                        ? 'Breached'
-                        : 'On Target'}
+                      {st}
                     </span>
-                    {data.slaDueAt && (
-                      <span className="text-slate-500 ml-2">
-                        (Due: {formatDateTime(data.slaDueAt)})
-                      </span>
+                    {idx < stages.length - 1 && (
+                      <ArrowRight className="w-2.5 h-2.5 text-slate-300 shrink-0" />
                     )}
-                  </td>
-                </tr>
-                {data.source && (
-                  <tr>
-                    <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
-                      Source
-                    </th>
-                    <td className="py-2 px-3 text-slate-800">{data.source}</td>
-                  </tr>
-                )}
-                {data.externalRef && (
-                  <tr>
-                    <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
-                      Genesys Case ID
-                    </th>
-                    <td className="py-2 px-3 font-mono text-slate-800">{data.externalRef}</td>
-                  </tr>
-                )}
-                {(data.customerName || data.customerPhone || data.customerEmail) && (
-                  <tr>
-                    <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 align-top whitespace-nowrap">
-                      Customer
-                    </th>
-                    <td className="py-2 px-3 text-slate-800 space-y-0.5">
-                      {data.customerName && <div className="font-medium">{data.customerName}</div>}
-                      {data.customerPhone && (
-                        <div className="font-mono text-slate-600">{data.customerPhone}</div>
-                      )}
-                      {data.customerEmail && (
-                        <div className="text-slate-600">{data.customerEmail}</div>
-                      )}
-                    </td>
-                  </tr>
-                )}
-                <tr>
-                  <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
-                    Created
-                  </th>
-                  <td className="py-2 px-3 text-slate-700">{formatDateTime(data.createdAt)}</td>
-                </tr>
-                {data.closedAt && (
-                  <tr>
-                    <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
-                      Closed
-                    </th>
-                    <td className="py-2 px-3 text-slate-700">{formatDateTime(data.closedAt)}</td>
-                  </tr>
-                )}
-                {data.description && (
-                  <tr>
-                    <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 align-top whitespace-nowrap">
-                      Description
-                    </th>
-                    <td className="py-2 px-3 text-slate-700 whitespace-pre-wrap leading-relaxed">
-                      {data.description}
-                    </td>
-                  </tr>
-                )}
-                {data.resolution && (
-                  <tr>
-                    <th className="py-2 px-3 bg-emerald-50/70 font-semibold text-emerald-700 align-top whitespace-nowrap">
-                      Resolution
-                    </th>
-                    <td className="py-2 px-3 bg-emerald-50/30 text-emerald-900 whitespace-pre-wrap leading-relaxed">
-                      {data.resolution}
-                    </td>
-                  </tr>
-                )}
-                {data.satisfactionRating !== undefined && (
-                  <tr>
-                    <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
-                      Satisfaction
-                    </th>
-                    <td className="py-2 px-3 text-slate-800">
-                      <span className="inline-flex items-center space-x-1 font-semibold">
-                        <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
-                        <span>{data.satisfactionRating}/5</span>
-                      </span>
-                      {data.satisfactionComment && (
-                        <p className="text-slate-600 mt-0.5">{data.satisfactionComment}</p>
-                      )}
-                    </td>
-                  </tr>
-                )}
-              </>
-            ) : (
-              <>
-                <tr>
-                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 w-36 whitespace-nowrap">
-                    Ticket Number
-                  </th>
-                  <td className="py-2.5 px-3.5">
-                    <div className="flex items-center space-x-1.5">
-                      <span className="font-mono font-bold text-blue-700">
-                        {data.ticketNumber || lookupTicketId}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleCopy(data.ticketNumber || lookupTicketId, 'ff-detail-ticket')}
-                        className="p-0.5 text-slate-400 hover:text-blue-600 rounded transition-colors cursor-pointer"
-                        title="Copy ticket number"
-                      >
-                        {copiedKey === 'ff-detail-ticket' ? (
-                          <Check className="w-3 h-3 text-emerald-600" />
-                        ) : (
-                          <Copy className="w-3 h-3" />
+                  </React.Fragment>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Lead Fields Table */}
+        <div className="border border-slate-200 rounded-lg overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <tbody className="divide-y divide-slate-100 bg-white">
+                {compact ? (
+                  <>
+                    <tr>
+                      <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 w-36 whitespace-nowrap">
+                        Stage
+                      </th>
+                      <td className="py-2 px-3">
+                        <span
+                          className={`inline-block font-semibold px-2 py-0.5 rounded border text-[11px] ${getStageBadgeClass(
+                            lead.stage,
+                            lead.closed,
+                            lead.outcome
+                          )}`}
+                        >
+                          {lead.stage || '—'}
+                          {lead.outcome ? ` (${lead.outcome})` : lead.closed ? ' (Closed)' : ''}
+                        </span>
+                      </td>
+                    </tr>
+                    {lead.referenceId && (
+                      <tr>
+                        <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                          Reference ID
+                        </th>
+                        <td className="py-2 px-3 font-mono font-semibold text-slate-800">
+                          {lead.referenceId}
+                        </td>
+                      </tr>
+                    )}
+                    {(lead.contactName || lead.contactPhone || lead.contactEmail) && (
+                      <tr>
+                        <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 align-top whitespace-nowrap">
+                          Contact
+                        </th>
+                        <td className="py-2 px-3 text-slate-800 space-y-0.5">
+                          {lead.contactName && <div className="font-semibold">{lead.contactName}</div>}
+                          {lead.contactPhone && <div className="font-mono text-slate-600">{lead.contactPhone}</div>}
+                          {lead.contactEmail && <div className="text-slate-600">{lead.contactEmail}</div>}
+                        </td>
+                      </tr>
+                    )}
+                    {lead.assignedAgent && (
+                      <tr>
+                        <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                          Assigned Agent
+                        </th>
+                        <td className="py-2 px-3 text-slate-800 font-medium">{lead.assignedAgent}</td>
+                      </tr>
+                    )}
+                    {lead.score !== undefined && (
+                      <tr>
+                        <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                          Score
+                        </th>
+                        <td className="py-2 px-3 font-mono font-bold text-blue-700">{lead.score}</td>
+                      </tr>
+                    )}
+                    {(lead.company || lead.department) && (
+                      <tr>
+                        <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                          Company / Dept
+                        </th>
+                        <td className="py-2 px-3 text-slate-800">
+                          {[lead.company, lead.department].filter(Boolean).join(' • ')}
+                        </td>
+                      </tr>
+                    )}
+                    {lead.leadGroup && (
+                      <tr>
+                        <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                          Lead Group
+                        </th>
+                        <td className="py-2 px-3 text-slate-800">{lead.leadGroup}</td>
+                      </tr>
+                    )}
+                    {(lead.model || lead.newUsed) && (
+                      <tr>
+                        <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                          Vehicle
+                        </th>
+                        <td className="py-2 px-3 text-slate-800">
+                          {[lead.model, lead.newUsed].filter(Boolean).join(' • ')}
+                        </td>
+                      </tr>
+                    )}
+                    {lead.branch && (
+                      <tr>
+                        <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                          Branch
+                        </th>
+                        <td className="py-2 px-3 text-slate-800">{lead.branch}</td>
+                      </tr>
+                    )}
+                    {lead.source && (
+                      <tr>
+                        <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                          Source
+                        </th>
+                        <td className="py-2 px-3 text-slate-800">{lead.source}</td>
+                      </tr>
+                    )}
+                    {lead.dealValue !== undefined && (
+                      <tr>
+                        <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                          Deal Value
+                        </th>
+                        <td className="py-2 px-3 font-mono font-bold text-emerald-700">
+                          AED {Number(lead.dealValue).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </td>
+                      </tr>
+                    )}
+                    <tr>
+                      <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                        Created
+                      </th>
+                      <td className="py-2 px-3 text-slate-700">{formatDateTime(lead.createdAt)}</td>
+                    </tr>
+                    {lead.updatedAt && (
+                      <tr>
+                        <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                          Updated
+                        </th>
+                        <td className="py-2 px-3 text-slate-700">{formatDateTime(lead.updatedAt)}</td>
+                      </tr>
+                    )}
+                    {lead.remarks && (
+                      <tr>
+                        <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 align-top whitespace-nowrap">
+                          Remarks
+                        </th>
+                        <td className="py-2 px-3 text-slate-700 whitespace-pre-wrap leading-relaxed">
+                          {lead.remarks}
+                        </td>
+                      </tr>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <tr>
+                      <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 w-36 whitespace-nowrap">
+                        Lead ID
+                      </th>
+                      <td className="py-2.5 px-3.5">
+                        <div className="flex items-center space-x-1.5">
+                          <span className="font-mono font-bold text-blue-700 break-all">{lead.id}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleCopy(lead.id, 'ff-detail-id')}
+                            className="p-0.5 text-slate-400 hover:text-blue-600 rounded cursor-pointer shrink-0"
+                            title="Copy Lead ID"
+                          >
+                            {copiedKey === 'ff-detail-id' ? (
+                              <Check className="w-3 h-3 text-emerald-600" />
+                            ) : (
+                              <Copy className="w-3 h-3" />
+                            )}
+                          </button>
+                        </div>
+                      </td>
+                      <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 w-36 whitespace-nowrap">
+                        Stage
+                      </th>
+                      <td className="py-2.5 px-3.5">
+                        <span
+                          className={`inline-block font-semibold px-2 py-0.5 rounded border text-[11px] ${getStageBadgeClass(
+                            lead.stage,
+                            lead.closed,
+                            lead.outcome
+                          )}`}
+                        >
+                          {lead.stage || '—'}
+                          {lead.outcome ? ` (${lead.outcome})` : lead.closed ? ' (Closed)' : ''}
+                        </span>
+                      </td>
+                    </tr>
+
+                    {(lead.referenceId || lead.assignedAgent) && (
+                      <tr>
+                        <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                          Reference ID
+                        </th>
+                        <td className="py-2.5 px-3.5 font-mono font-semibold text-slate-800">
+                          {lead.referenceId || '—'}
+                        </td>
+                        <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                          Assigned Agent
+                        </th>
+                        <td className="py-2.5 px-3.5 text-slate-800 font-medium">
+                          {lead.assignedAgent || '—'}
+                        </td>
+                      </tr>
+                    )}
+
+                    {(lead.contactName || lead.contactPhone || lead.contactEmail) && (
+                      <tr>
+                        <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                          Contact
+                        </th>
+                        <td className="py-2.5 px-3.5 text-slate-800">
+                          {[lead.contactName, lead.contactPhone].filter(Boolean).join(' • ') || '—'}
+                        </td>
+                        <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                          Email
+                        </th>
+                        <td className="py-2.5 px-3.5 text-slate-800">{lead.contactEmail || '—'}</td>
+                      </tr>
+                    )}
+
+                    <tr>
+                      <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                        Company / Dept
+                      </th>
+                      <td className="py-2.5 px-3.5 text-slate-800">
+                        {[lead.company, lead.department].filter(Boolean).join(' • ') || '—'}
+                      </td>
+                      <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                        Lead Group
+                      </th>
+                      <td className="py-2.5 px-3.5 text-slate-800">{lead.leadGroup || '—'}</td>
+                    </tr>
+
+                    {(lead.model || lead.newUsed || lead.branch) && (
+                      <tr>
+                        <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                          Vehicle
+                        </th>
+                        <td className="py-2.5 px-3.5 text-slate-800">
+                          {[lead.model, lead.newUsed].filter(Boolean).join(' • ') || '—'}
+                        </td>
+                        <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                          Branch
+                        </th>
+                        <td className="py-2.5 px-3.5 text-slate-800">{lead.branch || '—'}</td>
+                      </tr>
+                    )}
+
+                    <tr>
+                      <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                        Source / Score
+                      </th>
+                      <td className="py-2.5 px-3.5 text-slate-800">
+                        {lead.source || '—'}
+                        {lead.score !== undefined && (
+                          <span className="ml-2 font-mono font-bold text-blue-700">Score: {lead.score}</span>
                         )}
-                      </button>
-                    </div>
-                  </td>
-                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 w-36 whitespace-nowrap">
-                    Status
-                  </th>
-                  <td className="py-2.5 px-3.5">
-                    <span
-                      className={`inline-block font-semibold px-2 py-0.5 rounded border text-[11px] ${getStatusBadgeClass(
-                        data.status
-                      )}`}
-                    >
-                      {data.status || '—'}
+                      </td>
+                      <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                        Deal Value
+                      </th>
+                      <td className="py-2.5 px-3.5 font-mono font-bold text-emerald-700">
+                        {lead.dealValue !== undefined
+                          ? `AED ${Number(lead.dealValue).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                          : '—'}
+                      </td>
+                    </tr>
+
+                    <tr>
+                      <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                        Created
+                      </th>
+                      <td className="py-2.5 px-3.5 text-slate-700">{formatDateTime(lead.createdAt)}</td>
+                      <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                        Updated
+                      </th>
+                      <td className="py-2.5 px-3.5 text-slate-700">{formatDateTime(lead.updatedAt)}</td>
+                    </tr>
+
+                    {lead.remarks && (
+                      <tr>
+                        <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 align-top whitespace-nowrap">
+                          Remarks
+                        </th>
+                        <td
+                          className="py-2.5 px-3.5 text-slate-700 whitespace-pre-wrap leading-relaxed"
+                          colSpan={3}
+                        >
+                          {lead.remarks}
+                        </td>
+                      </tr>
+                    )}
+                  </>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Stage History Timeline */}
+        {lead.history && lead.history.length > 0 && (
+          <div className="border border-slate-200 rounded-lg overflow-hidden">
+            <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-700 flex items-center space-x-1.5">
+              <Clock className="w-3.5 h-3.5 text-blue-600" />
+              <span>Stage History</span>
+            </div>
+            <div className="divide-y divide-slate-100 bg-white">
+              {lead.history.map((h, i) => (
+                <div key={i} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center space-x-1.5 flex-wrap">
+                    {h.from && (
+                      <>
+                        <span className="px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded text-[10px] font-semibold">
+                          {h.from}
+                        </span>
+                        <ArrowRight className="w-3 h-3 text-slate-400" />
+                      </>
+                    )}
+                    <span className="px-1.5 py-0.5 bg-blue-50 text-blue-700 border border-blue-200 rounded text-[10px] font-semibold">
+                      {h.to}
                     </span>
-                  </td>
-                </tr>
-
-                <tr>
-                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
-                    Subject
-                  </th>
-                  <td className="py-2.5 px-3.5 font-semibold text-slate-800" colSpan={3}>
-                    {data.subject || '—'}
-                  </td>
-                </tr>
-
-                <tr>
-                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
-                    Type
-                  </th>
-                  <td className="py-2.5 px-3.5 text-slate-800">{data.type || '—'}</td>
-                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
-                    Priority
-                  </th>
-                  <td className="py-2.5 px-3.5">
-                    <span
-                      className={`inline-block font-semibold px-2 py-0.5 rounded border text-[11px] capitalize ${getPriorityBadgeClass(
-                        data.priority
-                      )}`}
-                    >
-                      {data.priority || '—'}
-                    </span>
-                  </td>
-                </tr>
-
-                <tr>
-                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
-                    Department
-                  </th>
-                  <td className="py-2.5 px-3.5 text-slate-800">{data.department || '—'}</td>
-                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
-                    Category
-                  </th>
-                  <td className="py-2.5 px-3.5 text-slate-800">{data.category || '—'}</td>
-                </tr>
-
-                <tr>
-                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
-                    SLA Status
-                  </th>
-                  <td className="py-2.5 px-3.5">
-                    <span
-                      className={`font-semibold ${
-                        data.slaBreached === undefined
-                          ? 'text-slate-600'
-                          : data.slaBreached
-                          ? 'text-rose-600'
-                          : 'text-emerald-600'
-                      }`}
-                    >
-                      {data.slaBreached === undefined
-                        ? '—'
-                        : data.slaBreached
-                        ? 'Breached'
-                        : 'On Target'}
-                    </span>
-                  </td>
-                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
-                    SLA Due
-                  </th>
-                  <td className="py-2.5 px-3.5 text-slate-800">{formatDateTime(data.slaDueAt)}</td>
-                </tr>
-
-                {(data.source || data.externalRef) && (
-                  <tr>
-                    <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
-                      Source
-                    </th>
-                    <td className="py-2.5 px-3.5 text-slate-800">{data.source || '—'}</td>
-                    <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
-                      Genesys Case ID
-                    </th>
-                    <td className="py-2.5 px-3.5 font-mono text-slate-800">
-                      {data.externalRef || '—'}
-                    </td>
-                  </tr>
-                )}
-
-                {(data.customerName || data.customerPhone || data.customerEmail) && (
-                  <tr>
-                    <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
-                      Customer
-                    </th>
-                    <td className="py-2.5 px-3.5 text-slate-800">
-                      {[data.customerName, data.customerPhone].filter(Boolean).join(' • ') || '—'}
-                    </td>
-                    <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
-                      Customer Email
-                    </th>
-                    <td className="py-2.5 px-3.5 text-slate-800">{data.customerEmail || '—'}</td>
-                  </tr>
-                )}
-
-                <tr>
-                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
-                    Created
-                  </th>
-                  <td className="py-2.5 px-3.5 text-slate-700">{formatDateTime(data.createdAt)}</td>
-                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
-                    Closed
-                  </th>
-                  <td className="py-2.5 px-3.5 text-slate-700">{formatDateTime(data.closedAt)}</td>
-                </tr>
-
-                {data.description && (
-                  <tr>
-                    <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 align-top whitespace-nowrap">
-                      Description
-                    </th>
-                    <td
-                      className="py-2.5 px-3.5 text-slate-700 whitespace-pre-wrap leading-relaxed"
-                      colSpan={3}
-                    >
-                      {data.description}
-                    </td>
-                  </tr>
-                )}
-
-                {data.resolution && (
-                  <tr>
-                    <th className="py-2.5 px-3.5 bg-emerald-50/70 font-semibold text-emerald-700 align-top whitespace-nowrap">
-                      Resolution
-                    </th>
-                    <td
-                      className="py-2.5 px-3.5 bg-emerald-50/30 text-emerald-900 whitespace-pre-wrap leading-relaxed"
-                      colSpan={3}
-                    >
-                      {data.resolution}
-                    </td>
-                  </tr>
-                )}
-
-                {data.satisfactionRating !== undefined && (
-                  <tr>
-                    <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
-                      Satisfaction
-                    </th>
-                    <td className="py-2.5 px-3.5 text-slate-800" colSpan={3}>
-                      <span className="inline-flex items-center space-x-1 font-semibold">
-                        <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
-                        <span>{data.satisfactionRating}/5</span>
-                      </span>
-                      {data.satisfactionComment && (
-                        <span className="text-slate-600 ml-2">— {data.satisfactionComment}</span>
-                      )}
-                    </td>
-                  </tr>
-                )}
-              </>
-            )}
-          </tbody>
-        </table>
+                    {h.by && <span className="text-[11px] text-slate-600">by {h.by}</span>}
+                    {h.channel && (
+                      <span className="text-[10px] text-slate-400 uppercase font-mono">({h.channel})</span>
+                    )}
+                  </div>
+                  <span className="text-[10px] font-mono text-slate-500 shrink-0">
+                    {formatDateTime(h.at)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
-    </div>
-  );
+    );
+  };
 
   return (
     <div className="flex-1 w-full h-full bg-[#f4f6f9] p-3 flex flex-col overflow-hidden select-text">
       <div className="flex-1 min-h-0 bg-white border border-slate-200/90 rounded-xl shadow-xs flex flex-col overflow-hidden animate-fade-in">
         {/* Top Tab Header Bar */}
-        <div className="px-4 h-12 border-b border-slate-100 bg-slate-50/60 flex items-center justify-between gap-2 shrink-0">
+        <div className="px-4 h-12 border-b border-slate-100 bg-slate-50/60 flex items-center justify-between gap-2 shrink-0 relative">
           <div className="inline-flex bg-slate-200/70 p-0.5 rounded-lg space-x-0.5">
             <button
               type="button"
@@ -781,10 +826,10 @@ export const FunnelFlowPage: React.FC = () => {
               }`}
             >
               <ListTodo className="w-3.5 h-3.5" />
-              <span>Open Tickets</span>
-              {hasLookupPhone && (
+              <span>Open Leads</span>
+              {searchedPhone && (
                 <span className="ml-0.5 px-1.5 py-0.2 bg-blue-100 text-blue-700 rounded-full text-[10px] font-bold">
-                  {openTickets.length}
+                  {openLeads.length}
                 </span>
               )}
             </button>
@@ -799,7 +844,7 @@ export const FunnelFlowPage: React.FC = () => {
               }`}
             >
               <Search className="w-3.5 h-3.5" />
-              <span>Track Ticket</span>
+              <span>Track Lead</span>
             </button>
 
             <button
@@ -826,106 +871,192 @@ export const FunnelFlowPage: React.FC = () => {
           </div>
         </div>
 
-        {/* TAB 1: Create Lead / Raise Ticket (POST /api/integration/v1/tickets) */}
+        {/* TAB 1: Create Lead (POST /api/integrations/leads) */}
         {activeTab === 'create' && (
           <form onSubmit={handleCreateSubmit} noValidate className="flex-1 min-h-0 flex flex-col">
-            <div className="flex-1 min-h-0 overflow-y-auto p-5 flex flex-col space-y-4">
-              {/* Subject */}
-              <div className="shrink-0">
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-[11px] font-semibold text-slate-700">
-                    Subject <span className="text-rose-500">*</span>
+            <div className="flex-1 min-h-0 overflow-y-auto p-5 flex flex-col space-y-3.5">
+              {/* Row 1: Customer Contact Details */}
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-3.5 shrink-0">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    First Name
                   </label>
-                  {subject.length > 0 && (
-                    <span className="text-[10px] text-slate-400">{subject.length}/255</span>
-                  )}
-                </div>
-                <div className="relative">
-                  <Tag className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
-                    required
-                    maxLength={255}
-                    value={subject}
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    placeholder="First name"
+                    className="w-full text-xs px-3 py-2 bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg transition-all focus:outline-hidden"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    Last Name
+                  </label>
+                  <input
+                    type="text"
+                    value={lastName}
+                    onChange={(e) => setLastName(e.target.value)}
+                    placeholder="Last name"
+                    className="w-full text-xs px-3 py-2 bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg transition-all focus:outline-hidden"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    Phone
+                  </label>
+                  <input
+                    type="text"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="Phone number"
+                    className="w-full text-xs px-3 py-2 bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg font-mono transition-all focus:outline-hidden"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    Email
+                  </label>
+                  <input
+                    type="email"
+                    value={email}
                     onChange={(e) => {
-                      setSubject(e.target.value);
-                      if (formErrors.subject) setFormErrors((p) => ({ ...p, subject: '' }));
+                      setEmail(e.target.value);
+                      if (formErrors.email) setFormErrors((p) => ({ ...p, email: '' }));
                     }}
-                    placeholder="Subject"
-                    className={`w-full text-xs pl-9 pr-3 py-2.5 bg-white border rounded-lg transition-all focus:outline-hidden ${
-                      formErrors.subject
+                    placeholder="Email address"
+                    className={`w-full text-xs px-3 py-2 bg-white border rounded-lg transition-all focus:outline-hidden ${
+                      formErrors.email
                         ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
                         : 'border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100'
                     }`}
                   />
+                  {formErrors.email && (
+                    <p className="text-[11px] text-rose-600 mt-1">{formErrors.email}</p>
+                  )}
                 </div>
-                {formErrors.subject && (
-                  <p className="text-[11px] text-rose-600 mt-1">{formErrors.subject}</p>
-                )}
               </div>
 
-              {/* Type + Priority Dropdowns */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 shrink-0">
+              {/* Row 2: Routing & Vehicle Details */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 shrink-0">
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    Type
+                    Department
+                  </label>
+                  <input
+                    type="text"
+                    value={department}
+                    onChange={(e) => setDepartment(e.target.value)}
+                    placeholder="Department"
+                    className="w-full text-xs px-3 py-2 bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg transition-all focus:outline-hidden"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    Branch
+                  </label>
+                  <input
+                    type="text"
+                    value={branch}
+                    onChange={(e) => setBranch(e.target.value)}
+                    placeholder="Branch"
+                    className="w-full text-xs px-3 py-2 bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg transition-all focus:outline-hidden"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    Source
+                  </label>
+                  <input
+                    type="text"
+                    value={source}
+                    onChange={(e) => setSource(e.target.value)}
+                    placeholder="Source"
+                    className="w-full text-xs px-3 py-2 bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg transition-all focus:outline-hidden"
+                  />
+                </div>
+              </div>
+
+              {/* Row 3: Vehicle, Condition, Deal Value */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 shrink-0">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    Model
+                  </label>
+                  <input
+                    type="text"
+                    value={model}
+                    onChange={(e) => setModel(e.target.value)}
+                    placeholder="Vehicle model"
+                    className="w-full text-xs px-3 py-2 bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg transition-all focus:outline-hidden"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    New / Used
                   </label>
                   <div className="relative">
                     <select
-                      value={type}
-                      onChange={(e) => setType(e.target.value as CXPulseTicketType)}
-                      className="w-full text-xs pl-3 pr-9 py-2.5 bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg text-slate-800 font-medium transition-all appearance-none cursor-pointer focus:outline-hidden"
+                      value={newUsed}
+                      onChange={(e) => setNewUsed(e.target.value as FunnelFlowNewUsed | '')}
+                      className="w-full text-xs pl-3 pr-8 py-2 bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg text-slate-800 appearance-none cursor-pointer focus:outline-hidden"
                     >
-                      {typeOptions.map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
+                      <option value="">Select</option>
+                      <option value="NEW">NEW</option>
+                      <option value="USED">USED</option>
                     </select>
-                    <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   </div>
                 </div>
 
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    Priority
+                    Deal Value (AED)
                   </label>
-                  <div className="relative">
-                    <span
-                      className={`w-2 h-2 rounded-full absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${selectedPriorityDot}`}
-                    />
-                    <select
-                      value={priority}
-                      onChange={(e) => setPriority(e.target.value as CXPulseTicketPriority)}
-                      className="w-full text-xs pl-7 pr-9 py-2.5 bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg text-slate-800 font-medium transition-all appearance-none cursor-pointer focus:outline-hidden"
-                    >
-                      {priorityOptions.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  </div>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={dealValue}
+                    onChange={(e) => {
+                      setDealValue(e.target.value);
+                      if (formErrors.dealValue) setFormErrors((p) => ({ ...p, dealValue: '' }));
+                    }}
+                    placeholder="0.00"
+                    className={`w-full text-xs px-3 py-2 bg-white border rounded-lg font-mono transition-all focus:outline-hidden ${
+                      formErrors.dealValue
+                        ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
+                        : 'border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100'
+                    }`}
+                  />
+                  {formErrors.dealValue && (
+                    <p className="text-[11px] text-rose-600 mt-1">{formErrors.dealValue}</p>
+                  )}
                 </div>
               </div>
 
-              {/* Description */}
-              <div className="flex-1 flex flex-col min-h-[160px]">
+              {/* Remarks */}
+              <div className="flex-1 flex flex-col min-h-[120px]">
                 <div className="flex items-center justify-between mb-1">
-                  <label className="text-[11px] font-semibold text-slate-700">Description</label>
-                  {description.length > 0 && (
-                    <span className="text-[10px] text-slate-400">{description.length}/2000</span>
+                  <label className="text-[11px] font-semibold text-slate-700">Remarks</label>
+                  {remarks.length > 0 && (
+                    <span className="text-[10px] text-slate-400">{remarks.length}/2000</span>
                   )}
                 </div>
                 <div className="relative flex-1 flex flex-col">
                   <FileText className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-3 pointer-events-none" />
                   <textarea
                     maxLength={2000}
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    placeholder="Description"
-                    className="w-full flex-1 min-h-[140px] text-xs pl-9 pr-3 py-2.5 bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg transition-all focus:outline-hidden resize-none leading-relaxed"
+                    value={remarks}
+                    onChange={(e) => setRemarks(e.target.value)}
+                    placeholder="Remarks"
+                    className="w-full flex-1 min-h-[100px] text-xs pl-9 pr-3 py-2.5 bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg transition-all focus:outline-hidden resize-none leading-relaxed"
                   />
                 </div>
               </div>
@@ -947,13 +1078,13 @@ export const FunnelFlowPage: React.FC = () => {
                     )}
                     <span className="select-text font-semibold truncate">{createResult.message}</span>
                   </div>
-                  {createResult.success && createResult.ticketNumber && (
+                  {createResult.success && createResult.data?.id && (
                     <div className="flex items-center space-x-1.5 shrink-0">
                       <button
                         type="button"
                         onClick={() => {
                           setActiveTab('lookup');
-                          fetchTicketDetails(createResult.ticketNumber!);
+                          fetchLeadDetails(createResult.data!.id, 'id');
                         }}
                         className="px-2.5 py-1 rounded-md bg-white hover:bg-emerald-100 text-emerald-700 border border-emerald-300 text-xs font-semibold transition-all cursor-pointer"
                       >
@@ -961,11 +1092,11 @@ export const FunnelFlowPage: React.FC = () => {
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleCopy(createResult.ticketNumber!, 'ff-created-ticket')}
+                        onClick={() => handleCopy(createResult.data!.id, 'ff-created-lead')}
                         className="p-1.5 rounded-md bg-white hover:bg-emerald-100 text-emerald-700 border border-emerald-300 transition-all cursor-pointer"
-                        title="Copy ticket number"
+                        title="Copy Lead ID"
                       >
-                        {copiedKey === 'ff-created-ticket' ? (
+                        {copiedKey === 'ff-created-lead' ? (
                           <Check className="w-3.5 h-3.5 text-emerald-600" />
                         ) : (
                           <Copy className="w-3.5 h-3.5 text-emerald-600" />
@@ -1010,48 +1141,57 @@ export const FunnelFlowPage: React.FC = () => {
           </form>
         )}
 
-        {/* TAB 2: Open Tickets by Customer Phone (GET /api/integration/v1/tickets?customerPhone=...) */}
+        {/* TAB 2: Open Leads by Customer Phone (GET /api/integrations/leads?phone=...) */}
         {activeTab === 'open' && (
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden relative">
             <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
                 <div className="flex items-center space-x-2">
-                  <h3 className="text-xs font-bold text-slate-800">Customer Open Tickets</h3>
-                  {hasLookupPhone && (
+                  <h3 className="text-xs font-bold text-slate-800">Open Leads by Phone</h3>
+                  {searchedPhone && (
                     <span className="text-[11px] font-mono text-slate-500 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md">
-                      {activeCustomerPhone}
+                      {searchedPhone}
                     </span>
                   )}
                 </div>
-                {hasLookupPhone && (
+                <form onSubmit={handleOpenPhoneSearch} className="flex items-center space-x-1.5">
+                  <div className="relative">
+                    <Phone className="w-3 h-3 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={openPhoneQuery}
+                      onChange={(e) => setOpenPhoneQuery(e.target.value)}
+                      placeholder="Customer phone"
+                      className="pl-7 pr-2.5 py-1.5 bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 rounded-lg text-xs font-mono w-44 focus:outline-hidden focus:ring-2 focus:ring-blue-100"
+                    />
+                  </div>
                   <button
-                    type="button"
-                    onClick={() => fetchOpenTickets(activeCustomerPhone)}
-                    disabled={isLoadingOpenTickets}
-                    className="flex items-center space-x-1.5 text-xs font-medium text-slate-600 hover:text-blue-600 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-blue-300 transition-colors cursor-pointer disabled:opacity-50"
+                    type="submit"
+                    disabled={isLoadingOpenLeads}
+                    className="flex items-center space-x-1 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 px-3 py-1.5 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
                   >
-                    <RefreshCw className={`w-3.5 h-3.5 ${isLoadingOpenTickets ? 'animate-spin' : ''}`} />
-                    <span>Refresh</span>
+                    <RefreshCw className={`w-3 h-3 ${isLoadingOpenLeads ? 'animate-spin' : ''}`} />
+                    <span>{isLoadingOpenLeads ? 'Loading...' : 'Search'}</span>
                   </button>
-                )}
+                </form>
               </div>
 
-              {!hasLookupPhone ? (
+              {!searchedPhone && !openLeadsError ? (
                 <div className="border border-slate-200 rounded-lg p-6 text-center text-xs text-slate-500">
-                  No customer phone number available to load open tickets.
+                  Enter a customer phone number (at least 9 digits) to view open leads.
                 </div>
-              ) : isLoadingOpenTickets ? (
+              ) : isLoadingOpenLeads ? (
                 <div className="border border-slate-200 rounded-lg p-6 text-center text-xs text-slate-500">
                   Loading...
                 </div>
-              ) : openTicketsError ? (
+              ) : openLeadsError ? (
                 <div className="text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3.5 py-2.5 flex items-center space-x-2">
                   <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
-                  <span>{openTicketsError}</span>
+                  <span>{openLeadsError}</span>
                 </div>
-              ) : openTickets.length === 0 ? (
+              ) : openLeads.length === 0 ? (
                 <div className="border border-slate-200 rounded-lg p-6 text-center text-xs text-slate-500">
-                  No open tickets found for <span className="font-mono font-semibold">{activeCustomerPhone}</span>.
+                  No open leads found for <span className="font-mono font-semibold">{searchedPhone}</span>.
                 </div>
               ) : (
                 <div className="border border-slate-200 rounded-lg overflow-hidden">
@@ -1059,24 +1199,24 @@ export const FunnelFlowPage: React.FC = () => {
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
                         <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500">
-                          <th className="py-2.5 px-3.5 whitespace-nowrap">Ticket #</th>
-                          <th className="py-2.5 px-3.5">Subject</th>
-                          <th className="py-2.5 px-3.5 whitespace-nowrap">Type</th>
-                          <th className="py-2.5 px-3.5 whitespace-nowrap">Status</th>
-                          <th className="py-2.5 px-3.5 whitespace-nowrap">Priority</th>
-                          <th className="py-2.5 px-3.5 whitespace-nowrap">Department</th>
-                          <th className="py-2.5 px-3.5 whitespace-nowrap">SLA</th>
-                          <th className="py-2.5 px-3.5 whitespace-nowrap">Created</th>
+                          <th className="py-2.5 px-3.5 whitespace-nowrap">Reference / ID</th>
+                          <th className="py-2.5 px-3.5 whitespace-nowrap">Contact</th>
+                          <th className="py-2.5 px-3.5 whitespace-nowrap">Stage</th>
+                          <th className="py-2.5 px-3.5 whitespace-nowrap">Pipeline</th>
+                          <th className="py-2.5 px-3.5 whitespace-nowrap">Assigned Agent</th>
+                          <th className="py-2.5 px-3.5 whitespace-nowrap">Score</th>
+                          <th className="py-2.5 px-3.5 whitespace-nowrap">Source</th>
+                          <th className="py-2.5 px-3.5 whitespace-nowrap">Updated</th>
                           <th className="py-2.5 px-3.5 whitespace-nowrap text-right">Details</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 bg-white">
-                        {openTickets.map((t) => {
-                          const isSelected = drawerTicketNo === t.ticketNumber;
+                        {openLeads.map((lead) => {
+                          const isSelected = drawerLeadId === lead.id;
                           return (
                             <tr
-                              key={t.ticketNumber}
-                              onClick={() => openTicketDetailsDrawer(t.ticketNumber)}
+                              key={lead.id}
+                              onClick={() => openLeadDetailsDrawer(lead.id)}
                               className={`transition-colors cursor-pointer ${
                                 isSelected ? 'bg-blue-50/70' : 'hover:bg-slate-50'
                               }`}
@@ -1084,18 +1224,18 @@ export const FunnelFlowPage: React.FC = () => {
                               <td className="py-2.5 px-3.5 whitespace-nowrap">
                                 <div className="flex items-center space-x-1.5">
                                   <span className="font-mono font-bold text-blue-700">
-                                    {t.ticketNumber}
+                                    {lead.referenceId || lead.id.slice(0, 8)}
                                   </span>
                                   <button
                                     type="button"
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      handleCopy(t.ticketNumber, `ff-row-${t.ticketNumber}`);
+                                      handleCopy(lead.id, `ff-row-${lead.id}`);
                                     }}
                                     className="p-0.5 text-slate-400 hover:text-blue-600 rounded transition-colors cursor-pointer"
-                                    title="Copy ticket number"
+                                    title="Copy Lead ID"
                                   >
-                                    {copiedKey === `ff-row-${t.ticketNumber}` ? (
+                                    {copiedKey === `ff-row-${lead.id}` ? (
                                       <Check className="w-3 h-3 text-emerald-600" />
                                     ) : (
                                       <Copy className="w-3 h-3" />
@@ -1103,59 +1243,44 @@ export const FunnelFlowPage: React.FC = () => {
                                   </button>
                                 </div>
                               </td>
-                              <td className="py-2.5 px-3.5 text-slate-800 font-medium max-w-[280px] truncate">
-                                {t.subject || '—'}
-                              </td>
-                              <td className="py-2.5 px-3.5 whitespace-nowrap text-slate-600">
-                                {t.type || '—'}
-                              </td>
-                              <td className="py-2.5 px-3.5 whitespace-nowrap">
-                                <span
-                                  className={`inline-block font-semibold px-2 py-0.5 rounded border text-[11px] ${getStatusBadgeClass(
-                                    t.status
-                                  )}`}
-                                >
-                                  {t.status || '—'}
-                                </span>
+                              <td className="py-2.5 px-3.5">
+                                <div className="font-medium text-slate-800">{lead.contactName || '—'}</div>
+                                {lead.contactPhone && (
+                                  <div className="text-[10px] font-mono text-slate-500">{lead.contactPhone}</div>
+                                )}
                               </td>
                               <td className="py-2.5 px-3.5 whitespace-nowrap">
                                 <span
-                                  className={`inline-block font-semibold px-2 py-0.5 rounded border text-[11px] capitalize ${getPriorityBadgeClass(
-                                    t.priority
+                                  className={`inline-block font-semibold px-2 py-0.5 rounded border text-[11px] ${getStageBadgeClass(
+                                    lead.stage,
+                                    lead.closed,
+                                    lead.outcome
                                   )}`}
                                 >
-                                  {t.priority || '—'}
+                                  {lead.stage || '—'}
                                 </span>
                               </td>
                               <td className="py-2.5 px-3.5 whitespace-nowrap text-slate-700">
-                                {t.department || '—'}
+                                {lead.pipeline || lead.department || '—'}
                               </td>
-                              <td className="py-2.5 px-3.5 whitespace-nowrap">
-                                <span
-                                  className={`font-semibold ${
-                                    t.slaBreached === undefined
-                                      ? 'text-slate-500'
-                                      : t.slaBreached
-                                      ? 'text-rose-600'
-                                      : 'text-emerald-600'
-                                  }`}
-                                >
-                                  {t.slaBreached === undefined
-                                    ? '—'
-                                    : t.slaBreached
-                                    ? 'Breached'
-                                    : 'On Target'}
-                                </span>
+                              <td className="py-2.5 px-3.5 whitespace-nowrap text-slate-700">
+                                {lead.assignedAgent || '—'}
+                              </td>
+                              <td className="py-2.5 px-3.5 whitespace-nowrap font-mono font-semibold text-blue-700">
+                                {lead.score !== undefined ? lead.score : '—'}
+                              </td>
+                              <td className="py-2.5 px-3.5 whitespace-nowrap text-slate-600">
+                                {lead.source || '—'}
                               </td>
                               <td className="py-2.5 px-3.5 whitespace-nowrap text-slate-500">
-                                {formatDateTime(t.createdAt)}
+                                {formatDateTime(lead.updatedAt || lead.createdAt)}
                               </td>
                               <td className="py-2.5 px-3.5 whitespace-nowrap text-right">
                                 <button
                                   type="button"
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    openTicketDetailsDrawer(t.ticketNumber);
+                                    openLeadDetailsDrawer(lead.id);
                                   }}
                                   className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:border-blue-300 hover:text-blue-700 text-slate-600 text-[11px] font-semibold transition-colors cursor-pointer"
                                 >
@@ -1173,27 +1298,27 @@ export const FunnelFlowPage: React.FC = () => {
               )}
             </div>
 
-            {/* Slide-Over Ticket Details Drawer */}
-            {drawerTicketNo && (
+            {/* Slide-Over Lead Details Drawer */}
+            {drawerLeadId && (
               <div className="fixed inset-0 z-50 flex justify-end">
                 <div
                   className="fixed inset-0 bg-slate-900/25 backdrop-blur-[1px]"
-                  onClick={() => setDrawerTicketNo(null)}
+                  onClick={() => setDrawerLeadId(null)}
                 />
                 <div className="relative w-full max-w-lg h-full bg-white shadow-2xl border-l border-slate-200 flex flex-col animate-fade-in">
                   <div className="px-4 h-12 border-b border-slate-200 bg-slate-50/80 flex items-center justify-between shrink-0">
                     <div className="flex items-center space-x-2 min-w-0">
-                      <span className="text-xs font-bold text-slate-800">Ticket Details</span>
+                      <span className="text-xs font-bold text-slate-800 shrink-0">Lead Details</span>
                       <span className="font-mono text-xs font-bold text-blue-700 truncate">
-                        {drawerTicketNo}
+                        {drawerResult?.data?.referenceId || drawerLeadId}
                       </span>
                       <button
                         type="button"
-                        onClick={() => handleCopy(drawerTicketNo, 'ff-drawer-ticket')}
-                        className="p-1 text-slate-400 hover:text-blue-600 rounded transition-colors cursor-pointer"
-                        title="Copy ticket number"
+                        onClick={() => handleCopy(drawerLeadId, 'ff-drawer-id')}
+                        className="p-1 text-slate-400 hover:text-blue-600 rounded transition-colors cursor-pointer shrink-0"
+                        title="Copy Lead ID"
                       >
-                        {copiedKey === 'ff-drawer-ticket' ? (
+                        {copiedKey === 'ff-drawer-id' ? (
                           <Check className="w-3.5 h-3.5 text-emerald-600" />
                         ) : (
                           <Copy className="w-3.5 h-3.5" />
@@ -1202,7 +1327,7 @@ export const FunnelFlowPage: React.FC = () => {
                     </div>
                     <button
                       type="button"
-                      onClick={() => setDrawerTicketNo(null)}
+                      onClick={() => setDrawerLeadId(null)}
                       className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 rounded-lg transition-colors cursor-pointer"
                       title="Close"
                     >
@@ -1214,11 +1339,11 @@ export const FunnelFlowPage: React.FC = () => {
                     {isLoadingDrawer ? (
                       <p className="text-xs text-slate-500">Loading...</p>
                     ) : drawerResult?.success && drawerResult.data ? (
-                      renderTicketDetailsTable(drawerResult.data, true)
+                      renderLeadDetails(drawerResult.data, true)
                     ) : (
                       <div className="text-xs text-rose-600 font-medium flex items-center space-x-2 bg-rose-50 border border-rose-200 rounded-lg p-3">
                         <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
-                        <span>{drawerResult?.message || 'Unable to load ticket details.'}</span>
+                        <span>{drawerResult?.message || 'Unable to load lead details.'}</span>
                       </div>
                     )}
                   </div>
@@ -1228,42 +1353,147 @@ export const FunnelFlowPage: React.FC = () => {
           </div>
         )}
 
-        {/* TAB 3: Track Ticket (GET /tickets/{ticketNumber}/details + GET /tickets/{ticketNumber}) */}
+        {/* TAB 3: Track Lead (GET /by-id/{leadId} or GET /{referenceId}) */}
         {activeTab === 'lookup' && (
           <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4">
             <form
-              onSubmit={handleStatusLookup}
+              onSubmit={handleLookupSubmit}
               className="flex flex-col sm:flex-row sm:items-end gap-2.5 pb-4 border-b border-slate-100"
             >
-              <div className="flex-1 max-w-md">
+              <div>
                 <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                  Ticket Number <span className="text-rose-500">*</span>
+                  Search By
                 </label>
                 <div className="relative">
-                  <Tag className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="text"
-                    required
-                    value={lookupTicketId}
+                  <select
+                    value={lookupMode}
                     onChange={(e) => {
-                      setLookupTicketId(e.target.value);
+                      setLookupMode(e.target.value as 'id' | 'referenceId');
                       if (lookupError) setLookupError(null);
                     }}
-                    placeholder="Ticket number"
-                    className={`w-full text-xs pl-9 pr-3 py-2 bg-white border rounded-lg font-mono transition-all focus:outline-hidden ${
-                      lookupError
-                        ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
-                        : 'border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100'
-                    }`}
-                  />
+                    className="text-xs pl-3 pr-8 py-2 bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg text-slate-800 font-medium appearance-none cursor-pointer focus:outline-hidden h-[34px]"
+                  >
+                    <option value="id">FunnelFlow Lead ID</option>
+                    <option value="referenceId">Reference ID</option>
+                  </select>
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 </div>
               </div>
+
+              <div className="flex-1 max-w-md" ref={leadDropdownRef}>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  {lookupMode === 'id' ? 'Lead ID' : 'Reference ID'}{' '}
+                  <span className="text-rose-500">*</span>
+                </label>
+                {(() => {
+                  const selectableLeads =
+                    lookupMode === 'id'
+                      ? openLeads
+                      : openLeads.filter((l) => Boolean(l.referenceId));
+                  const q = lookupQuery.trim().toLowerCase();
+                  const isExactExisting = selectableLeads.some((l) => {
+                    const val = lookupMode === 'id' ? l.id : l.referenceId || '';
+                    return val.toLowerCase() === q;
+                  });
+                  const filteredLeads =
+                    !q || isExactExisting
+                      ? selectableLeads
+                      : selectableLeads.filter((l) => {
+                          const val = (lookupMode === 'id' ? l.id : l.referenceId || '').toLowerCase();
+                          return (
+                            val.includes(q) ||
+                            (l.contactName || '').toLowerCase().includes(q) ||
+                            (l.stage || '').toLowerCase().includes(q)
+                          );
+                        });
+
+                  return (
+                    <div className="relative">
+                      <Tag className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        required
+                        value={lookupQuery}
+                        onFocus={() => selectableLeads.length > 0 && setIsLeadDropdownOpen(true)}
+                        onChange={(e) => {
+                          setLookupQuery(e.target.value);
+                          if (selectableLeads.length > 0) setIsLeadDropdownOpen(true);
+                          if (lookupError) setLookupError(null);
+                        }}
+                        placeholder={
+                          selectableLeads.length > 0
+                            ? lookupMode === 'id'
+                              ? 'Select or type Lead ID'
+                              : 'Select or type Reference ID'
+                            : lookupMode === 'id'
+                            ? 'Lead ID'
+                            : 'Reference ID'
+                        }
+                        className={`w-full text-xs pl-9 ${selectableLeads.length > 0 ? 'pr-8' : 'pr-3'} py-2 bg-white border rounded-lg font-mono transition-all focus:outline-hidden ${
+                          lookupError
+                            ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
+                            : 'border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100'
+                        }`}
+                      />
+                      {selectableLeads.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setIsLeadDropdownOpen((v) => !v)}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                          title="Select from open leads"
+                        >
+                          <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isLeadDropdownOpen ? 'rotate-180' : ''}`} />
+                        </button>
+                      )}
+
+                      {isLeadDropdownOpen && filteredLeads.length > 0 && (
+                        <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg z-30 max-h-60 overflow-y-auto divide-y divide-slate-100">
+                          {filteredLeads.map((l) => {
+                            const targetVal = lookupMode === 'id' ? l.id : l.referenceId || l.id;
+                            return (
+                              <button
+                                key={l.id}
+                                type="button"
+                                onClick={() => {
+                                  setLookupQuery(targetVal);
+                                  setIsLeadDropdownOpen(false);
+                                  fetchLeadDetails(targetVal, lookupMode);
+                                }}
+                                className="w-full text-left px-3 py-2 hover:bg-blue-50/70 transition-colors cursor-pointer flex items-center justify-between gap-2"
+                              >
+                                <div className="min-w-0">
+                                  <div className="font-mono font-bold text-blue-700 text-xs truncate">
+                                    {targetVal}
+                                  </div>
+                                  <div className="text-[10px] text-slate-500 truncate mt-0.5">
+                                    {[l.contactName, l.pipeline || l.department].filter(Boolean).join(' • ') || l.id}
+                                  </div>
+                                </div>
+                                <span
+                                  className={`shrink-0 font-semibold px-1.5 py-0.5 rounded border text-[10px] ${getStageBadgeClass(
+                                    l.stage,
+                                    l.closed,
+                                    l.outcome
+                                  )}`}
+                                >
+                                  {l.stage || 'Open'}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+              </div>
+
               <button
                 type="submit"
-                disabled={isFetchingStatus}
+                disabled={isFetchingLead}
                 className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-lg text-xs font-semibold transition-all shadow-xs flex items-center justify-center space-x-1.5 cursor-pointer shrink-0 h-[34px]"
               >
-                {isFetchingStatus ? (
+                {isFetchingLead ? (
                   <span>Loading...</span>
                 ) : (
                   <>
@@ -1274,32 +1504,32 @@ export const FunnelFlowPage: React.FC = () => {
               </button>
             </form>
 
-            {isFetchingStatus ? (
+            {isFetchingLead ? (
               <p className="text-xs text-slate-500">Loading...</p>
-            ) : statusResult ? (
+            ) : leadResult ? (
               detailData ? (
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-bold text-slate-800">Ticket Details</h3>
+                    <h3 className="text-xs font-bold text-slate-800">Lead Details</h3>
                     <button
                       type="button"
-                      onClick={() => setStatusResult(null)}
+                      onClick={() => setLeadResult(null)}
                       className="text-xs text-slate-400 hover:text-slate-700 px-2 py-0.5 rounded hover:bg-slate-100 transition-colors cursor-pointer"
                     >
                       Clear
                     </button>
                   </div>
-                  {renderTicketDetailsTable(detailData, false)}
+                  {renderLeadDetails(detailData, false)}
                 </div>
               ) : (
                 <div className="text-xs text-rose-600 font-medium flex items-center space-x-2 bg-rose-50 border border-rose-200 rounded-lg p-3">
                   <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
-                  <span>{statusResult.message}</span>
+                  <span>{leadResult.message}</span>
                 </div>
               )
             ) : (
               <p className="text-xs text-slate-400">
-                Search any open or closed ticket by ticket number to view full details.
+                Search any open or closed lead by FunnelFlow Lead ID or Reference ID to view full details and stage history.
               </p>
             )}
           </div>

@@ -23,7 +23,7 @@ export const CustomerDocumentsDrawer: React.FC = () => {
       doc.documentType ||
       doc.description ||
       doc.name ||
-      `Document #${idx + 1}`
+      `Document ${idx + 1}`
     );
   };
 
@@ -174,7 +174,7 @@ export const CustomerDocumentsDrawer: React.FC = () => {
                                 title={img.name || 'Download document'}
                               >
                                 <Download className="w-3 h-3" />
-                                <span>Download{validImages.length > 1 ? ` #${imgIdx + 1}` : ''}</span>
+                                <span>Download{validImages.length > 1 ? ` ${imgIdx + 1}` : ''}</span>
                               </a>
                             ))}
                           </div>

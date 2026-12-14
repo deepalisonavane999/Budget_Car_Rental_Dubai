@@ -1,0 +1,168 @@
+{
+  "info": {
+    "name": "FunnelFlow Lead API",
+    "description": "FunnelFlow lead integration API.\n\nSetup: open the collection's Variables tab and set `apiKey` to the key issued to you. Every request sends it in the `X-API-Key` header.\n\nA key is tied to one company. Requests only ever create or return leads of that company.\n\nVariables:\n- `baseUrl` - the FunnelFlow server\n- `apiKey` - your key\n- `company` - the company your key was issued for\n- `referenceId` - your own id for a lead\n- `leadId` - FunnelFlow's id for a lead (filled in automatically by Create Lead and by the phone search)\n- `phone` - customer phone number to search for",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      { "key": "key", "value": "X-API-Key", "type": "string" },
+      { "key": "value", "value": "{{apiKey}}", "type": "string" },
+      { "key": "in", "value": "header", "type": "string" }
+    ]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "https://funnelflow.agmcgroup.ae" },
+    { "key": "apiKey", "value": "PASTE-YOUR-API-KEY-HERE" },
+    { "key": "company", "value": "BRAC" },
+    { "key": "referenceId", "value": "GEN-000001" },
+    { "key": "leadId", "value": "" },
+    { "key": "phone", "value": "+971551234567" }
+  ],
+  "item": [
+    {
+      "name": "1. Create Lead",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('201 created or 200 already existed', function () {",
+              "    pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+              "});",
+              "var body = pm.response.json();",
+              "if (body && body.id) {",
+              "    pm.collectionVariables.set('leadId', body.id);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"referenceId\": \"{{referenceId}}\",\n  \"company\": \"{{company}}\",\n  \"department\": \"CRM\",\n\n  \"firstName\": \"Ahmed\",\n  \"lastName\": \"Khan\",\n  \"email\": \"a.khan@example.com\",\n  \"phone\": \"{{phone}}\",\n\n  \"source\": \"Genesys\",\n  \"model\": \"Toyota Corolla\",\n  \"newUsed\": \"NEW\",\n  \"branch\": \"Motor City\",\n  \"remarks\": \"Asked for a Thursday callback\",\n  \"dealValue\": 5000.00\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/integrations/leads",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "integrations", "leads"]
+        },
+        "description": "Creates a lead.\n\nRequired: `referenceId` (your own unique id, max 128 characters, letters/digits/dashes/underscores) and `company` (must be the company your key was issued for).\n\nOptional: `department` (matched by name, e.g. \"CRM\"; left out, the server's default department is used), `firstName`, `lastName`, `email`, `phone`, `source`, `model`, `newUsed` (\"NEW\" or \"USED\"), `branch`, `remarks` (max 2000 characters), `dealValue`.\n\nResponses:\n- `201` created\n- `200` this `referenceId` already existed, so that lead's details were updated instead - retries never create a duplicate\n- `400` `referenceId` or `company` missing\n- `403` the company is not the one your key was issued for\n- `422` no such company or department\n\nThe response contains FunnelFlow's `id` for the lead. This request saves it to the `leadId` variable."
+      },
+      "response": [
+        {
+          "name": "201 Created",
+          "originalRequest": {
+            "method": "POST",
+            "header": [ { "key": "Content-Type", "value": "application/json" } ],
+            "body": { "mode": "raw", "raw": "{\n  \"referenceId\": \"GEN-000001\",\n  \"company\": \"BRAC\",\n  \"department\": \"CRM\",\n  \"firstName\": \"Ahmed\",\n  \"lastName\": \"Khan\",\n  \"phone\": \"+971551234567\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/integrations/leads", "host": ["{{baseUrl}}"], "path": ["api", "integrations", "leads"] }
+          },
+          "status": "Created",
+          "code": 201,
+          "_postman_previewlanguage": "json",
+          "header": [ { "key": "Content-Type", "value": "application/json" } ],
+          "body": "{\n  \"id\": \"1749b035-37de-4d7a-9946-d2df74fa4186\",\n  \"referenceId\": \"GEN-000001\",\n  \"created\": true\n}"
+        }
+      ]
+    },
+    {
+      "name": "2. List Open Leads by Customer Phone",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 OK', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "var leads = pm.response.json();",
+              "if (Array.isArray(leads) && leads.length > 0) {",
+              "    pm.collectionVariables.set('leadId', leads[0].id);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/integrations/leads?phone={{phone}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "integrations", "leads"],
+          "query": [
+            { "key": "phone", "value": "{{phone}}", "description": "Customer phone number, at least 9 digits. Any format: +971551234567, 0551234567, 055 123 4567." }
+          ]
+        },
+        "description": "Returns every OPEN lead of your company whose contact phone matches, newest first - including leads created inside FunnelFlow or by another system, not only the ones you created.\n\n- Open means the lead has not been won or lost (`closed: false`).\n- Matching is on the last 9 digits, ignoring spaces, dashes, brackets and the country prefix.\n- Only your key's company is searched.\n- At most 50 leads are returned.\n\nResponses:\n- `200` a JSON array of leads; `[]` when there is no open lead for that number\n- `400` `phone` missing or shorter than 9 digits\n\nEach item has an `id`. Use it with request 3 to open that lead. `referenceId` is present only on leads that were created through this API. This request saves the first lead's `id` to the `leadId` variable."
+      },
+      "response": [
+        {
+          "name": "200 OK",
+          "originalRequest": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/integrations/leads?phone=+971551234567", "host": ["{{baseUrl}}"], "path": ["api", "integrations", "leads"], "query": [ { "key": "phone", "value": "+971551234567" } ] }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [ { "key": "Content-Type", "value": "application/json" } ],
+          "body": "[\n  {\n    \"id\": \"1749b035-37de-4d7a-9946-d2df74fa4186\",\n    \"referenceId\": \"GEN-000001\",\n    \"company\": \"BRAC\",\n    \"department\": \"CRM\",\n    \"leadGroup\": \"BRAC CRM Group\",\n    \"pipeline\": \"BRAC Pipeline\",\n    \"stage\": \"Contacted\",\n    \"closed\": false,\n    \"score\": 20,\n    \"assignedAgent\": \"Fatima Al Marri\",\n    \"contactName\": \"Ahmed Khan\",\n    \"contactEmail\": \"a.khan@example.com\",\n    \"contactPhone\": \"+971551234567\",\n    \"source\": \"Genesys\",\n    \"createdAt\": \"2026-10-31T11:25:20.493\",\n    \"updatedAt\": \"2026-10-31T11:27:46.873\",\n    \"availableStages\": [\"New\", \"Contacted\", \"Qualified\", \"Negotiation\", \"Won\", \"Lost\"],\n    \"history\": [\n      { \"from\": \"New\", \"to\": \"Contacted\", \"at\": \"2026-10-31T11:27:46.883\", \"by\": \"Fatima Al Marri\", \"channel\": \"manual\" }\n    ]\n  }\n]"
+        }
+      ]
+    },
+    {
+      "name": "3. Get Lead Details (by FunnelFlow id)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/integrations/leads/by-id/{{leadId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "integrations", "leads", "by-id", "{{leadId}}"]
+        },
+        "description": "Full details of one lead, by the `id` returned from Create Lead or from the phone search. Works for any lead of your company - open or closed, whoever created it.\n\nReturns: company, department, lead group, pipeline, current `stage`, `outcome` (WON or LOST once closed), `closed`, `score`, `assignedAgent`, contact name/email/phone, model, branch, source, remarks, deal value, `availableStages` and the stage `history`. Fields with no value are omitted.\n\nResponses:\n- `200` the lead\n- `404` no lead with that id in your company"
+      },
+      "response": [
+        {
+          "name": "200 OK",
+          "originalRequest": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/integrations/leads/by-id/1749b035-37de-4d7a-9946-d2df74fa4186", "host": ["{{baseUrl}}"], "path": ["api", "integrations", "leads", "by-id", "1749b035-37de-4d7a-9946-d2df74fa4186"] }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [ { "key": "Content-Type", "value": "application/json" } ],
+          "body": "{\n  \"id\": \"1749b035-37de-4d7a-9946-d2df74fa4186\",\n  \"referenceId\": \"GEN-000001\",\n  \"company\": \"BRAC\",\n  \"department\": \"CRM\",\n  \"leadGroup\": \"BRAC CRM Group\",\n  \"pipeline\": \"BRAC Pipeline\",\n  \"stage\": \"Qualified\",\n  \"closed\": false,\n  \"score\": 60,\n  \"assignedAgent\": \"Fatima Al Marri\",\n  \"contactName\": \"Ahmed Khan\",\n  \"contactEmail\": \"a.khan@example.com\",\n  \"contactPhone\": \"+971551234567\",\n  \"model\": \"Toyota Corolla\",\n  \"newUsed\": \"NEW\",\n  \"branch\": \"Motor City\",\n  \"source\": \"Genesys\",\n  \"remarks\": \"Asked for a Thursday callback\",\n  \"dealValue\": 5000.00,\n  \"createdAt\": \"2026-10-31T11:25:20.493\",\n  \"updatedAt\": \"2026-10-31T11:27:46.873\",\n  \"availableStages\": [\"New\", \"Contacted\", \"Qualified\", \"Negotiation\", \"Won\", \"Lost\"],\n  \"history\": [\n    { \"from\": \"New\", \"to\": \"Contacted\", \"at\": \"2026-10-31T11:25:21.635\", \"channel\": \"api\" },\n    { \"from\": \"Contacted\", \"to\": \"Qualified\", \"at\": \"2026-10-31T11:27:46.883\", \"by\": \"Fatima Al Marri\", \"channel\": \"manual\" }\n  ]\n}"
+        }
+      ]
+    },
+    {
+      "name": "3b. Get Lead Details (by your referenceId)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/integrations/leads/{{referenceId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "integrations", "leads", "{{referenceId}}"]
+        },
+        "description": "The same lead details as request 3, addressed by the `referenceId` you sent when creating the lead. Works only for leads you created through this API.\n\nResponses:\n- `200` the lead\n- `404` no lead of yours carries that reference"
+      },
+      "response": []
+    }
+  ]
+}

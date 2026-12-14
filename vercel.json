@@ -10,6 +10,10 @@
       "destination": "/api/cxpulse-proxy?path=:path*"
     },
     {
+      "source": "/funnelflow-api/:path*",
+      "destination": "/api/funnelflow-proxy?path=:path*"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

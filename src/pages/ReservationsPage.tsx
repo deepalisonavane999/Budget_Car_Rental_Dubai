@@ -214,7 +214,7 @@ export const ReservationsPage: React.FC = () => {
                 <div className="sm:col-span-2 sm:border-l sm:border-slate-200/70 sm:pl-2 min-w-0">
                   <span className="text-[9px] text-slate-400 font-medium block">Fleet ID</span>
                   <div className="font-mono font-semibold text-slate-700 mt-0.5 truncate">
-                    {selectedVehicle.fleetCode ? `#${selectedVehicle.fleetCode}` : '—'}
+                    {selectedVehicle.fleetCode || '—'}
                   </div>
                 </div>
 
@@ -299,6 +299,7 @@ export const ReservationsPage: React.FC = () => {
                 const status = item.bookingStatus || item.agreementStatus || '';
                 const branch = item.location || item.pickupLocation || item.vehicleGroup?.name || '';
                 const startDate = item.startDate ? item.startDate.split('T')[0] : '';
+                const endDate = item.endDate ? item.endDate.split('T')[0] : '';
                 const prefix = ((item as any).agreementNoPrefix || refNo.replace(/\d.*$/, '')).toUpperCase();
                 const isActualBooking =
                   (item as any).isBooking === true ||
@@ -314,13 +315,18 @@ export const ReservationsPage: React.FC = () => {
                 return (
                   <div
                     key={item.id ?? idx}
-                    className="bg-white border border-slate-200 hover:border-blue-300 rounded-lg p-3 shadow-md shadow-slate-200/80 hover:shadow-lg hover:shadow-slate-300/70 hover:-translate-y-0.5 transition-all flex flex-col justify-between space-y-1.5"
+                    className="bg-white border border-slate-200 hover:border-blue-300 rounded-lg p-3 shadow-md shadow-slate-200/80 hover:shadow-lg hover:shadow-slate-300/70 hover:-translate-y-0.5 transition-all flex flex-col justify-between space-y-2"
                   >
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono font-semibold text-blue-600 text-xs truncate">
-                          {refNo}
-                        </span>
+                    <div className="space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="text-[9px] font-medium text-slate-400 uppercase tracking-wide block leading-none mb-0.5">
+                            Booking No.
+                          </span>
+                          <span className="font-mono font-semibold text-blue-600 text-xs truncate block">
+                            {refNo}
+                          </span>
+                        </div>
                         {status && (
                           <Badge
                             variant={getHistoryStatusVariant(status)}
@@ -331,11 +337,38 @@ export const ReservationsPage: React.FC = () => {
                         )}
                       </div>
 
-                      {(branch || startDate) && (
-                        <div className="flex items-center justify-between text-[10px] text-slate-500">
-                          <span className="truncate">{branch}</span>
+                      {branch && (
+                        <div className="min-w-0">
+                          <span className="text-[9px] font-medium text-slate-400 uppercase tracking-wide block leading-none mb-0.5">
+                            Pickup Branch
+                          </span>
+                          <span className="text-[11px] font-medium text-slate-700 truncate block" title={branch}>
+                            {branch}
+                          </span>
+                        </div>
+                      )}
+
+                      {(startDate || endDate) && (
+                        <div className={`grid ${startDate && endDate ? 'grid-cols-2' : 'grid-cols-1'} gap-2 pt-1 border-t border-slate-100`}>
                           {startDate && (
-                            <span className="font-mono text-slate-600 shrink-0 ml-2">{startDate}</span>
+                            <div>
+                              <span className="text-[9px] font-medium text-slate-400 uppercase tracking-wide block leading-none mb-0.5">
+                                Pick-up Date
+                              </span>
+                              <span className="font-mono text-[10px] font-semibold text-slate-700">
+                                {startDate}
+                              </span>
+                            </div>
+                          )}
+                          {endDate && (
+                            <div className={startDate ? 'text-right' : ''}>
+                              <span className="text-[9px] font-medium text-slate-400 uppercase tracking-wide block leading-none mb-0.5">
+                                Return Date
+                              </span>
+                              <span className="font-mono text-[10px] font-semibold text-slate-700">
+                                {endDate}
+                              </span>
+                            </div>
                           )}
                         </div>
                       )}

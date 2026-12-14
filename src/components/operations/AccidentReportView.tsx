@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { AlertTriangle, FileText, Search, CheckCircle2, Car } from 'lucide-react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { AlertTriangle, FileText, Search, CheckCircle2, Car, ChevronDown } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { apiService, AccidentResult } from '../../services/apiService';
 import { useSearchParams } from 'react-router-dom';
@@ -9,7 +9,7 @@ import { collectionAccidentResponse } from '../../services/mockDataAccCollection
 */
 
 export const AccidentReportView: React.FC = () => {
-  const { customer, activeRental, previousRental } = useWorkspace();
+  const { customer, activeRental, previousRental, agreementResults } = useWorkspace();
   const [searchParams] = useSearchParams();
   const urlPlate = searchParams.get('plate');
   const urlPoliceReport = searchParams.get('policeReportNo');
@@ -18,6 +18,39 @@ export const AccidentReportView: React.FC = () => {
     const s = (val || '').trim();
     return s && s !== '—' && s !== '-' ? s : '';
   };
+
+  const customerPlates = useMemo(() => {
+    const seen = new Set<string>();
+    const list: { plateNo: string; agreementNo: string; status: string }[] = [];
+    for (const agr of agreementResults) {
+      const p = sanitizePlate((agr as any).vehicle?.plateNo || (agr as any).plateNo);
+      if (p && !seen.has(p.toLowerCase())) {
+        seen.add(p.toLowerCase());
+        list.push({
+          plateNo: p,
+          agreementNo: agr.agreementNo || '',
+          status: agr.agreementStatus || '',
+        });
+      }
+    }
+    return list;
+  }, [agreementResults]);
+
+  const [isPlateDropdownOpen, setIsPlateDropdownOpen] = useState(false);
+  const plateDropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (plateDropdownRef.current && !plateDropdownRef.current.contains(e.target as Node)) {
+        setIsPlateDropdownOpen(false);
+      }
+    };
+    if (isPlateDropdownOpen) {
+      document.addEventListener('mousedown', handleOutside);
+    }
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [isPlateDropdownOpen]);
+
   const defaultPlate =
     sanitizePlate(urlPlate) ||
     sanitizePlate(activeRental?.vehicle?.plateNo) ||
@@ -152,21 +185,88 @@ export const AccidentReportView: React.FC = () => {
             <option value="policeReportNo">Police Report No</option>
             <option value="customerId">Customer ID</option>
           </select>
-          <div className="relative">
+          <div className="relative" ref={plateDropdownRef}>
             <Search className="w-3 h-3 text-slate-400 absolute left-2 top-2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onFocus={() => {
+                if (searchBy === 'plateNo' && customerPlates.length > 0) {
+                  setIsPlateDropdownOpen(true);
+                }
+              }}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                if (searchBy === 'plateNo' && customerPlates.length > 0) {
+                  setIsPlateDropdownOpen(true);
+                }
+              }}
               placeholder={
                 searchBy === 'policeReportNo'
                   ? 'Police report no'
                   : searchBy === 'customerId'
                   ? 'Customer ID'
+                  : customerPlates.length > 0
+                  ? 'Select or type plate'
                   : 'Plate number'
               }
-              className="pl-7 pr-3 py-1 bg-slate-50 border border-slate-300 rounded text-xs focus:ring-1 focus:ring-blue-500 font-mono w-44"
+              className={`pl-7 ${searchBy === 'plateNo' && customerPlates.length > 0 ? 'pr-7' : 'pr-3'} py-1 bg-slate-50 border border-slate-300 rounded text-xs focus:ring-1 focus:ring-blue-500 font-mono w-48`}
             />
+            {searchBy === 'plateNo' && customerPlates.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setIsPlateDropdownOpen((v) => !v)}
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                title="Select customer rental plate"
+              >
+                <ChevronDown className={`w-3 h-3 transition-transform ${isPlateDropdownOpen ? 'rotate-180' : ''}`} />
+              </button>
+            )}
+            {searchBy === 'plateNo' && isPlateDropdownOpen && customerPlates.length > 0 && (() => {
+              const q = searchQuery.trim().toLowerCase();
+              const isExact = customerPlates.some((item) => item.plateNo.toLowerCase() === q);
+              const filtered =
+                !q || isExact
+                  ? customerPlates
+                  : customerPlates.filter(
+                      (item) =>
+                        item.plateNo.toLowerCase().includes(q) ||
+                        item.agreementNo.toLowerCase().includes(q)
+                    );
+              if (filtered.length === 0) return null;
+              return (
+                <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg z-30 max-h-52 overflow-y-auto divide-y divide-slate-100">
+                  {filtered.map((item) => (
+                    <button
+                      key={item.plateNo}
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery(item.plateNo);
+                        setIsPlateDropdownOpen(false);
+                        fetchAccident(item.plateNo, 'plateNo');
+                      }}
+                      className="w-full text-left px-2.5 py-1.5 hover:bg-blue-50/70 transition-colors cursor-pointer flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-mono font-bold text-slate-800 text-[11px] truncate">
+                          {item.plateNo}
+                        </div>
+                        {item.agreementNo && (
+                          <div className="font-mono text-[9px] text-slate-400 truncate">
+                            {item.agreementNo}
+                          </div>
+                        )}
+                      </div>
+                      {item.status && (
+                        <span className="shrink-0 text-[9px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                          {item.status}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              );
+            })()}
           </div>
           <button
             type="submit"
@@ -191,7 +291,7 @@ export const AccidentReportView: React.FC = () => {
             <div className="flex flex-wrap items-center justify-between border-b border-slate-200 pb-2 gap-2">
               <div className="flex items-center space-x-2">
                 <span className="font-mono font-bold text-slate-900 text-sm">
-                  Incident #{accidentRecord.id}
+                  Incident {accidentRecord.id}
                 </span>
                 {getFaultBadge(accidentRecord.whosFaultName || accidentRecord.faultName, accidentRecord.calcDetail)}
               </div>
@@ -207,7 +307,7 @@ export const AccidentReportView: React.FC = () => {
                 <strong className="text-slate-800 font-mono">
                   {accidentRecord.vehicle?.plateNo ||
                     accidentRecord.plateNo ||
-                    (searchBy === 'plateNo' && searchQuery ? searchQuery : accidentRecord.vehicleId ? `#${accidentRecord.vehicleId}` : '—')}
+                    (searchBy === 'plateNo' && searchQuery ? searchQuery : accidentRecord.vehicleId ? String(accidentRecord.vehicleId) : '—')}
                 </strong>
               </div>
               <div>

@@ -35,7 +35,7 @@ const isAgreementOpen = (item: AgreementItem): boolean =>
   (item.agreementStatus || '').trim().toLowerCase() === 'open';
 
 const getAgreementLabel = (item: AgreementItem): string =>
-  item.agreementNo || item.bookingNo || `#${item.id}`;
+  item.agreementNo || item.bookingNo || String(item.id);
 
 const getVehicleTitle = (item: AgreementItem): string => {
   const makeModel = [item.vehicle?.make, item.vehicle?.model].filter(Boolean).join(' ').trim();

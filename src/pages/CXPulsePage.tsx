@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   UserPlus,
@@ -11,7 +11,13 @@ import {
   Copy,
   Check,
   Globe,
+  RefreshCw,
+  Eye,
+  X,
+  Star,
   ChevronDown,
+  ListTodo,
+  Phone,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import {
@@ -19,6 +25,7 @@ import {
   CXPulseTicketType,
   CXPulseTicketPriority,
   CXPulseTicketSummary,
+  CXPulseTicketDetails,
 } from '../services/apiService';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -68,10 +75,10 @@ export const CXPulsePage: React.FC = () => {
     .trim()
     .slice(0, 100);
 
-  // Active tab: 'create' | 'status' | 'portal' (2 APIs from AGMC Interface - CXPulseV2 + Portal)
-  const [activeTab, setActiveTab] = useState<'create' | 'status' | 'portal'>('create');
+  // 4 Tabs covering all 4 APIs from CXPulse Integration API (BRAC / Genesys) + CXPulse Portal
+  const [activeTab, setActiveTab] = useState<'create' | 'open' | 'lookup' | 'portal'>('create');
 
-  // Create Ticket Form State (exact CXPulse V2 request body parameters)
+  // 1. Raise a Ticket State (POST /api/integration/v1/tickets)
   const [subject, setSubject] = useState('');
   const [type, setType] = useState<CXPulseTicketType>('Complaint');
   const [priority, setPriority] = useState<CXPulseTicketPriority>('medium');
@@ -90,15 +97,45 @@ export const CXPulsePage: React.FC = () => {
     data?: CXPulseTicketSummary;
   } | null>(null);
 
-  // Ticket Status Lookup State (GET /tickets/{ticketNumber})
+  // 2. Open Tickets by Customer Phone State (GET /api/integration/v1/tickets?customerPhone=...)
+  const [openPhoneQuery, setOpenPhoneQuery] = useState('');
+  const [searchedPhone, setSearchedPhone] = useState('');
+  const [openTickets, setOpenTickets] = useState<CXPulseTicketSummary[]>([]);
+  const [isLoadingOpenTickets, setIsLoadingOpenTickets] = useState(false);
+  const [openTicketsError, setOpenTicketsError] = useState<string | null>(null);
+
+  // Slide-over Drawer for Ticket Details (GET /api/integration/v1/tickets/{ticketNumber}/details)
+  const [drawerTicketNo, setDrawerTicketNo] = useState<string | null>(null);
+  const [isLoadingDrawer, setIsLoadingDrawer] = useState(false);
+  const [drawerResult, setDrawerResult] = useState<{
+    success: boolean;
+    message?: string;
+    data?: CXPulseTicketDetails;
+  } | null>(null);
+
+  // 3 & 4. Track Ticket State (GET /tickets/{ticketNumber}/details + fallback GET /tickets/{ticketNumber})
   const [lookupTicketId, setLookupTicketId] = useState('');
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [isFetchingStatus, setIsFetchingStatus] = useState(false);
   const [statusResult, setStatusResult] = useState<{
     success: boolean;
     message?: string;
-    data?: CXPulseTicketSummary;
+    data?: CXPulseTicketDetails;
   } | null>(null);
+  const [isLookupDropdownOpen, setIsLookupDropdownOpen] = useState(false);
+  const lookupDropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (lookupDropdownRef.current && !lookupDropdownRef.current.contains(e.target as Node)) {
+        setIsLookupDropdownOpen(false);
+      }
+    };
+    if (isLookupDropdownOpen) {
+      document.addEventListener('mousedown', handleOutside);
+    }
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [isLookupDropdownOpen]);
 
   // Copy feedback state
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -118,7 +155,9 @@ export const CXPulsePage: React.FC = () => {
   useEffect(() => {
     setCustomerName(sanitizeCustomerValue(customer.name));
     setCustomerEmail(sanitizeCustomerValue(customer.email));
-    setCustomerPhone(sanitizeCustomerValue(customer.mobile));
+    const cleanPhone = sanitizeCustomerValue(customer.mobile);
+    setCustomerPhone(cleanPhone);
+    setOpenPhoneQuery(cleanPhone);
   }, [customer.name, customer.email, customer.mobile]);
 
   useEffect(() => {
@@ -127,8 +166,44 @@ export const CXPulsePage: React.FC = () => {
     }
   }, [urlExternalRef]);
 
-  // Fetch Ticket Status (GET /api/integration/v1/tickets/{ticketNumber})
-  const fetchTicketStatus = useCallback(async (ticketNumber: string) => {
+  const activeCustomerPhone = sanitizeCustomerValue(customer.mobile);
+  const hasLookupPhone = activeCustomerPhone.replace(/\D/g, '').length >= 7;
+
+  // Fetch open tickets by customer phone
+  const fetchOpenTickets = useCallback(async (phone: string) => {
+    const cleanPhone = phone.trim();
+    if (cleanPhone.replace(/\D/g, '').length < 7) {
+      setOpenTickets([]);
+      setOpenTicketsError('Phone number must contain at least 7 digits.');
+      return;
+    }
+
+    setSearchedPhone(cleanPhone);
+    setIsLoadingOpenTickets(true);
+    setOpenTicketsError(null);
+    const res = await apiService.getCXPulseOpenTicketsByPhone(cleanPhone);
+    setIsLoadingOpenTickets(false);
+
+    if (res.success) {
+      setOpenTickets(res.data || []);
+    } else {
+      setOpenTickets([]);
+      setOpenTicketsError(res.error || 'Failed to load open tickets');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (hasLookupPhone) {
+      fetchOpenTickets(activeCustomerPhone);
+    } else {
+      setSearchedPhone('');
+      setOpenTickets([]);
+      setOpenTicketsError(null);
+    }
+  }, [activeCustomerPhone, hasLookupPhone, fetchOpenTickets]);
+
+  // Fetch full ticket details into Track Ticket tab (with fallback to basic status)
+  const fetchTicketDetails = useCallback(async (ticketNumber: string) => {
     const cleanId = ticketNumber.trim();
     if (!cleanId) {
       setLookupError('Please fill out this field.');
@@ -140,23 +215,56 @@ export const CXPulsePage: React.FC = () => {
     setIsFetchingStatus(true);
     setStatusResult(null);
 
-    const res = await apiService.getCXPulseTicketStatus(cleanId);
+    const detailsRes = await apiService.getCXPulseTicketDetails(cleanId);
+    if (detailsRes.success && detailsRes.data) {
+      setIsFetchingStatus(false);
+      setStatusResult({ success: true, data: detailsRes.data });
+      return;
+    }
+
+    const statusRes = await apiService.getCXPulseTicketStatus(cleanId);
     setIsFetchingStatus(false);
 
-    if (res.success && res.data) {
-      setStatusResult({
-        success: true,
-        data: res.data,
-      });
+    if (statusRes.success && statusRes.data) {
+      setStatusResult({ success: true, data: statusRes.data });
     } else {
       setStatusResult({
         success: false,
-        message: res.error || `Could not find ticket ${cleanId}`,
+        message: detailsRes.error || statusRes.error || `Could not find ticket ${cleanId}`,
       });
     }
   }, []);
 
-  // Handle Create Ticket Submission (POST /api/integration/v1/tickets)
+  // Open slide-over drawer with full ticket details
+  const openTicketDetailsDrawer = useCallback(async (ticketNumber: string) => {
+    const cleanId = ticketNumber.trim();
+    if (!cleanId) return;
+
+    setDrawerTicketNo(cleanId);
+    setIsLoadingDrawer(true);
+    setDrawerResult(null);
+
+    const detailsRes = await apiService.getCXPulseTicketDetails(cleanId);
+    if (detailsRes.success && detailsRes.data) {
+      setIsLoadingDrawer(false);
+      setDrawerResult({ success: true, data: detailsRes.data });
+      return;
+    }
+
+    const statusRes = await apiService.getCXPulseTicketStatus(cleanId);
+    setIsLoadingDrawer(false);
+
+    if (statusRes.success && statusRes.data) {
+      setDrawerResult({ success: true, data: statusRes.data });
+    } else {
+      setDrawerResult({
+        success: false,
+        message: detailsRes.error || statusRes.error || `Could not find ticket ${cleanId}`,
+      });
+    }
+  }, []);
+
+  // Handle Raise Ticket Submission
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const errors: { [key: string]: string } = {};
@@ -185,7 +293,6 @@ export const CXPulsePage: React.FC = () => {
 
     const res = await apiService.createCXPulseTicket({
       subject: cleanSubject,
-      company: 'BRAC',
       type,
       priority,
       description: description.trim() || undefined,
@@ -201,29 +308,37 @@ export const CXPulsePage: React.FC = () => {
       const tNum = res.data.ticketNumber || '';
       setCreateResult({
         success: true,
-        message: tNum ? `Ticket ${tNum}` : 'Ticket created',
+        message: tNum ? `Ticket ${tNum}` : 'Created',
         ticketNumber: tNum,
         data: res.data,
       });
       if (tNum) {
         setLookupTicketId(tNum);
       }
-      // Prepare a fresh externalRef for any subsequent ticket unless pinned by URL param
       if (!urlExternalRef) {
         setExternalRef(generateExternalRef());
+      }
+      const phoneForRefresh = customerPhone.trim() || activeCustomerPhone;
+      if (phoneForRefresh.replace(/\D/g, '').length >= 7) {
+        fetchOpenTickets(phoneForRefresh);
       }
     } else {
       setCreateResult({
         success: false,
-        message: res.error || 'Failed to create ticket in CXPulse.',
+        message: res.error || 'Failed to create ticket.',
         data: res.data,
       });
     }
   };
 
+  const handleOpenPhoneSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await fetchOpenTickets(openPhoneQuery);
+  };
+
   const handleStatusLookup = async (e: React.FormEvent) => {
     e.preventDefault();
-    await fetchTicketStatus(lookupTicketId);
+    await fetchTicketDetails(lookupTicketId);
   };
 
   const handleResetForm = () => {
@@ -291,7 +406,411 @@ export const CXPulsePage: React.FC = () => {
       createResult
   );
 
-  const statusData = statusResult?.success ? statusResult.data : undefined;
+  const detailData = statusResult?.success ? statusResult.data : undefined;
+
+  const renderTicketDetailsTable = (data: CXPulseTicketDetails, compact = false) => (
+    <div className="border border-slate-200 rounded-lg overflow-hidden">
+      <div className="overflow-x-auto">
+        <table className="w-full text-left border-collapse text-xs">
+          <tbody className="divide-y divide-slate-100 bg-white">
+            {compact ? (
+              <>
+                <tr>
+                  <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 w-36 whitespace-nowrap">
+                    Status
+                  </th>
+                  <td className="py-2 px-3">
+                    <span
+                      className={`inline-block font-semibold px-2 py-0.5 rounded border text-[11px] ${getStatusBadgeClass(
+                        data.status
+                      )}`}
+                    >
+                      {data.status || '—'}
+                    </span>
+                  </td>
+                </tr>
+                <tr>
+                  <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    Subject
+                  </th>
+                  <td className="py-2 px-3 font-semibold text-slate-800">{data.subject || '—'}</td>
+                </tr>
+                <tr>
+                  <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    Type
+                  </th>
+                  <td className="py-2 px-3 text-slate-800">{data.type || '—'}</td>
+                </tr>
+                <tr>
+                  <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    Priority
+                  </th>
+                  <td className="py-2 px-3">
+                    <span
+                      className={`inline-block font-semibold px-2 py-0.5 rounded border text-[11px] capitalize ${getPriorityBadgeClass(
+                        data.priority
+                      )}`}
+                    >
+                      {data.priority || '—'}
+                    </span>
+                  </td>
+                </tr>
+                <tr>
+                  <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    Department
+                  </th>
+                  <td className="py-2 px-3 text-slate-800">{data.department || '—'}</td>
+                </tr>
+                {data.category && (
+                  <tr>
+                    <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                      Category
+                    </th>
+                    <td className="py-2 px-3 text-slate-800">{data.category}</td>
+                  </tr>
+                )}
+                {data.direction && (
+                  <tr>
+                    <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                      Direction
+                    </th>
+                    <td className="py-2 px-3 text-slate-800">{data.direction}</td>
+                  </tr>
+                )}
+                {data.escalationLevel !== undefined && (
+                  <tr>
+                    <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                      Escalation Level
+                    </th>
+                    <td className="py-2 px-3 font-semibold text-amber-700">
+                      Level {data.escalationLevel}
+                    </td>
+                  </tr>
+                )}
+                <tr>
+                  <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    SLA
+                  </th>
+                  <td className="py-2 px-3">
+                    <span
+                      className={`font-semibold ${
+                        data.slaBreached === undefined
+                          ? 'text-slate-600'
+                          : data.slaBreached
+                          ? 'text-rose-600'
+                          : 'text-emerald-600'
+                      }`}
+                    >
+                      {data.slaBreached === undefined
+                        ? '—'
+                        : data.slaBreached
+                        ? 'Breached'
+                        : 'On Target'}
+                    </span>
+                    {data.slaDueAt && (
+                      <span className="text-slate-500 ml-2">
+                        (Due: {formatDateTime(data.slaDueAt)})
+                      </span>
+                    )}
+                  </td>
+                </tr>
+                {data.source && (
+                  <tr>
+                    <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                      Source
+                    </th>
+                    <td className="py-2 px-3 text-slate-800">{data.source}</td>
+                  </tr>
+                )}
+                {data.externalRef && (
+                  <tr>
+                    <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                      External Ref
+                    </th>
+                    <td className="py-2 px-3 font-mono text-slate-800">{data.externalRef}</td>
+                  </tr>
+                )}
+                {(data.customerName || data.customerPhone || data.customerEmail) && (
+                  <tr>
+                    <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 align-top whitespace-nowrap">
+                      Customer
+                    </th>
+                    <td className="py-2 px-3 text-slate-800 space-y-0.5">
+                      {data.customerName && <div className="font-medium">{data.customerName}</div>}
+                      {data.customerPhone && (
+                        <div className="font-mono text-slate-600">{data.customerPhone}</div>
+                      )}
+                      {data.customerEmail && (
+                        <div className="text-slate-600">{data.customerEmail}</div>
+                      )}
+                    </td>
+                  </tr>
+                )}
+                <tr>
+                  <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    Created
+                  </th>
+                  <td className="py-2 px-3 text-slate-700">{formatDateTime(data.createdAt)}</td>
+                </tr>
+                {data.closedAt && (
+                  <tr>
+                    <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                      Closed
+                    </th>
+                    <td className="py-2 px-3 text-slate-700">{formatDateTime(data.closedAt)}</td>
+                  </tr>
+                )}
+                {data.description && (
+                  <tr>
+                    <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 align-top whitespace-nowrap">
+                      Description
+                    </th>
+                    <td className="py-2 px-3 text-slate-700 whitespace-pre-wrap leading-relaxed">
+                      {data.description}
+                    </td>
+                  </tr>
+                )}
+                {data.resolution && (
+                  <tr>
+                    <th className="py-2 px-3 bg-emerald-50/70 font-semibold text-emerald-700 align-top whitespace-nowrap">
+                      Resolution
+                    </th>
+                    <td className="py-2 px-3 bg-emerald-50/30 text-emerald-900 whitespace-pre-wrap leading-relaxed">
+                      {data.resolution}
+                    </td>
+                  </tr>
+                )}
+                {data.satisfactionRating !== undefined && (
+                  <tr>
+                    <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                      Satisfaction
+                    </th>
+                    <td className="py-2 px-3 text-slate-800">
+                      <span className="inline-flex items-center space-x-1 font-semibold">
+                        <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
+                        <span>{data.satisfactionRating}/5</span>
+                      </span>
+                      {data.satisfactionComment && (
+                        <p className="text-slate-600 mt-0.5">{data.satisfactionComment}</p>
+                      )}
+                    </td>
+                  </tr>
+                )}
+              </>
+            ) : (
+              <>
+                <tr>
+                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 w-36 whitespace-nowrap">
+                    Ticket Number
+                  </th>
+                  <td className="py-2.5 px-3.5">
+                    <div className="flex items-center space-x-1.5">
+                      <span className="font-mono font-bold text-blue-700">
+                        {data.ticketNumber || lookupTicketId}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(data.ticketNumber || lookupTicketId, 'cxp-detail-ticket')}
+                        className="p-0.5 text-slate-400 hover:text-blue-600 rounded transition-colors cursor-pointer"
+                        title="Copy ticket number"
+                      >
+                        {copiedKey === 'cxp-detail-ticket' ? (
+                          <Check className="w-3 h-3 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-3 h-3" />
+                        )}
+                      </button>
+                    </div>
+                  </td>
+                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 w-36 whitespace-nowrap">
+                    Status
+                  </th>
+                  <td className="py-2.5 px-3.5">
+                    <span
+                      className={`inline-block font-semibold px-2 py-0.5 rounded border text-[11px] ${getStatusBadgeClass(
+                        data.status
+                      )}`}
+                    >
+                      {data.status || '—'}
+                    </span>
+                  </td>
+                </tr>
+
+                {data.subject && (
+                  <tr>
+                    <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                      Subject
+                    </th>
+                    <td className="py-2.5 px-3.5 font-semibold text-slate-800" colSpan={3}>
+                      {data.subject}
+                    </td>
+                  </tr>
+                )}
+
+                <tr>
+                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    Type
+                  </th>
+                  <td className="py-2.5 px-3.5 text-slate-800">{data.type || '—'}</td>
+                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    Priority
+                  </th>
+                  <td className="py-2.5 px-3.5">
+                    <span
+                      className={`inline-block font-semibold px-2 py-0.5 rounded border text-[11px] capitalize ${getPriorityBadgeClass(
+                        data.priority
+                      )}`}
+                    >
+                      {data.priority || '—'}
+                    </span>
+                  </td>
+                </tr>
+
+                <tr>
+                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    Department
+                  </th>
+                  <td className="py-2.5 px-3.5 text-slate-800">{data.department || '—'}</td>
+                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    Category
+                  </th>
+                  <td className="py-2.5 px-3.5 text-slate-800">{data.category || '—'}</td>
+                </tr>
+
+                {(data.direction || data.escalationLevel !== undefined) && (
+                  <tr>
+                    <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                      Direction
+                    </th>
+                    <td className="py-2.5 px-3.5 text-slate-800">{data.direction || '—'}</td>
+                    <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                      Escalation Level
+                    </th>
+                    <td className="py-2.5 px-3.5 font-semibold text-amber-700">
+                      {data.escalationLevel !== undefined ? `Level ${data.escalationLevel}` : '—'}
+                    </td>
+                  </tr>
+                )}
+
+                <tr>
+                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    SLA Status
+                  </th>
+                  <td className="py-2.5 px-3.5">
+                    <span
+                      className={`font-semibold ${
+                        data.slaBreached === undefined
+                          ? 'text-slate-600'
+                          : data.slaBreached
+                          ? 'text-rose-600'
+                          : 'text-emerald-600'
+                      }`}
+                    >
+                      {data.slaBreached === undefined
+                        ? '—'
+                        : data.slaBreached
+                        ? 'Breached'
+                        : 'On Target'}
+                    </span>
+                  </td>
+                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    SLA Due
+                  </th>
+                  <td className="py-2.5 px-3.5 text-slate-800">{formatDateTime(data.slaDueAt)}</td>
+                </tr>
+
+                {(data.source || data.externalRef) && (
+                  <tr>
+                    <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                      Source
+                    </th>
+                    <td className="py-2.5 px-3.5 text-slate-800">{data.source || '—'}</td>
+                    <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                      External Ref
+                    </th>
+                    <td className="py-2.5 px-3.5 font-mono text-slate-800">
+                      {data.externalRef || '—'}
+                    </td>
+                  </tr>
+                )}
+
+                {(data.customerName || data.customerPhone || data.customerEmail) && (
+                  <tr>
+                    <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                      Customer
+                    </th>
+                    <td className="py-2.5 px-3.5 text-slate-800">
+                      {[data.customerName, data.customerPhone].filter(Boolean).join(' • ') || '—'}
+                    </td>
+                    <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                      Customer Email
+                    </th>
+                    <td className="py-2.5 px-3.5 text-slate-800">{data.customerEmail || '—'}</td>
+                  </tr>
+                )}
+
+                <tr>
+                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    Created
+                  </th>
+                  <td className="py-2.5 px-3.5 text-slate-700">{formatDateTime(data.createdAt)}</td>
+                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    Closed
+                  </th>
+                  <td className="py-2.5 px-3.5 text-slate-700">{formatDateTime(data.closedAt)}</td>
+                </tr>
+
+                {data.description && (
+                  <tr>
+                    <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 align-top whitespace-nowrap">
+                      Description
+                    </th>
+                    <td
+                      className="py-2.5 px-3.5 text-slate-700 whitespace-pre-wrap leading-relaxed"
+                      colSpan={3}
+                    >
+                      {data.description}
+                    </td>
+                  </tr>
+                )}
+
+                {data.resolution && (
+                  <tr>
+                    <th className="py-2.5 px-3.5 bg-emerald-50/70 font-semibold text-emerald-700 align-top whitespace-nowrap">
+                      Resolution
+                    </th>
+                    <td
+                      className="py-2.5 px-3.5 bg-emerald-50/30 text-emerald-900 whitespace-pre-wrap leading-relaxed"
+                      colSpan={3}
+                    >
+                      {data.resolution}
+                    </td>
+                  </tr>
+                )}
+
+                {data.satisfactionRating !== undefined && (
+                  <tr>
+                    <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                      Satisfaction
+                    </th>
+                    <td className="py-2.5 px-3.5 text-slate-800" colSpan={3}>
+                      <span className="inline-flex items-center space-x-1 font-semibold">
+                        <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
+                        <span>{data.satisfactionRating}/5</span>
+                      </span>
+                      {data.satisfactionComment && (
+                        <span className="text-slate-600 ml-2">— {data.satisfactionComment}</span>
+                      )}
+                    </td>
+                  </tr>
+                )}
+              </>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
 
   return (
     <div className="flex-1 w-full h-full bg-[#f4f6f9] p-3 flex flex-col overflow-hidden select-text">
@@ -309,20 +828,38 @@ export const CXPulsePage: React.FC = () => {
               }`}
             >
               <UserPlus className="w-3.5 h-3.5" />
-              <span>Create Ticket</span>
+              <span>Raise Ticket</span>
             </button>
 
             <button
               type="button"
-              onClick={() => setActiveTab('status')}
+              onClick={() => setActiveTab('open')}
               className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
-                activeTab === 'status'
+                activeTab === 'open'
+                  ? 'bg-white text-blue-600 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <ListTodo className="w-3.5 h-3.5" />
+              <span>Open Tickets</span>
+              {searchedPhone && (
+                <span className="ml-0.5 px-1.5 py-0.2 bg-blue-100 text-blue-700 rounded-full text-[10px] font-bold">
+                  {openTickets.length}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('lookup')}
+              className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+                activeTab === 'lookup'
                   ? 'bg-white text-blue-600 shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <Search className="w-3.5 h-3.5" />
-              <span>Ticket Status</span>
+              <span>Track Ticket</span>
             </button>
 
             <button
@@ -349,7 +886,7 @@ export const CXPulsePage: React.FC = () => {
           </div>
         </div>
 
-        {/* TAB 1: Create Ticket */}
+        {/* TAB 1: Raise a Ticket (POST /api/integration/v1/tickets) */}
         {activeTab === 'create' && (
           <form onSubmit={handleCreateSubmit} noValidate className="flex-1 min-h-0 flex flex-col">
             <div className="flex-1 min-h-0 overflow-y-auto p-5 flex flex-col space-y-4">
@@ -475,20 +1012,20 @@ export const CXPulsePage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => {
-                          setActiveTab('status');
-                          fetchTicketStatus(createResult.ticketNumber!);
+                          setActiveTab('lookup');
+                          fetchTicketDetails(createResult.ticketNumber!);
                         }}
                         className="px-2.5 py-1 rounded-md bg-white hover:bg-emerald-100 text-emerald-700 border border-emerald-300 text-xs font-semibold transition-all cursor-pointer"
                       >
-                        Check Status
+                        View Details
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleCopy(createResult.ticketNumber!, 'created-ticket')}
+                        onClick={() => handleCopy(createResult.ticketNumber!, 'cxp-created-ticket')}
                         className="p-1.5 rounded-md bg-white hover:bg-emerald-100 text-emerald-700 border border-emerald-300 transition-all cursor-pointer"
                         title="Copy ticket number"
                       >
-                        {copiedKey === 'created-ticket' ? (
+                        {copiedKey === 'cxp-created-ticket' ? (
                           <Check className="w-3.5 h-3.5 text-emerald-600" />
                         ) : (
                           <Copy className="w-3.5 h-3.5 text-emerald-600" />
@@ -525,7 +1062,7 @@ export const CXPulsePage: React.FC = () => {
                 ) : (
                   <>
                     <UserPlus className="w-3.5 h-3.5" />
-                    <span>Create Ticket</span>
+                    <span>Raise Ticket</span>
                   </>
                 )}
               </button>
@@ -533,14 +1070,241 @@ export const CXPulsePage: React.FC = () => {
           </form>
         )}
 
-        {/* TAB 2: Ticket Status (GET /api/integration/v1/tickets/{ticketNumber}) */}
-        {activeTab === 'status' && (
-          <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4">
+        {/* TAB 2: Open Tickets by Customer Phone (GET /api/integration/v1/tickets?customerPhone=...) */}
+        {activeTab === 'open' && (
+          <div className="flex-1 min-h-0 flex flex-col overflow-hidden relative">
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                <div className="flex items-center space-x-2">
+                  <h3 className="text-xs font-bold text-slate-800">Customer Open Tickets</h3>
+                  {searchedPhone && (
+                    <span className="text-[11px] font-mono text-slate-500 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md">
+                      {searchedPhone}
+                    </span>
+                  )}
+                </div>
+                <form onSubmit={handleOpenPhoneSearch} className="flex items-center space-x-1.5">
+                  <div className="relative">
+                    <Phone className="w-3 h-3 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={openPhoneQuery}
+                      onChange={(e) => setOpenPhoneQuery(e.target.value)}
+                      placeholder="Customer phone"
+                      className="pl-7 pr-2.5 py-1.5 bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 rounded-lg text-xs font-mono w-44 focus:outline-hidden focus:ring-2 focus:ring-blue-100"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={isLoadingOpenTickets}
+                    className="flex items-center space-x-1 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 px-3 py-1.5 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${isLoadingOpenTickets ? 'animate-spin' : ''}`} />
+                    <span>{isLoadingOpenTickets ? 'Loading...' : 'Search'}</span>
+                  </button>
+                </form>
+              </div>
+
+              {!searchedPhone && !openTicketsError ? (
+                <div className="border border-slate-200 rounded-lg p-6 text-center text-xs text-slate-500">
+                  Enter a customer phone number (at least 7 digits) to view open tickets.
+                </div>
+              ) : isLoadingOpenTickets ? (
+                <div className="border border-slate-200 rounded-lg p-6 text-center text-xs text-slate-500">
+                  Loading...
+                </div>
+              ) : openTicketsError ? (
+                <div className="text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3.5 py-2.5 flex items-center space-x-2">
+                  <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
+                  <span>{openTicketsError}</span>
+                </div>
+              ) : openTickets.length === 0 ? (
+                <div className="border border-slate-200 rounded-lg p-6 text-center text-xs text-slate-500">
+                  No open tickets found for <span className="font-mono font-semibold">{searchedPhone}</span>.
+                </div>
+              ) : (
+                <div className="border border-slate-200 rounded-lg overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500">
+                          <th className="py-2.5 px-3.5 whitespace-nowrap">Ticket No.</th>
+                          <th className="py-2.5 px-3.5">Subject</th>
+                          <th className="py-2.5 px-3.5 whitespace-nowrap">Type</th>
+                          <th className="py-2.5 px-3.5 whitespace-nowrap">Status</th>
+                          <th className="py-2.5 px-3.5 whitespace-nowrap">Priority</th>
+                          <th className="py-2.5 px-3.5 whitespace-nowrap">Department</th>
+                          <th className="py-2.5 px-3.5 whitespace-nowrap">SLA</th>
+                          <th className="py-2.5 px-3.5 whitespace-nowrap">Created</th>
+                          <th className="py-2.5 px-3.5 whitespace-nowrap text-right">Details</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 bg-white">
+                        {openTickets.map((t) => {
+                          const isSelected = drawerTicketNo === t.ticketNumber;
+                          return (
+                            <tr
+                              key={t.ticketNumber}
+                              onClick={() => openTicketDetailsDrawer(t.ticketNumber)}
+                              className={`transition-colors cursor-pointer ${
+                                isSelected ? 'bg-blue-50/70' : 'hover:bg-slate-50'
+                              }`}
+                            >
+                              <td className="py-2.5 px-3.5 whitespace-nowrap">
+                                <div className="flex items-center space-x-1.5">
+                                  <span className="font-mono font-bold text-blue-700">
+                                    {t.ticketNumber}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleCopy(t.ticketNumber, `cxp-row-${t.ticketNumber}`);
+                                    }}
+                                    className="p-0.5 text-slate-400 hover:text-blue-600 rounded transition-colors cursor-pointer"
+                                    title="Copy ticket number"
+                                  >
+                                    {copiedKey === `cxp-row-${t.ticketNumber}` ? (
+                                      <Check className="w-3 h-3 text-emerald-600" />
+                                    ) : (
+                                      <Copy className="w-3 h-3" />
+                                    )}
+                                  </button>
+                                </div>
+                              </td>
+                              <td className="py-2.5 px-3.5 text-slate-800 font-medium max-w-[280px] truncate">
+                                {t.subject || '—'}
+                              </td>
+                              <td className="py-2.5 px-3.5 whitespace-nowrap text-slate-600">
+                                {t.type || '—'}
+                              </td>
+                              <td className="py-2.5 px-3.5 whitespace-nowrap">
+                                <span
+                                  className={`inline-block font-semibold px-2 py-0.5 rounded border text-[11px] ${getStatusBadgeClass(
+                                    t.status
+                                  )}`}
+                                >
+                                  {t.status || '—'}
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-3.5 whitespace-nowrap">
+                                <span
+                                  className={`inline-block font-semibold px-2 py-0.5 rounded border text-[11px] capitalize ${getPriorityBadgeClass(
+                                    t.priority
+                                  )}`}
+                                >
+                                  {t.priority || '—'}
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-3.5 whitespace-nowrap text-slate-700">
+                                {t.department || '—'}
+                              </td>
+                              <td className="py-2.5 px-3.5 whitespace-nowrap">
+                                <span
+                                  className={`font-semibold ${
+                                    t.slaBreached === undefined
+                                      ? 'text-slate-500'
+                                      : t.slaBreached
+                                      ? 'text-rose-600'
+                                      : 'text-emerald-600'
+                                  }`}
+                                >
+                                  {t.slaBreached === undefined
+                                    ? '—'
+                                    : t.slaBreached
+                                    ? 'Breached'
+                                    : 'On Target'}
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-3.5 whitespace-nowrap text-slate-500">
+                                {formatDateTime(t.createdAt)}
+                              </td>
+                              <td className="py-2.5 px-3.5 whitespace-nowrap text-right">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openTicketDetailsDrawer(t.ticketNumber);
+                                  }}
+                                  className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:border-blue-300 hover:text-blue-700 text-slate-600 text-[11px] font-semibold transition-colors cursor-pointer"
+                                >
+                                  <Eye className="w-3 h-3" />
+                                  <span>View</span>
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Slide-Over Ticket Details Drawer */}
+            {drawerTicketNo && (
+              <div className="fixed inset-0 z-50 flex justify-end">
+                <div
+                  className="fixed inset-0 bg-slate-900/25 backdrop-blur-[1px]"
+                  onClick={() => setDrawerTicketNo(null)}
+                />
+                <div className="relative w-full max-w-lg h-full bg-white shadow-2xl border-l border-slate-200 flex flex-col animate-fade-in">
+                  <div className="px-4 h-12 border-b border-slate-200 bg-slate-50/80 flex items-center justify-between shrink-0">
+                    <div className="flex items-center space-x-2 min-w-0">
+                      <span className="text-xs font-bold text-slate-800">Ticket Details</span>
+                      <span className="font-mono text-xs font-bold text-blue-700 truncate">
+                        {drawerTicketNo}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(drawerTicketNo, 'cxp-drawer-ticket')}
+                        className="p-1 text-slate-400 hover:text-blue-600 rounded transition-colors cursor-pointer"
+                        title="Copy ticket number"
+                      >
+                        {copiedKey === 'cxp-drawer-ticket' ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setDrawerTicketNo(null)}
+                      className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 rounded-lg transition-colors cursor-pointer"
+                      title="Close"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="flex-1 min-h-0 overflow-y-auto p-4">
+                    {isLoadingDrawer ? (
+                      <p className="text-xs text-slate-500">Loading...</p>
+                    ) : drawerResult?.success && drawerResult.data ? (
+                      renderTicketDetailsTable(drawerResult.data, true)
+                    ) : (
+                      <div className="text-xs text-rose-600 font-medium flex items-center space-x-2 bg-rose-50 border border-rose-200 rounded-lg p-3">
+                        <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
+                        <span>{drawerResult?.message || 'Unable to load ticket details.'}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 3: Track Ticket (GET /tickets/{ticketNumber}/details + GET /tickets/{ticketNumber}) */}
+        {activeTab === 'lookup' && (
+          <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4">
             <form
               onSubmit={handleStatusLookup}
               className="flex flex-col sm:flex-row sm:items-end gap-2.5 pb-4 border-b border-slate-100"
             >
-              <div className="flex-1 max-w-md">
+              <div className="flex-1 max-w-md" ref={lookupDropdownRef}>
                 <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                   Ticket Number <span className="text-rose-500">*</span>
                 </label>
@@ -550,17 +1314,76 @@ export const CXPulsePage: React.FC = () => {
                     type="text"
                     required
                     value={lookupTicketId}
+                    onFocus={() => openTickets.length > 0 && setIsLookupDropdownOpen(true)}
                     onChange={(e) => {
                       setLookupTicketId(e.target.value);
+                      if (openTickets.length > 0) setIsLookupDropdownOpen(true);
                       if (lookupError) setLookupError(null);
                     }}
-                    placeholder="Ticket number"
-                    className={`w-full text-xs pl-9 pr-3 py-2 bg-white border rounded-lg font-mono transition-all focus:outline-hidden ${
+                    placeholder={openTickets.length > 0 ? 'Select or type ticket number' : 'Ticket number'}
+                    className={`w-full text-xs pl-9 ${openTickets.length > 0 ? 'pr-8' : 'pr-3'} py-2 bg-white border rounded-lg font-mono transition-all focus:outline-hidden ${
                       lookupError
                         ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
                         : 'border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100'
                     }`}
                   />
+                  {openTickets.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setIsLookupDropdownOpen((v) => !v)}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                      title="Select from open tickets"
+                    >
+                      <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isLookupDropdownOpen ? 'rotate-180' : ''}`} />
+                    </button>
+                  )}
+
+                  {isLookupDropdownOpen && openTickets.length > 0 && (() => {
+                    const q = lookupTicketId.trim().toLowerCase();
+                    const isExactExisting = openTickets.some((t) => t.ticketNumber.toLowerCase() === q);
+                    const filtered = !q || isExactExisting
+                      ? openTickets
+                      : openTickets.filter(
+                          (t) =>
+                            t.ticketNumber.toLowerCase().includes(q) ||
+                            (t.subject || '').toLowerCase().includes(q)
+                        );
+                    if (filtered.length === 0) return null;
+                    return (
+                      <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg z-30 max-h-60 overflow-y-auto divide-y divide-slate-100">
+                        {filtered.map((t) => (
+                          <button
+                            key={t.ticketNumber}
+                            type="button"
+                            onClick={() => {
+                              setLookupTicketId(t.ticketNumber);
+                              setIsLookupDropdownOpen(false);
+                              fetchTicketDetails(t.ticketNumber);
+                            }}
+                            className="w-full text-left px-3 py-2 hover:bg-blue-50/70 transition-colors cursor-pointer flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <div className="font-mono font-bold text-blue-700 text-xs">
+                                {t.ticketNumber}
+                              </div>
+                              {t.subject && (
+                                <div className="text-[10px] text-slate-500 truncate mt-0.5">
+                                  {t.subject}
+                                </div>
+                              )}
+                            </div>
+                            <span
+                              className={`shrink-0 font-semibold px-1.5 py-0.5 rounded border text-[10px] ${getStatusBadgeClass(
+                                t.status
+                              )}`}
+                            >
+                              {t.status || 'Open'}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
               <button
@@ -573,7 +1396,7 @@ export const CXPulsePage: React.FC = () => {
                 ) : (
                   <>
                     <Search className="w-3.5 h-3.5" />
-                    <span>Check Status</span>
+                    <span>Search</span>
                   </>
                 )}
               </button>
@@ -582,96 +1405,19 @@ export const CXPulsePage: React.FC = () => {
             {isFetchingStatus ? (
               <p className="text-xs text-slate-500">Loading...</p>
             ) : statusResult ? (
-              statusData ? (
-                <div className="border border-slate-200 rounded-lg overflow-hidden">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse text-xs">
-                      <thead>
-                        <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500">
-                          <th className="py-2.5 px-3.5 whitespace-nowrap">Ticket #</th>
-                          <th className="py-2.5 px-3.5 whitespace-nowrap">Status</th>
-                          <th className="py-2.5 px-3.5 whitespace-nowrap">Priority</th>
-                          <th className="py-2.5 px-3.5 whitespace-nowrap">Department</th>
-                          <th className="py-2.5 px-3.5 whitespace-nowrap">SLA</th>
-                          <th className="py-2.5 px-3.5 whitespace-nowrap">SLA Due</th>
-                          <th className="py-2.5 px-3.5 whitespace-nowrap">Created</th>
-                          <th className="py-2.5 px-3.5 whitespace-nowrap">Closed</th>
-                        </tr>
-                      </thead>
-                      <tbody className="bg-white">
-                        <tr>
-                          <td className="py-3 px-3.5 whitespace-nowrap">
-                            <div className="flex items-center space-x-1.5">
-                              <span className="font-mono font-bold text-blue-700">
-                                {statusData.ticketNumber || lookupTicketId}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleCopy(statusData.ticketNumber || lookupTicketId, 'status-ticket')
-                                }
-                                className="p-0.5 text-slate-400 hover:text-blue-600 rounded transition-colors cursor-pointer"
-                                title="Copy ticket number"
-                              >
-                                {copiedKey === 'status-ticket' ? (
-                                  <Check className="w-3 h-3 text-emerald-600" />
-                                ) : (
-                                  <Copy className="w-3 h-3" />
-                                )}
-                              </button>
-                            </div>
-                          </td>
-                          <td className="py-3 px-3.5 whitespace-nowrap">
-                            <span
-                              className={`inline-block font-semibold px-2 py-0.5 rounded border text-[11px] ${getStatusBadgeClass(
-                                statusData.status
-                              )}`}
-                            >
-                              {statusData.status || '—'}
-                            </span>
-                          </td>
-                          <td className="py-3 px-3.5 whitespace-nowrap">
-                            <span
-                              className={`inline-block font-semibold px-2 py-0.5 rounded border text-[11px] capitalize ${getPriorityBadgeClass(
-                                statusData.priority
-                              )}`}
-                            >
-                              {statusData.priority || '—'}
-                            </span>
-                          </td>
-                          <td className="py-3 px-3.5 whitespace-nowrap text-slate-800">
-                            {statusData.department || '—'}
-                          </td>
-                          <td className="py-3 px-3.5 whitespace-nowrap">
-                            <span
-                              className={`font-semibold ${
-                                statusData.slaBreached === undefined
-                                  ? 'text-slate-500'
-                                  : statusData.slaBreached
-                                  ? 'text-rose-600'
-                                  : 'text-emerald-600'
-                              }`}
-                            >
-                              {statusData.slaBreached === undefined
-                                ? '—'
-                                : statusData.slaBreached
-                                ? 'Breached'
-                                : 'On Target'}
-                            </span>
-                          </td>
-                          <td className="py-3 px-3.5 whitespace-nowrap text-slate-600">
-                            {formatDateTime(statusData.slaDueAt)}
-                          </td>
-                          <td className="py-3 px-3.5 whitespace-nowrap text-slate-600">
-                            {formatDateTime(statusData.createdAt)}
-                          </td>
-                          <td className="py-3 px-3.5 whitespace-nowrap text-slate-600">
-                            {formatDateTime(statusData.closedAt)}
-                          </td>
-                        </tr>
-                      </tbody>
-                    </table>
+              detailData ? (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-bold text-slate-800">Ticket Details</h3>
+                    <button
+                      type="button"
+                      onClick={() => setStatusResult(null)}
+                      className="text-xs text-slate-400 hover:text-slate-700 px-2 py-0.5 rounded hover:bg-slate-100 transition-colors cursor-pointer"
+                    >
+                      Clear
+                    </button>
                   </div>
+                  {renderTicketDetailsTable(detailData, false)}
                 </div>
               ) : (
                 <div className="text-xs text-rose-600 font-medium flex items-center space-x-2 bg-rose-50 border border-rose-200 rounded-lg p-3">
@@ -681,17 +1427,17 @@ export const CXPulsePage: React.FC = () => {
               )
             ) : (
               <p className="text-xs text-slate-400">
-                Enter a ticket number to check its current status.
+                Search any open or closed ticket by ticket number to view full details.
               </p>
             )}
           </div>
         )}
 
-        {/* TAB 3: CXPulse Portal Iframe */}
+        {/* TAB 4: CXPulse Portal Iframe */}
         <div className={`flex-1 min-h-0 flex flex-col ${activeTab === 'portal' ? '' : 'hidden'}`}>
           <iframe
             src={iframeUrl}
-            title="CX Pulse"
+            title="CXPulse"
             className="w-full h-full flex-1 border-0"
           />
         </div>

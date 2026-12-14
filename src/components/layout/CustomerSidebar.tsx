@@ -341,25 +341,34 @@ export const CustomerSidebar: React.FC = () => {
               </div>
 
               <div className="space-y-1 text-[11px]">
-                <div className="flex justify-between items-center gap-2 py-1 border-b border-slate-100/80 min-w-0">
-                  <span className="text-slate-400 shrink-0 text-[10px]">Mobile</span>
-                  <span className="font-semibold text-slate-800 font-mono truncate">{displayMobile}</span>
-                </div>
-                <div className="flex justify-between items-center gap-2 py-1 border-b border-slate-100/80 min-w-0">
-                  <span className="text-slate-400 shrink-0 text-[10px]">Email</span>
-                  <span className="font-medium text-slate-800 truncate">{displayEmail}</span>
-                </div>
+                {displayMobile !== '—' && (
+                  <div className="flex justify-between items-center gap-2 py-1 border-b border-slate-100/80 min-w-0">
+                    <span className="text-slate-400 shrink-0 text-[10px]">Mobile</span>
+                    <span className="font-semibold text-slate-800 font-mono truncate">{displayMobile}</span>
+                  </div>
+                )}
+                {displayEmail !== '—' && (
+                  <div className="flex justify-between items-center gap-2 py-1 border-b border-slate-100/80 min-w-0">
+                    <span className="text-slate-400 shrink-0 text-[10px]">Email</span>
+                    <span className="font-medium text-slate-800 truncate">{displayEmail}</span>
+                  </div>
+                )}
                 {customer.nationality && (
                   <div className="flex justify-between items-center gap-2 py-1 border-b border-slate-100/80 min-w-0">
                     <span className="text-slate-400 shrink-0 text-[10px]">Nationality</span>
                     <span className="font-medium text-slate-800 truncate">{customer.nationality}</span>
                   </div>
                 )}
-                {(customer.dateOfBirth || customer.gender) && (
+                {(formatDob(customer.dateOfBirth) !== '—' || formatGender(customer.gender) !== '—') && (
                   <div className="flex justify-between items-center gap-2 py-1 border-b border-slate-100/80 min-w-0">
                     <span className="text-slate-400 shrink-0 text-[10px]">DOB / Gender</span>
                     <span className="font-medium text-slate-800 truncate">
-                      {formatDob(customer.dateOfBirth)} • {formatGender(customer.gender)}
+                      {[
+                        formatDob(customer.dateOfBirth) !== '—' ? formatDob(customer.dateOfBirth) : '',
+                        formatGender(customer.gender) !== '—' ? formatGender(customer.gender) : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' • ')}
                     </span>
                   </div>
                 )}
@@ -443,10 +452,10 @@ export const CustomerSidebar: React.FC = () => {
 
           {/* Core Profile Fields */}
           <div className="space-y-1 text-[11px]">
-            <div className="flex justify-between items-center gap-2 py-1 border-b border-slate-100/80 group min-w-0">
-              <span className="text-slate-400 select-none shrink-0 text-[10px]">Customer ID</span>
-              <div className="flex items-center justify-end space-x-1 min-w-0 flex-1">
-                {customer.id && customer.id !== '—' && (
+            {customer.id && customer.id !== '—' && (
+              <div className="flex justify-between items-center gap-2 py-1 border-b border-slate-100/80 group min-w-0">
+                <span className="text-slate-400 select-none shrink-0 text-[10px]">Customer ID</span>
+                <div className="flex items-center justify-end space-x-1 min-w-0 flex-1">
                   <button
                     type="button"
                     onClick={() => copyToClipboard(customer.id, 'id')}
@@ -459,21 +468,21 @@ export const CustomerSidebar: React.FC = () => {
                       <Copy className="w-2.5 h-2.5" />
                     )}
                   </button>
-                )}
-                <span
-                  onClick={() => copyToClipboard(customer.id, 'id')}
-                  className="font-semibold text-slate-800 font-mono truncate select-text cursor-pointer hover:text-blue-600 transition-colors"
-                  title={`${customer.id} (Click to copy)`}
-                >
-                  {customer.id || '—'}
-                </span>
+                  <span
+                    onClick={() => copyToClipboard(customer.id, 'id')}
+                    className="font-semibold text-slate-800 font-mono truncate select-text cursor-pointer hover:text-blue-600 transition-colors"
+                    title={`${customer.id} (Click to copy)`}
+                  >
+                    {customer.id}
+                  </span>
+                </div>
               </div>
-            </div>
+            )}
 
-            <div className="flex justify-between items-center gap-2 py-1 border-b border-slate-100/80 group min-w-0">
-              <span className="text-slate-400 select-none shrink-0 text-[10px]">Mobile</span>
-              <div className="flex items-center justify-end space-x-1 min-w-0 flex-1">
-                {displayMobile && displayMobile !== '—' && (
+            {displayMobile && displayMobile !== '—' && (
+              <div className="flex justify-between items-center gap-2 py-1 border-b border-slate-100/80 group min-w-0">
+                <span className="text-slate-400 select-none shrink-0 text-[10px]">Mobile</span>
+                <div className="flex items-center justify-end space-x-1 min-w-0 flex-1">
                   <button
                     type="button"
                     onClick={() => copyToClipboard(displayMobile, 'mobile')}
@@ -486,21 +495,21 @@ export const CustomerSidebar: React.FC = () => {
                       <Copy className="w-2.5 h-2.5" />
                     )}
                   </button>
-                )}
-                <span
-                  onClick={() => copyToClipboard(displayMobile, 'mobile')}
-                  className="font-semibold text-slate-800 font-mono truncate select-text cursor-pointer hover:text-blue-600 transition-colors"
-                  title={`${displayMobile} (Click to copy)`}
-                >
-                  {displayMobile}
-                </span>
+                  <span
+                    onClick={() => copyToClipboard(displayMobile, 'mobile')}
+                    className="font-semibold text-slate-800 font-mono truncate select-text cursor-pointer hover:text-blue-600 transition-colors"
+                    title={`${displayMobile} (Click to copy)`}
+                  >
+                    {displayMobile}
+                  </span>
+                </div>
               </div>
-            </div>
+            )}
 
-            <div className="flex justify-between items-center gap-2 py-1 border-b border-slate-100/80 group min-w-0">
-              <span className="text-slate-400 select-none shrink-0 text-[10px]">Email</span>
-              <div className="flex items-center justify-end space-x-1 min-w-0 flex-1">
-                {displayEmail && displayEmail !== '—' && (
+            {displayEmail && displayEmail !== '—' && (
+              <div className="flex justify-between items-center gap-2 py-1 border-b border-slate-100/80 group min-w-0">
+                <span className="text-slate-400 select-none shrink-0 text-[10px]">Email</span>
+                <div className="flex items-center justify-end space-x-1 min-w-0 flex-1">
                   <button
                     type="button"
                     onClick={() => copyToClipboard(displayEmail, 'email')}
@@ -513,69 +522,91 @@ export const CustomerSidebar: React.FC = () => {
                       <Copy className="w-2.5 h-2.5" />
                     )}
                   </button>
-                )}
-                <span
-                  onClick={() => copyToClipboard(displayEmail, 'email')}
-                  className="font-medium text-slate-800 truncate select-text cursor-pointer hover:text-blue-600 transition-colors"
-                  title={`${displayEmail} (Click to copy)`}
-                >
-                  {displayEmail}
-                </span>
-              </div>
-            </div>
-
-            <div className="flex justify-between items-center gap-2 py-1 border-b border-slate-100/80 min-w-0">
-              <span className="text-slate-400 select-none shrink-0 text-[10px]">Category</span>
-              <span className="font-medium text-slate-800 truncate select-text">
-                {formatCategory(customer.contactCategory)}
-              </span>
-            </div>
-
-            <div className="flex justify-between items-center gap-2 py-1 border-b border-slate-100/80 group min-w-0">
-              <span className="text-slate-400 select-none shrink-0 text-[10px]">Location</span>
-              <div className="flex items-center justify-end space-x-1 min-w-0 flex-1">
-                {customer.locationName && (
-                  <button
-                    type="button"
-                    onClick={() => copyToClipboard(customer.locationName || '', 'loc')}
-                    className="hidden group-hover:inline-flex p-0.5 text-slate-400 hover:text-blue-600 cursor-pointer shrink-0"
-                    title="Copy Location"
+                  <span
+                    onClick={() => copyToClipboard(displayEmail, 'email')}
+                    className="font-medium text-slate-800 truncate select-text cursor-pointer hover:text-blue-600 transition-colors"
+                    title={`${displayEmail} (Click to copy)`}
                   >
-                    {copiedField === 'loc' ? (
-                      <Check className="w-2.5 h-2.5 text-emerald-600" />
-                    ) : (
-                      <Copy className="w-2.5 h-2.5" />
-                    )}
-                  </button>
-                )}
-                <span
-                  onClick={() => copyToClipboard(customer.locationName || (customer.locationId ? `ID ${customer.locationId}` : ''), 'loc')}
-                  className="font-medium text-slate-800 truncate select-text cursor-pointer hover:text-blue-600 transition-colors"
-                  title={`${customer.locationName || (customer.locationId ? `ID ${customer.locationId}` : '—')} (Click to copy)`}
-                >
-                  {customer.locationName || (customer.locationId ? `#${customer.locationId}` : '—')}
-                </span>
+                    {displayEmail}
+                  </span>
+                </div>
               </div>
-            </div>
+            )}
 
-            <div className="grid grid-cols-2 gap-2 py-1 border-b border-slate-100/80">
-              <div className="min-w-0">
-                <span className="text-slate-400 block text-[9px] select-none">Nationality</span>
-                <span className="font-medium text-slate-800 truncate block select-text">
-                  {customer.nationality || '—'}
+            {formatCategory(customer.contactCategory) !== '—' && (
+              <div className="flex justify-between items-center gap-2 py-1 border-b border-slate-100/80 min-w-0">
+                <span className="text-slate-400 select-none shrink-0 text-[10px]">Category</span>
+                <span className="font-medium text-slate-800 truncate select-text">
+                  {formatCategory(customer.contactCategory)}
                 </span>
               </div>
-              <div className="text-right min-w-0">
-                <span className="text-slate-400 block text-[9px] select-none">DOB / Gender</span>
-                <span className="font-medium text-slate-800 truncate block select-text">
-                  {formatDob(customer.dateOfBirth)} • {formatGender(customer.gender)}
-                </span>
-              </div>
-            </div>
+            )}
 
-            <div className="flex justify-between items-center gap-2 py-1 border-b border-slate-100/80">
-              <span className="text-slate-400 select-none text-[10px]">Identity Docs</span>
-              {docsCount > 0 ? (
+            {(customer.locationName || customer.locationId) && (
+              <div className="flex justify-between items-center gap-2 py-1 border-b border-slate-100/80 group min-w-0">
+                <span className="text-slate-400 select-none shrink-0 text-[10px]">Location</span>
+                <div className="flex items-center justify-end space-x-1 min-w-0 flex-1">
+                  {customer.locationName && (
+                    <button
+                      type="button"
+                      onClick={() => copyToClipboard(customer.locationName || '', 'loc')}
+                      className="hidden group-hover:inline-flex p-0.5 text-slate-400 hover:text-blue-600 cursor-pointer shrink-0"
+                      title="Copy Location"
+                    >
+                      {copiedField === 'loc' ? (
+                        <Check className="w-2.5 h-2.5 text-emerald-600" />
+                      ) : (
+                        <Copy className="w-2.5 h-2.5" />
+                      )}
+                    </button>
+                  )}
+                  <span
+                    onClick={() => copyToClipboard(customer.locationName || (customer.locationId ? `ID ${customer.locationId}` : ''), 'loc')}
+                    className="font-medium text-slate-800 truncate select-text cursor-pointer hover:text-blue-600 transition-colors"
+                    title={`${customer.locationName || `ID ${customer.locationId}`} (Click to copy)`}
+                  >
+                    {customer.locationName || String(customer.locationId)}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {(() => {
+              const dobVal = formatDob(customer.dateOfBirth);
+              const genderVal = formatGender(customer.gender);
+              const dobGenderText = [
+                dobVal !== '—' ? dobVal : '',
+                genderVal !== '—' ? genderVal : '',
+              ]
+                .filter(Boolean)
+                .join(' • ');
+              const hasNat = Boolean(customer.nationality && customer.nationality !== '—');
+              if (!hasNat && !dobGenderText) return null;
+              return (
+                <div className={`grid ${hasNat && dobGenderText ? 'grid-cols-2' : 'grid-cols-1'} gap-2 py-1 border-b border-slate-100/80`}>
+                  {hasNat && (
+                    <div className="min-w-0">
+                      <span className="text-slate-400 block text-[9px] select-none">Nationality</span>
+                      <span className="font-medium text-slate-800 truncate block select-text">
+                        {customer.nationality}
+                      </span>
+                    </div>
+                  )}
+                  {dobGenderText && (
+                    <div className={`${hasNat ? 'text-right' : ''} min-w-0`}>
+                      <span className="text-slate-400 block text-[9px] select-none">DOB / Gender</span>
+                      <span className="font-medium text-slate-800 truncate block select-text">
+                        {dobGenderText}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
+            {docsCount > 0 && (
+              <div className="flex justify-between items-center gap-2 py-1 border-b border-slate-100/80">
+                <span className="text-slate-400 select-none text-[10px]">Identity Docs</span>
                 <button
                   type="button"
                   onClick={() => setIsDocDrawerOpen(true)}
@@ -585,19 +616,17 @@ export const CustomerSidebar: React.FC = () => {
                   <span>{docsCount} {docsCount === 1 ? 'Doc' : 'Docs'}</span>
                   <ExternalLink className="w-3 h-3 text-blue-600" />
                 </button>
-              ) : (
-                <span className="text-[11px] font-medium text-slate-500">No docs</span>
-              )}
-            </div>
+              </div>
+            )}
 
             {/* Address */}
-            <div className="py-1 border-b border-slate-100/80 group">
-              <div className="flex items-center justify-between text-slate-400 text-[9px]">
-                <div className="flex items-center space-x-1 select-none">
-                  <MapPin className="w-2.5 h-2.5 shrink-0" />
-                  <span>Address</span>
-                </div>
-                {formattedAddress && formattedAddress !== '—' && (
+            {formattedAddress && formattedAddress !== '—' && (
+              <div className="py-1 border-b border-slate-100/80 group">
+                <div className="flex items-center justify-between text-slate-400 text-[9px]">
+                  <div className="flex items-center space-x-1 select-none">
+                    <MapPin className="w-2.5 h-2.5 shrink-0" />
+                    <span>Address</span>
+                  </div>
                   <button
                     type="button"
                     onClick={() => copyToClipboard(formattedAddress, 'addr')}
@@ -610,27 +639,27 @@ export const CustomerSidebar: React.FC = () => {
                       <Copy className="w-2.5 h-2.5" />
                     )}
                   </button>
-                )}
+                </div>
+                <p
+                  onClick={() => copyToClipboard(formattedAddress, 'addr')}
+                  className="text-[11px] font-medium text-slate-700 leading-snug break-words mt-0.5 select-text cursor-pointer hover:text-blue-600 transition-colors"
+                  title={`${formattedAddress} (Click to copy)`}
+                >
+                  {formattedAddress}
+                </p>
               </div>
-              <p
-                onClick={() => copyToClipboard(formattedAddress, 'addr')}
-                className="text-[11px] font-medium text-slate-700 leading-snug break-words mt-0.5 select-text cursor-pointer hover:text-blue-600 transition-colors"
-                title={`${formattedAddress || 'No address on file'} (Click to copy)`}
-              >
-                {formattedAddress || '—'}
-              </p>
-            </div>
+            )}
 
             {/* Contact Cards */}
-            <div className="py-1 border-b border-slate-100/80">
-              <div className="flex items-center justify-between text-slate-400 text-[9px] mb-1">
-                <span className="flex items-center space-x-1">
-                  <CreditCard className="w-2.5 h-2.5 shrink-0" />
-                  <span>Saved Cards</span>
-                </span>
-                <span className="font-semibold text-slate-500">{cards.length}</span>
-              </div>
-              {cards.length > 0 ? (
+            {cards.length > 0 && (
+              <div className="py-1 border-b border-slate-100/80">
+                <div className="flex items-center justify-between text-slate-400 text-[9px] mb-1">
+                  <span className="flex items-center space-x-1">
+                    <CreditCard className="w-2.5 h-2.5 shrink-0" />
+                    <span>Saved Cards</span>
+                  </span>
+                  <span className="font-semibold text-slate-500">{cards.length}</span>
+                </div>
                 <div className="space-y-1">
                   {cards.map((card, idx) => (
                     <div
@@ -653,10 +682,8 @@ export const CustomerSidebar: React.FC = () => {
                     </div>
                   ))}
                 </div>
-              ) : (
-                <span className="text-[10px] text-slate-400">No cards on file</span>
-              )}
-            </div>
+              </div>
+            )}
 
             {/* Rentals */}
             {customer.activeRentalNo && (

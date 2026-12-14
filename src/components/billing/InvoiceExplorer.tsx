@@ -154,7 +154,7 @@ export const InvoiceExplorer: React.FC = () => {
             <div className="bg-white p-2 rounded border border-slate-200">
               <span className="text-slate-400 block text-[9px] uppercase">Agreement Ref</span>
               <span className="font-mono font-bold text-slate-800 text-xs">
-                {invoice.agreementId ? `#${invoice.agreementId}` : '—'}
+                {invoice.agreementId ? String(invoice.agreementId) : '—'}
               </span>
             </div>
           </div>

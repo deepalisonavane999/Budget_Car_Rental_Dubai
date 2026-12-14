@@ -75,16 +75,17 @@ export const NavigationTabs: React.FC = () => {
     { id: 'cx-pulse', label: 'CX Pulse', icon: Activity, existingOnly: false },
     { id: 'funnel-flow', label: 'Funnel Flow', icon: GitFork, existingOnly: false },
   ];
-  const hideRentalsForEmptyExisting =
-    customerMode === 'existing' && !isLoadingCustomer && agreementResults.length === 0;
+  const hideRentals =
+    customerMode === 'idle' ||
+    (customerMode === 'existing' && !isLoadingCustomer && agreementResults.length === 0);
   const isPendingRedirect =
     (customerMode === 'new' && ['rentals', 'billing', 'operations'].includes(activeNavTab)) ||
-    (customerMode === 'existing' && agreementResults.length === 0 && activeNavTab === 'rentals');
+    (hideRentals && activeNavTab === 'rentals');
   const tabs = isLoadingCustomer || isPendingRedirect
     ? []
     : allTabs.filter((t) => {
         if (customerMode === 'new' && t.existingOnly) return false;
-        if (hideRentalsForEmptyExisting && t.id === 'rentals') return false;
+        if (hideRentals && t.id === 'rentals') return false;
         return true;
       });
 

@@ -26,7 +26,27 @@ export default async function handler(req, res) {
     }
 
     const cleanPath = targetPath.replace(/^\/+/, '');
-    const targetUrl = `https://cxpulse.agmcgroup.ae/${cleanPath}`;
+
+    // Forward all query parameters except internal rewrite 'path' (e.g. ?customerPhone=...)
+    const forwardParams = new URLSearchParams();
+    if (req.query && Object.keys(req.query).length > 0) {
+      for (const [key, val] of Object.entries(req.query)) {
+        if (key === 'path' || val === undefined) continue;
+        if (Array.isArray(val)) {
+          val.forEach((v) => forwardParams.append(key, String(v)));
+        } else {
+          forwardParams.append(key, String(val));
+        }
+      }
+    } else if (req.url && req.url.includes('?')) {
+      const parsed = new URL(req.url, 'http://localhost');
+      parsed.searchParams.forEach((val, key) => {
+        if (key !== 'path') forwardParams.append(key, val);
+      });
+    }
+
+    const qs = forwardParams.toString();
+    const targetUrl = `https://cxpulse.agmcgroup.ae/${cleanPath}${qs ? `?${qs}` : ''}`;
 
     // Clean headers: remove Origin & Referer, spoof Host & User-Agent (matches vite.config.ts local proxy)
     const headers = {

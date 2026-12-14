@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { Search, Receipt, Car } from 'lucide-react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { Search, Receipt, Car, ChevronDown } from 'lucide-react';
+import { useWorkspace } from '../../context/WorkspaceContext';
 import { apiService, TollQueryResult } from '../../services/apiService';
 
 interface TollsLookupViewProps {
@@ -7,14 +8,46 @@ interface TollsLookupViewProps {
 }
 
 export const TollsLookupView: React.FC<TollsLookupViewProps> = ({ mode }) => {
+  const { agreementResults } = useWorkspace();
   const [plateQuery, setPlateQuery] = useState('');
   const [searchedPlate, setSearchedPlate] = useState('');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<TollQueryResult | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [isPlateDropdownOpen, setIsPlateDropdownOpen] = useState(false);
+  const plateDropdownRef = useRef<HTMLDivElement>(null);
 
   const isSalik = mode === 'salik';
   const title = isSalik ? 'Salik Tolls' : 'Darb Tolls';
+
+  const customerPlates = useMemo(() => {
+    const seen = new Set<string>();
+    const list: { plateNo: string; agreementNo: string; status: string }[] = [];
+    for (const agr of agreementResults) {
+      const p = ((agr as any).vehicle?.plateNo || (agr as any).plateNo || '').trim();
+      if (p && p !== '—' && p !== '-' && !seen.has(p.toLowerCase())) {
+        seen.add(p.toLowerCase());
+        list.push({
+          plateNo: p,
+          agreementNo: agr.agreementNo || '',
+          status: agr.agreementStatus || '',
+        });
+      }
+    }
+    return list;
+  }, [agreementResults]);
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (plateDropdownRef.current && !plateDropdownRef.current.contains(e.target as Node)) {
+        setIsPlateDropdownOpen(false);
+      }
+    };
+    if (isPlateDropdownOpen) {
+      document.addEventListener('mousedown', handleOutside);
+    }
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [isPlateDropdownOpen]);
 
   // Reset state when switching between Salik and Darb sub-tabs
   useEffect(() => {
@@ -22,11 +55,11 @@ export const TollsLookupView: React.FC<TollsLookupViewProps> = ({ mode }) => {
     setSearchedPlate('');
     setResult(null);
     setFeedback(null);
+    setIsPlateDropdownOpen(false);
   }, [mode]);
 
-  const handleSearch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = plateQuery.trim();
+  const executeLookup = async (plateVal: string) => {
+    const trimmed = plateVal.trim();
     if (!trimmed) return;
 
     setLoading(true);
@@ -54,6 +87,12 @@ export const TollsLookupView: React.FC<TollsLookupViewProps> = ({ mode }) => {
     }
   };
 
+  const handleSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsPlateDropdownOpen(false);
+    await executeLookup(plateQuery);
+  };
+
   const formatDateTime = (iso?: string | null) => {
     if (!iso) return '—';
     const [d, t] = iso.split('T');
@@ -79,15 +118,74 @@ export const TollsLookupView: React.FC<TollsLookupViewProps> = ({ mode }) => {
         </div>
 
         <form onSubmit={handleSearch} className="flex items-center space-x-1.5">
-          <div className="relative">
+          <div className="relative" ref={plateDropdownRef}>
             <Search className="w-3 h-3 text-slate-400 absolute left-2 top-2 pointer-events-none" />
             <input
               type="text"
               value={plateQuery}
-              onChange={(e) => setPlateQuery(e.target.value)}
-              placeholder="Plate number"
-              className="pl-7 pr-3 py-1 bg-slate-50 border border-slate-300 rounded text-xs focus:ring-1 focus:ring-blue-500 font-mono w-44"
+              onFocus={() => customerPlates.length > 0 && setIsPlateDropdownOpen(true)}
+              onChange={(e) => {
+                setPlateQuery(e.target.value);
+                if (customerPlates.length > 0) setIsPlateDropdownOpen(true);
+              }}
+              placeholder={customerPlates.length > 0 ? 'Select or type plate' : 'Plate number'}
+              className={`pl-7 ${customerPlates.length > 0 ? 'pr-7' : 'pr-3'} py-1 bg-slate-50 border border-slate-300 rounded text-xs focus:ring-1 focus:ring-blue-500 font-mono w-48`}
             />
+            {customerPlates.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setIsPlateDropdownOpen((v) => !v)}
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                title="Select customer rental plate"
+              >
+                <ChevronDown className={`w-3 h-3 transition-transform ${isPlateDropdownOpen ? 'rotate-180' : ''}`} />
+              </button>
+            )}
+            {isPlateDropdownOpen && customerPlates.length > 0 && (() => {
+              const q = plateQuery.trim().toLowerCase();
+              const isExact = customerPlates.some((item) => item.plateNo.toLowerCase() === q);
+              const filtered =
+                !q || isExact
+                  ? customerPlates
+                  : customerPlates.filter(
+                      (item) =>
+                        item.plateNo.toLowerCase().includes(q) ||
+                        item.agreementNo.toLowerCase().includes(q)
+                    );
+              if (filtered.length === 0) return null;
+              return (
+                <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg z-30 max-h-52 overflow-y-auto divide-y divide-slate-100">
+                  {filtered.map((item) => (
+                    <button
+                      key={item.plateNo}
+                      type="button"
+                      onClick={() => {
+                        setPlateQuery(item.plateNo);
+                        setIsPlateDropdownOpen(false);
+                        executeLookup(item.plateNo);
+                      }}
+                      className="w-full text-left px-2.5 py-1.5 hover:bg-blue-50/70 transition-colors cursor-pointer flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-mono font-bold text-slate-800 text-[11px] truncate">
+                          {item.plateNo}
+                        </div>
+                        {item.agreementNo && (
+                          <div className="font-mono text-[9px] text-slate-400 truncate">
+                            {item.agreementNo}
+                          </div>
+                        )}
+                      </div>
+                      {item.status && (
+                        <span className="shrink-0 text-[9px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                          {item.status}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              );
+            })()}
           </div>
           <button
             type="submit"

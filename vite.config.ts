@@ -35,6 +35,20 @@ export default defineConfig({
           });
         },
       },
+      '/funnelflow-api': {
+        target: 'https://funnelflow.agmcgroup.ae',
+        changeOrigin: true,
+        secure: false,
+        rewrite: (p) => p.replace(/^\/funnelflow-api/, ''),
+        configure: (proxy) => {
+          proxy.on('proxyReq', (proxyReq) => {
+            proxyReq.removeHeader('origin');
+            proxyReq.removeHeader('referer');
+            proxyReq.setHeader('Host', 'funnelflow.agmcgroup.ae');
+            proxyReq.setHeader('User-Agent', 'PostmanRuntime/7.39.0');
+          });
+        },
+      },
     },
   },
 });

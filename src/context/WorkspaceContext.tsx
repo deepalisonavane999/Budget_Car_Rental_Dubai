@@ -617,9 +617,11 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   }, [currentPath, searchParams, setSearchParams]);
 
-  // Route guard: New customers cannot view Rentals/Billing/Operations; existing customers with no agreements redirect from Rentals to Reservations
+  // Route guard: New customers cannot view Rentals/Billing/Operations; idle or existing customers with no agreements redirect from Rentals to Reservations
   useEffect(() => {
     if (customerMode === 'new' && ['rentals', 'billing', 'operations'].includes(currentPath)) {
+      navigate(`/reservations${location.search}`, { replace: true });
+    } else if (customerMode === 'idle' && !isLoadingCustomer && currentPath === 'rentals') {
       navigate(`/reservations${location.search}`, { replace: true });
     } else if (
       customerMode === 'existing' &&
@@ -900,6 +902,54 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     []
   );
 
+  const doesCustomerMatchQuery = useCallback(
+    (c: CustomerDetailResult, queryMobile?: string, queryEmail?: string): boolean => {
+      const strip00 = (d: string) => d.replace(/^00/, '');
+      const phoneMatches = (qMobile: string): boolean => {
+        const qNorm = strip00(qMobile.replace(/\D/g, ''));
+        if (!qNorm) return false;
+        const qLocal = qNorm.replace(/^0/, '');
+
+        const candidates = [
+          c.mobileNo,
+          (c as any).contactNo,
+          (c as any).contactNo2,
+          (c as any).phoneNo,
+        ].filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
+
+        return candidates.some((cand) => {
+          const cNorm = strip00(cand.replace(/\D/g, ''));
+          if (!cNorm) return false;
+          if (qNorm === cNorm) return true;
+
+          const cLocal = cNorm.replace(/^0/, '');
+          if (qLocal === cLocal) return true;
+          if (qLocal.length >= 9 && cLocal.endsWith(qLocal) && cLocal.length - qLocal.length <= 4) {
+            return true;
+          }
+          if (cLocal.length >= 9 && qLocal.endsWith(cLocal) && qLocal.length - cLocal.length <= 4) {
+            return true;
+          }
+          return false;
+        });
+      };
+
+      const emailMatches = (qEmail: string): boolean => {
+        const q = qEmail.trim().toLowerCase();
+        const cEmail = (c.email || '').trim().toLowerCase();
+        return Boolean(q && cEmail && cEmail === q);
+      };
+
+      if (queryMobile && queryEmail) {
+        return phoneMatches(queryMobile) || emailMatches(queryEmail);
+      }
+      if (queryMobile) return phoneMatches(queryMobile);
+      if (queryEmail) return emailMatches(queryEmail);
+      return true;
+    },
+    []
+  );
+
   const fetchCustomerData = useCallback(async () => {
     if (!urlMobile && !urlEmail) {
       return;
@@ -919,10 +969,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         email: urlEmail || undefined,
       });
 
-      if (custRes.success && custRes.result) {
+      if (
+        custRes.success &&
+        custRes.result &&
+        doesCustomerMatchQuery(custRes.result, urlMobile || undefined, urlEmail || undefined)
+      ) {
         await applyCustomerResultToState(custRes.result, urlMobile || undefined, urlEmail || undefined);
       } else {
-        // Customer not found in Speed -> enter New Customer mode with zero mock data
+        // Customer not found (or only a partial substring match from backend) -> enter New Customer mode
         applyNewCustomerState(urlMobile || undefined, urlEmail || undefined);
       }
     } catch {
@@ -934,7 +988,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     } finally {
       setIsLoadingCustomer(false);
     }
-  }, [urlMobile, urlEmail, applyCustomerResultToState, applyNewCustomerState]);
+  }, [urlMobile, urlEmail, doesCustomerMatchQuery, applyCustomerResultToState, applyNewCustomerState]);
 
   useEffect(() => {
     fetchCustomerData();
@@ -1367,7 +1421,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       plateNo: plateNo.trim(),
     });
     if (res.success && res.result) {
-      return { success: true, message: `Incident #${res.result.id} attached`, data: res.result };
+      return { success: true, message: `Incident ${res.result.id} attached`, data: res.result };
     }
     return { success: false, message: 'No prior incident found for vehicle' };
   };
@@ -1433,7 +1487,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
         return {
           success: true,
-          message: `Customer ${fullName || created.name || ''} created (#${created.id})`,
+          message: `Customer ${fullName || created.name || ''} created (ID: ${created.id})`,
           customerId: created.id,
         };
       }
@@ -1482,7 +1536,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return {
       success: true,
       message: createdId
-        ? `Customer ${fullName} created (#${createdId})`
+        ? `Customer ${fullName} created (ID: ${createdId})`
         : `Customer ${fullName} created successfully`,
       customerId: createdId,
     };
@@ -1593,7 +1647,15 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setIsLoadingCustomer(true);
     try {
       const custRes = await apiService.getCustomerDetail(searchParam);
-      if (custRes.success && custRes.result) {
+      if (
+        custRes.success &&
+        custRes.result &&
+        doesCustomerMatchQuery(
+          custRes.result,
+          isEmail ? undefined : trimmed,
+          isEmail ? trimmed : undefined
+        )
+      ) {
         const c: CustomerDetailResult = custRes.result;
         const fullName = [c.firstName, c.lastName].filter(Boolean).join(' ').trim();
         const fallbackCardName = c.contactCards?.find((card) => card.nameOnCard)?.nameOnCard?.trim();
@@ -2037,9 +2099,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
       let depositAmt = 0;
       let depositStatus = '—';
+      let depositVoucherNo = '';
       if (depositRes.success && depositRes.result?.items?.length) {
         const dep = depositRes.result.items[0];
-        depositAmt = Math.abs(dep.amountRemaining ?? dep.amount ?? dep.amountUsed ?? 0);
+        depositAmt = depositRes.result.items.reduce(
+          (sum, d) => sum + Math.abs(Number(d.amount ?? d.amountRemaining ?? d.amountUsed ?? 0)),
+          0
+        );
+        depositVoucherNo = dep.voucherNo || '';
         const rawStatus =
           dep.statusText ||
           (dep.statusName && dep.statusName !== 'NA' ? dep.statusName : '') ||
@@ -2107,7 +2174,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         agreementNo: trimmed,
         securityDeposit: depositAmt,
         refundStatus: depositStatus,
-        refundStatusSubtext: '',
+        refundStatusSubtext: depositVoucherNo,
         invoiceNo: invoiceVoucherNo,
         invoiceTotal: invoiceAmount,
         amountPaid: livePaidAmount,
