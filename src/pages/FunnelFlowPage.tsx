@@ -989,8 +989,8 @@ export const FunnelFlowPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Row 2: Routing & Vehicle Details */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 shrink-0">
+              {/* Row 2: Routing & Branch */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 shrink-0">
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                     Department
@@ -998,9 +998,8 @@ export const FunnelFlowPage: React.FC = () => {
                   <input
                     type="text"
                     value={department}
-                    onChange={(e) => setDepartment(e.target.value)}
-                    placeholder="Department"
-                    className="w-full text-xs px-3 py-2 bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg transition-all focus:outline-hidden"
+                    readOnly
+                    className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 text-slate-600 rounded-lg cursor-not-allowed focus:outline-hidden"
                   />
                 </div>
 
@@ -1064,19 +1063,6 @@ export const FunnelFlowPage: React.FC = () => {
                       </div>
                     )}
                   </div>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    Source
-                  </label>
-                  <input
-                    type="text"
-                    value={source}
-                    onChange={(e) => setSource(e.target.value)}
-                    placeholder="Source"
-                    className="w-full text-xs px-3 py-2 bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg transition-all focus:outline-hidden"
-                  />
                 </div>
               </div>
 
