@@ -87,15 +87,22 @@ export const OperationsPage: React.FC = () => {
           })}
         </div>
 
-        {/* Operations Content Area */}
-        {operationsSubTab === 'accidents' ? (
-          <AccidentReportView />
-        ) : operationsSubTab === 'traffic_fines' ? (
-          <TrafficFinesView />
-        ) : operationsSubTab === 'salik_tolls' ? (
-          <TollsLookupView mode="salik" />
-        ) : operationsSubTab === 'darb_tolls' ? (
-          <TollsLookupView mode="darb" />
+        {/* Operations Content Area — keep sub-tabs mounted per customer so searches persist across sub-tab switches */}
+        {['accidents', 'traffic_fines', 'salik_tolls', 'darb_tolls'].includes(operationsSubTab) ? (
+          <div key={customer.id && customer.id !== '—' ? customer.id : customer.mobile || 'none'}>
+            <div className={operationsSubTab === 'accidents' ? '' : 'hidden'}>
+              <AccidentReportView />
+            </div>
+            <div className={operationsSubTab === 'traffic_fines' ? '' : 'hidden'}>
+              <TrafficFinesView />
+            </div>
+            <div className={operationsSubTab === 'salik_tolls' ? '' : 'hidden'}>
+              <TollsLookupView mode="salik" />
+            </div>
+            <div className={operationsSubTab === 'darb_tolls' ? '' : 'hidden'}>
+              <TollsLookupView mode="darb" />
+            </div>
+          </div>
         ) : (
         <div className="bg-white border border-slate-200 rounded p-2 shadow-2xs space-y-1.5">
           {/* Header */}

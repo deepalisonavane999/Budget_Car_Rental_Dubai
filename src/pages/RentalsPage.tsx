@@ -180,20 +180,20 @@ export const RentalsPage: React.FC = () => {
             );
           })}
 
-        {/* 2. Previous Rentals (Non-Open agreements from GetAgreementByDifferentFilters) */}
-        <div className="bg-white border border-slate-200 rounded p-2.5 shadow-2xs">
-          <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
-            <div className="flex items-center space-x-2">
-              <h2 className="text-xs font-bold text-slate-900 tracking-tight">
-                Previous Rentals
-              </h2>
-              <span className="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0 rounded-full font-mono font-semibold">
-                {previousAgreements.length}
-              </span>
+        {/* 2. Previous Rentals (Non-Open agreements from GetAgreementByDifferentFilters) — hidden when none */}
+        {previousAgreements.length > 0 && (
+          <div className="bg-white border border-slate-200 rounded p-2.5 shadow-2xs">
+            <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
+              <div className="flex items-center space-x-2">
+                <h2 className="text-xs font-bold text-slate-900 tracking-tight">
+                  Previous Rentals
+                </h2>
+                <span className="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0 rounded-full font-mono font-semibold">
+                  {previousAgreements.length}
+                </span>
+              </div>
             </div>
-          </div>
 
-          {previousAgreements.length > 0 ? (
             <div className="divide-y divide-slate-100">
               {previousAgreements.map((item) => {
                 const agrLabel = getAgreementLabel(item);
@@ -209,7 +209,7 @@ export const RentalsPage: React.FC = () => {
                     key={item.id || agrLabel}
                     className="grid grid-cols-12 gap-2 items-center py-2 text-[11px]"
                   >
-                    {/* Agreement # & Status */}
+                    {/* Agreement & Status */}
                     <div className="col-span-3 flex items-center space-x-2 min-w-0">
                       <div className="w-8 h-8 bg-slate-50 border border-slate-200 rounded flex items-center justify-center shrink-0">
                         <Car className="w-4 h-4 text-slate-500" />
@@ -281,12 +281,8 @@ export const RentalsPage: React.FC = () => {
                 );
               })}
             </div>
-          ) : (
-            <div className="py-4 text-center text-slate-400 text-xs">
-              No previous rentals found.
-            </div>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Lower Area: Customer Communication Dock */}

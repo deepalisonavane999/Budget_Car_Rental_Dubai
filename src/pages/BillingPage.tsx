@@ -1523,29 +1523,20 @@ export const BillingPage: React.FC = () => {
                               if (agreementFilterNotice) setAgreementFilterNotice(null);
                             }}
                             placeholder="Agreement"
-                            className="pl-5 pr-2 py-0.5 bg-white border border-slate-300 rounded text-[10px] text-slate-700 font-mono focus:ring-1 focus:ring-blue-500 w-36"
+                            className="pl-5 pr-2 py-0.5 bg-white border border-slate-300 rounded text-[10px] text-slate-700 font-mono focus:ring-1 focus:ring-blue-500 w-32"
                             title="Exact Agreement Number"
                           />
                         </div>
-                      </div>
 
-                      <div className="flex items-center space-x-1.5">
-                        <div className="flex items-center space-x-1 text-[10px] text-slate-600 mr-1">
-                          <span className="font-medium">Rows:</span>
-                          <select
-                            value={pageSize}
-                            onChange={(e) => {
-                              setPageSize(Number(e.target.value));
-                              setCurrentPage(1);
-                            }}
-                            className="bg-white border border-slate-300 rounded px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
-                          >
-                            <option value={10}>10 / page</option>
-                            <option value={15}>15 / page</option>
-                            <option value={25}>25 / page</option>
-                            <option value={50}>50 / page</option>
-                          </select>
-                        </div>
+                        <button
+                          type="submit"
+                          disabled={isSearchingAgreement}
+                          className="px-2.5 py-0.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded text-[10px] font-semibold flex items-center space-x-1 transition-colors cursor-pointer shadow-2xs"
+                        >
+                          <Search className="w-2.5 h-2.5" />
+                          <span>Search</span>
+                        </button>
+
                         {(agreementCustomerId !== (customer.id && customer.id !== '—' ? customer.id : '') ||
                           agreementFromDate ||
                           agreementToDate ||
@@ -1562,14 +1553,23 @@ export const BillingPage: React.FC = () => {
                             <span>Reset</span>
                           </button>
                         )}
-                        <button
-                          type="submit"
-                          disabled={isSearchingAgreement}
-                          className="px-2.5 py-0.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded text-[10px] font-semibold flex items-center space-x-1 transition-colors cursor-pointer shadow-2xs"
+                      </div>
+
+                      <div className="flex items-center space-x-1 text-[10px] text-slate-600 ml-auto">
+                        <span className="font-medium">Rows:</span>
+                        <select
+                          value={pageSize}
+                          onChange={(e) => {
+                            setPageSize(Number(e.target.value));
+                            setCurrentPage(1);
+                          }}
+                          className="bg-white border border-slate-300 rounded px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
                         >
-                          <Search className="w-2.5 h-2.5" />
-                          <span>Search</span>
-                        </button>
+                          <option value={10}>10 / page</option>
+                          <option value={15}>15 / page</option>
+                          <option value={25}>25 / page</option>
+                          <option value={50}>50 / page</option>
+                        </select>
                       </div>
                     </form>
 

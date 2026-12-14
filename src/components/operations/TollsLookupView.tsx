@@ -7,13 +7,26 @@ interface TollsLookupViewProps {
   mode: 'salik' | 'darb';
 }
 
+interface CachedTollState {
+  customerKey: string;
+  plateQuery: string;
+  searchedPlate: string;
+  result: TollQueryResult | null;
+  feedback: string | null;
+}
+
+const tollLookupCache: Partial<Record<'salik' | 'darb', CachedTollState>> = {};
+
 export const TollsLookupView: React.FC<TollsLookupViewProps> = ({ mode }) => {
-  const { agreementResults } = useWorkspace();
-  const [plateQuery, setPlateQuery] = useState('');
-  const [searchedPlate, setSearchedPlate] = useState('');
+  const { customer, agreementResults } = useWorkspace();
+  const customerKey = customer.id && customer.id !== '—' ? customer.id : customer.mobile || 'none';
+  const cached = tollLookupCache[mode]?.customerKey === customerKey ? tollLookupCache[mode] : undefined;
+
+  const [plateQuery, setPlateQuery] = useState(cached?.plateQuery ?? '');
+  const [searchedPlate, setSearchedPlate] = useState(cached?.searchedPlate ?? '');
   const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<TollQueryResult | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [result, setResult] = useState<TollQueryResult | null>(cached?.result ?? null);
+  const [feedback, setFeedback] = useState<string | null>(cached?.feedback ?? null);
   const [isPlateDropdownOpen, setIsPlateDropdownOpen] = useState(false);
   const plateDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -49,14 +62,16 @@ export const TollsLookupView: React.FC<TollsLookupViewProps> = ({ mode }) => {
     return () => document.removeEventListener('mousedown', handleOutside);
   }, [isPlateDropdownOpen]);
 
-  // Reset state when switching between Salik and Darb sub-tabs
+  // Persist current Salik/Darb lookup for this customer across tab switches
   useEffect(() => {
-    setPlateQuery('');
-    setSearchedPlate('');
-    setResult(null);
-    setFeedback(null);
-    setIsPlateDropdownOpen(false);
-  }, [mode]);
+    tollLookupCache[mode] = {
+      customerKey,
+      plateQuery,
+      searchedPlate,
+      result,
+      feedback,
+    };
+  }, [mode, customerKey, plateQuery, searchedPlate, result, feedback]);
 
   const executeLookup = async (plateVal: string) => {
     const trimmed = plateVal.trim();
