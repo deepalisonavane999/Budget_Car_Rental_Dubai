@@ -84,6 +84,19 @@ export const CustomerEditModal: React.FC = () => {
     e.preventDefault();
     setErrorMsg(null);
 
+    const cleanMobile = mobile.trim();
+    const mobileDigits = cleanMobile.replace(/\D/g, '');
+    if (!cleanMobile || !/^\+?[\d\s()-]+$/.test(cleanMobile) || mobileDigits.length < 9 || mobileDigits.length > 15) {
+      setErrorMsg('Mobile number must contain between 9 and 15 digits.');
+      return;
+    }
+
+    const cleanEmail = email.trim();
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setErrorMsg('Please enter a valid email address.');
+      return;
+    }
+
     const parsedLocationId = Number(locationId);
     if (!parsedLocationId || parsedLocationId <= 0) {
       setErrorMsg('Please select a branch / location.');

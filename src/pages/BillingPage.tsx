@@ -668,12 +668,14 @@ export const BillingPage: React.FC = () => {
                 </h3>
 
                 <div className="space-y-0.5 text-[10px]">
-                  {billingSummary.chargeBreakdown.slice(0, 4).map((row, idx) => (
-                    <div key={idx} className="flex justify-between text-slate-700 py-0.2">
-                      <span>{row.item}</span>
-                      <span className="font-mono font-medium">{row.amount}</span>
-                    </div>
-                  ))}
+                  <div className="max-h-28 overflow-y-auto space-y-0.5 pr-0.5">
+                    {billingSummary.chargeBreakdown.map((row, idx) => (
+                      <div key={idx} className="flex justify-between text-slate-700 py-0.2">
+                        <span>{row.item}</span>
+                        <span className="font-mono font-medium">{row.amount}</span>
+                      </div>
+                    ))}
+                  </div>
                   <div className="flex justify-between text-[11px] font-bold text-blue-600 pt-0.5 border-t border-slate-100">
                     <span>Total (Incl. VAT)</span>
                     <span className="font-mono">{billingSummary.totalInclVat}</span>
@@ -1841,7 +1843,7 @@ export const BillingPage: React.FC = () => {
                                         }
                                         className="text-[9px] py-0 px-1.5"
                                       >
-                                        {v.voucherTypesName || 'Payment Receipt'}
+                                        {v.voucherTypesName || v.voucherSubTypeName || 'Voucher'}
                                       </Badge>
                                     </td>
                                     <td className="py-1.5 px-3 text-slate-600 text-[10px]">
@@ -1873,19 +1875,21 @@ export const BillingPage: React.FC = () => {
                                             <Download className="w-2.5 h-2.5" />
                                           </a>
                                         )}
-                                        <button
-                                          type="button"
-                                          onClick={async () => {
-                                            setSelectedVoucherNo(v.voucherNo);
-                                            await fetchInvoiceDetails(v.voucherNo);
-                                            setLowerTab('invoice_lines');
-                                          }}
-                                          className="px-2 py-0.5 bg-blue-600 hover:bg-blue-700 text-white rounded text-[9px] font-semibold flex items-center space-x-1 transition-colors cursor-pointer shadow-2xs"
-                                          title={`View invoice breakdown for voucher ${v.voucherNo}`}
-                                        >
-                                          <span>View Invoice Charges</span>
-                                          <ArrowRight className="w-2.5 h-2.5" />
-                                        </button>
+                                        {isInvoice && (
+                                          <button
+                                            type="button"
+                                            onClick={async () => {
+                                              setSelectedVoucherNo(v.voucherNo);
+                                              await fetchInvoiceDetails(v.voucherNo);
+                                              setLowerTab('invoice_lines');
+                                            }}
+                                            className="px-2 py-0.5 bg-blue-600 hover:bg-blue-700 text-white rounded text-[9px] font-semibold flex items-center space-x-1 transition-colors cursor-pointer shadow-2xs"
+                                            title={`View invoice breakdown for voucher ${v.voucherNo}`}
+                                          >
+                                            <span>View Invoice Charges</span>
+                                            <ArrowRight className="w-2.5 h-2.5" />
+                                          </button>
+                                        )}
                                       </div>
                                     </td>
                                   </tr>

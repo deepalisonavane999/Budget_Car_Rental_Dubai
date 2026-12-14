@@ -712,6 +712,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setSelectedInvoiceLines([]);
       lastLoadedAgreementRef.current = null;
 
+      let agreementCount = 0;
       const custId = c.id;
       if (custId) {
         // Fetch agreements and bookings in parallel (2 lean calls instead of eager billing queries)
@@ -722,6 +723,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
         if (agrRes.success && agrRes.result?.items) {
           const items = agrRes.result.items;
+          agreementCount = items.length;
           setAgreementResults(items);
 
           // 1. Map Active Agreement (strictly agreementStatus === 'Open')
@@ -855,6 +857,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           setBookingResults([]);
         }
       }
+      return { agreementCount };
     },
     [locations]
   );
@@ -1661,14 +1664,15 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const fallbackCardName = c.contactCards?.find((card) => card.nameOnCard)?.nameOnCard?.trim();
         const displayName = fullName || c.name || fallbackCardName || c.email || 'Customer';
 
-        await applyCustomerResultToState(
+        const { agreementCount } = await applyCustomerResultToState(
           c,
           isEmail ? undefined : trimmed,
           isEmail ? trimmed : undefined
         );
 
         const paramKey = isEmail ? 'email' : 'mobile';
-        navigate(`${location.pathname}?${paramKey}=${encodeURIComponent(trimmed)}`, { replace: true });
+        const targetPath = agreementCount > 0 ? '/rentals' : '/reservations';
+        navigate(`${targetPath}?${paramKey}=${encodeURIComponent(trimmed)}`, { replace: true });
 
         return { success: true, message: `Loaded customer ${displayName}` };
       }
@@ -2017,78 +2021,80 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setSelectedAgreementVouchers([]);
       }
 
-      // 3. Find Primary Rental Invoice Voucher & Call GetInvoice
-      const invVoucher =
-        vouchersList.find((v) => v.type === 1 && v.voucherSubTypeId === 1) ||
-        vouchersList.find((v) => v.type === 1) ||
-        vouchersList[0];
-
-      /* Assumed TollInvoice -> Salik mapping commented out until Speed Auto confirms Salik API/mapping:
-      const tollVouchers = vouchersList.filter(
-        (v) =>
-          v.voucherSubTypeId === 8 ||
-          (v.voucherSubTypeName || '').toLowerCase().includes('toll')
+      // 3. Fetch GetInvoice for ALL Invoice vouchers on this agreement (never treat Deposit/Receipt as Invoice)
+      const invoiceVouchers = vouchersList.filter(
+        (v) => v.type === 1 || (v.voucherTypesName || '').trim().toLowerCase() === 'invoice'
       );
-      */
 
-      let invoiceLines: InvoiceLineItem[] = [];
-      let invoiceAmount = 0;
-      let invoiceTax = 0;
-      let invoiceVoucherNo = invVoucher?.voucherNo || '—';
-      let breakdownRows: Array<{ item: string; amount: number }> = [];
+      // Prefer Rental Invoice first so primary invoice voucherNo & line ordering start with rent
+      const orderedInvoiceVouchers = [...invoiceVouchers].sort((a, b) => {
+        const aPrimary = a.voucherSubTypeId === 1 ? 0 : 1;
+        const bPrimary = b.voucherSubTypeId === 1 ? 0 : 1;
+        return aPrimary - bPrimary;
+      });
 
-      if (invVoucher?.voucherNo && invVoucher.type === 1) {
-        const invRes = await apiService.getInvoice(invVoucher.voucherNo);
-        if (invRes.success && invRes.result) {
-          invoiceVoucherNo = invRes.result.voucherNo;
-          invoiceAmount = invRes.result.amount ?? invVoucher.amount ?? 0;
-          invoiceTax = invRes.result.tax ?? 0;
+      const allInvoiceLines: InvoiceLineItem[] = [];
+      let totalInvoiceAmount = 0;
+      let totalInvoiceTax = 0;
+      const invoiceVoucherNos: string[] = [];
+      const breakdownTotals = new Map<string, number>();
 
-          if (invRes.result.voucherLines && invRes.result.voucherLines.length > 0) {
-            invoiceLines = invRes.result.voucherLines;
-            setSelectedInvoiceLines(invoiceLines);
+      if (orderedInvoiceVouchers.length > 0) {
+        const invoiceResponses = await Promise.all(
+          orderedInvoiceVouchers.map(async (v) => {
+            if (!v.voucherNo) return { voucher: v, res: null };
+            const res = await apiService.getInvoice(v.voucherNo);
+            return { voucher: v, res };
+          })
+        );
 
-            /* Assumed keyword re-bucketing (toll -> Salik, surcharge -> Tolls Surcharge, else Rental) commented out:
-            let rentalTotal = 0;
-            let surchargeTotal = 0;
-            let salikTotal = 0;
-            let salikTripsCount = 0;
+        invoiceResponses.forEach(({ voucher, res }) => {
+          if (res?.success && res.result) {
+            const vNo = res.result.voucherNo || voucher.voucherNo;
+            if (vNo) invoiceVoucherNos.push(vNo);
+            totalInvoiceAmount += Number(res.result.amount ?? voucher.amount ?? 0);
+            totalInvoiceTax += Number(res.result.tax ?? 0);
 
-            invoiceLines.forEach((l) => {
-              const name = (l.chargesType?.name || l.description || '').toLowerCase();
-              const chargeVal = Number(l.credit || l.debit || 0);
-
-              if (name.includes('toll') && !name.includes('surcharge')) {
-                salikTotal += chargeVal;
-                salikTripsCount += l.quantity || 1;
-              } else if (name.includes('surcharge')) {
-                surchargeTotal += chargeVal;
-              } else {
-                rentalTotal += chargeVal;
-              }
-            });
-            */
-
-            // Display each invoice line directly using its exact API label (no guessed re-categorization)
-            invoiceLines.forEach((l) => {
-              const rawLabel = (l.chargesType?.name || l.description || '').trim();
-              const chargeVal = Number(l.credit || l.debit || 0);
-              if (chargeVal !== 0 || rawLabel) {
-                breakdownRows.push({
-                  item: rawLabel || invoiceVoucherNo,
-                  amount: Number(chargeVal.toFixed(2)),
-                });
-              }
-            });
-
-            if (invoiceTax > 0) {
-              breakdownRows.push({
-                item: 'VAT',
-                amount: Number(invoiceTax.toFixed(2)),
+            if (res.result.voucherLines && res.result.voucherLines.length > 0) {
+              res.result.voucherLines.forEach((l) => {
+                allInvoiceLines.push(l);
+                const rawLabel = (l.chargesType?.name || l.description || '').trim();
+                const chargeVal = Number(l.credit || l.debit || 0);
+                if (chargeVal !== 0 || rawLabel) {
+                  const key = rawLabel || vNo || 'Charge';
+                  breakdownTotals.set(key, (breakdownTotals.get(key) || 0) + chargeVal);
+                }
               });
             }
+          } else if (voucher.amount) {
+            if (voucher.voucherNo) invoiceVoucherNos.push(voucher.voucherNo);
+            totalInvoiceAmount += Math.abs(Number(voucher.amount || 0));
+            const fallbackLabel = voucher.voucherSubTypeName || voucher.voucherNo || 'Invoice';
+            breakdownTotals.set(
+              fallbackLabel,
+              (breakdownTotals.get(fallbackLabel) || 0) + Math.abs(Number(voucher.amount || 0))
+            );
           }
-        }
+        });
+      }
+
+      setSelectedInvoiceLines(allInvoiceLines);
+
+      const invoiceAmount = Number(totalInvoiceAmount.toFixed(2));
+      const invoiceTax = Number(totalInvoiceTax.toFixed(2));
+      const invoiceVoucherNo = invoiceVoucherNos.length > 0 ? invoiceVoucherNos.join(', ') : '—';
+      const breakdownRows: Array<{ item: string; amount: number }> = Array.from(
+        breakdownTotals.entries()
+      ).map(([item, amount]) => ({
+        item,
+        amount: Number(amount.toFixed(2)),
+      }));
+
+      if (invoiceTax > 0) {
+        breakdownRows.push({
+          item: 'VAT',
+          amount: invoiceTax,
+        });
       }
 
       // 4. Call GetDeposit
@@ -2131,25 +2137,24 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         fineStatus = firstFine.isPaid ? 'Paid' : 'Unpaid';
       }
 
-      // Compute Amount Paid & Balance strictly from live voucher data
+      // Compute Amount Paid & Balance across ALL invoice & receipt vouchers on this agreement
       const receiptsTotal = vouchersList
         .filter((v) => v.type === 2 || (v.voucherTypesName || '').toLowerCase().includes('receipt'))
         .reduce((sum, v) => sum + Math.abs(Number(v.amount || 0)), 0);
 
-      const livePaidAmount =
-        invVoucher?.allocatedAmount !== null && invVoucher?.allocatedAmount !== undefined
-          ? Number(Math.abs(invVoucher.allocatedAmount).toFixed(2))
-          : Number(receiptsTotal.toFixed(2));
+      const allocatedOnInvoices = invoiceVouchers.reduce(
+        (sum, v) => sum + Math.abs(Number(v.allocatedAmount || 0)),
+        0
+      );
+
+      const livePaidAmount = Number(Math.max(allocatedOnInvoices, receiptsTotal).toFixed(2));
 
       const liveBalance =
-        invVoucher?.dueAmount !== null && invVoucher?.dueAmount !== undefined
-          ? Number(Math.abs(invVoucher.dueAmount).toFixed(2))
-          : Number(Math.max(0, invoiceAmount - livePaidAmount).toFixed(2));
+        invoiceVouchers.length > 0
+          ? Number(Math.max(0, invoiceAmount - livePaidAmount).toFixed(2))
+          : 0;
 
-      const liveIsPaid =
-        invVoucher?.isClosed !== undefined
-          ? Boolean(invVoucher.isClosed)
-          : invoiceAmount > 0 && liveBalance === 0 && livePaidAmount >= invoiceAmount;
+      const liveIsPaid = invoiceAmount > 0 && liveBalance === 0;
 
       /* Assumed Salik derivation from TollInvoice vouchers commented out until Speed Auto confirms Salik API:
       const tollVouchersTotal = Number(
