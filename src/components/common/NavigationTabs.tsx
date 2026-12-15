@@ -67,13 +67,13 @@ export const NavigationTabs: React.FC = () => {
   }, [isFilterOpen]);
 
   const allTabs = [
-    { id: 'rentals', label: 'Rentals', icon: Car, existingOnly: true },
-    { id: 'reservations', label: 'Reservations', icon: Calendar, existingOnly: false },
-    { id: 'billing', label: 'Billing', icon: CreditCard, existingOnly: true },
-    { id: 'operations', label: 'Operations', icon: Settings, existingOnly: true },
-    // { id: 'cases', label: 'Cases', icon: FolderCheck, existingOnly: false },
-    { id: 'cx-pulse', label: 'CX Pulse', icon: Activity, existingOnly: false },
-    { id: 'funnel-flow', label: 'Funnel Flow', icon: GitFork, existingOnly: false },
+    { id: 'rentals', label: 'Rentals', icon: Car, iconColor: 'text-sky-500', existingOnly: true },
+    { id: 'reservations', label: 'Reservations', icon: Calendar, iconColor: 'text-indigo-500', existingOnly: false },
+    { id: 'billing', label: 'Billing', icon: CreditCard, iconColor: 'text-purple-500', existingOnly: true },
+    { id: 'operations', label: 'Operations', icon: Settings, iconColor: 'text-teal-500', existingOnly: true },
+    // { id: 'cases', label: 'Cases', icon: FolderCheck, iconColor: 'text-amber-500', existingOnly: false },
+    { id: 'cx-pulse', label: 'CX Pulse', icon: Activity, iconColor: 'text-rose-500', existingOnly: false },
+    { id: 'funnel-flow', label: 'Funnel Flow', icon: GitFork, iconColor: 'text-fuchsia-500', existingOnly: false },
   ];
   const hideRentals =
     customerMode === 'idle' ||
@@ -155,12 +155,12 @@ export const NavigationTabs: React.FC = () => {
   };
 
   return (
-    <div className="relative flex items-center justify-between border-b border-slate-200 bg-white h-9 px-3 shrink-0 select-none shadow-2xs">
+    <div className="relative flex items-center justify-between border-b border-indigo-100/80 bg-white/90 backdrop-blur-md h-11 px-4 shrink-0 select-none shadow-[0_2px_12px_rgba(99,102,241,0.05)] z-20">
       {/* Flush Left Spacer */}
       <div className="flex items-center space-x-2" />
 
       {/* Center: Module Tabs */}
-      <div className="flex items-center space-x-1 h-full">
+      <div className="flex items-center space-x-1.5 h-full">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeNavTab === tab.id;
@@ -168,14 +168,21 @@ export const NavigationTabs: React.FC = () => {
             <button
               key={tab.id}
               onClick={() => setActiveNavTab(tab.id)}
-              className={`flex items-center space-x-1.5 px-3.5 h-full text-[11px] font-semibold rounded-t transition-all border-b-2 -mb-px ${
-                isActive
-                  ? 'border-blue-600 text-blue-600 bg-blue-50/50'
-                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-              }`}
+              className="relative flex items-center h-full px-1 cursor-pointer group"
             >
-              <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-blue-600' : 'text-slate-500'}`} />
-              <span>{tab.label}</span>
+              <span
+                className={`flex items-center space-x-1.5 px-3 py-1.5 text-[11px] font-semibold rounded-xl transition-all ${
+                  isActive
+                    ? 'bg-indigo-50/90 text-indigo-700 border border-indigo-200/80 shadow-[0_2px_8px_rgba(99,102,241,0.1)]'
+                    : 'text-slate-600 border border-transparent hover:text-slate-900 hover:bg-indigo-50/40'
+                }`}
+              >
+                <Icon className={`w-3.5 h-3.5 ${isActive ? tab.iconColor : `${tab.iconColor} opacity-80 group-hover:opacity-100`}`} />
+                <span>{tab.label}</span>
+              </span>
+              {isActive && (
+                <span className="absolute bottom-0 left-2 right-2 h-[2.5px] rounded-full bg-gradient-to-r from-indigo-500 via-blue-500 to-cyan-400" />
+              )}
             </button>
           );
         })}
@@ -185,25 +192,25 @@ export const NavigationTabs: React.FC = () => {
       <div className="flex items-center space-x-1.5" ref={filterRef}>
         {activeNavTab === 'billing' ? (
           /* Billing: Booking Filter & Search Bar */
-          <div className="relative flex items-center space-x-1">
+          <div className="relative flex items-center space-x-1.5">
             <form onSubmit={handleBookingSearchSubmit} className="flex items-center relative">
               <div className="relative flex items-center">
-                <Search className="w-3 h-3 text-slate-400 absolute left-2 pointer-events-none" />
+                <Search className="w-3.5 h-3.5 text-indigo-400 absolute left-2.5 pointer-events-none" />
                 <input
                   type="text"
                   value={bookingQuery}
                   onChange={(e) => setBookingQuery(e.target.value)}
                   placeholder="Search Booking"
-                  className="w-44 sm:w-52 pl-7 pr-6 py-0.5 text-[10px] bg-slate-50 hover:bg-white focus:bg-white border border-slate-300 rounded focus:ring-1 focus:ring-blue-500 transition-all font-mono text-slate-800"
+                  className="w-44 sm:w-52 pl-8 pr-6 py-1 text-[11px] bg-white/90 hover:bg-white focus:bg-white border border-indigo-100/90 rounded-xl focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 focus:outline-hidden transition-all font-mono text-slate-800 placeholder:text-slate-400"
                 />
                 {bookingQuery && (
                   <button
                     type="button"
                     onClick={() => setBookingQuery('')}
-                    className="absolute right-1.5 p-0.5 text-slate-400 hover:text-slate-600"
+                    className="absolute right-2 p-0.5 text-slate-400 hover:text-indigo-600 cursor-pointer"
                     title="Clear"
                   >
-                    <X className="w-2.5 h-2.5" />
+                    <X className="w-3 h-3" />
                   </button>
                 )}
               </div>
@@ -212,26 +219,26 @@ export const NavigationTabs: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setIsFilterOpen(!isFilterOpen)}
-                className={`ml-1 px-1.5 py-0.5 border rounded text-[10px] font-semibold flex items-center space-x-1 transition-colors ${
+                className={`ml-1.5 px-2.5 py-1 border rounded-xl text-[11px] font-semibold flex items-center space-x-1 transition-all cursor-pointer ${
                   isFilterOpen
-                    ? 'bg-blue-50 border-blue-300 text-blue-600'
-                    : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50'
+                    ? 'bg-indigo-50 border-indigo-300 text-indigo-700'
+                    : 'bg-white border-indigo-100/90 text-slate-600 hover:bg-indigo-50/50 hover:text-indigo-700'
                 }`}
                 title="Filter Bookings"
               >
-                <SlidersHorizontal className="w-2.5 h-2.5" />
+                <SlidersHorizontal className="w-3 h-3" />
                 <span>Filter</span>
-                <ChevronDown className="w-2.5 h-2.5 text-slate-400" />
+                <ChevronDown className="w-3 h-3 text-indigo-400" />
               </button>
 
               {/* Lookup Button */}
               <button
                 type="submit"
                 disabled={isSearchingBooking}
-                className="ml-1 px-2 py-0.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded text-[10px] font-semibold flex items-center space-x-1 transition-colors"
+                className="ml-1.5 px-3 py-1 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200/90 disabled:opacity-50 text-indigo-700 rounded-xl text-[11px] font-semibold flex items-center space-x-1 transition-all cursor-pointer shadow-2xs"
               >
                 {isSearchingBooking ? (
-                  <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                  <Loader2 className="w-3 h-3 animate-spin" />
                 ) : (
                   <span>Lookup</span>
                 )}
@@ -239,20 +246,20 @@ export const NavigationTabs: React.FC = () => {
             </form>
 
             {bookingFeedback && (
-              <span className="text-[10px] font-semibold text-blue-600 animate-fade-in bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200 truncate max-w-[150px]">
+              <span className="text-[10px] font-semibold text-indigo-700 animate-fade-in bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200/80 truncate max-w-[150px]">
                 {bookingFeedback}
               </span>
             )}
 
             {/* Filter Dropdown Popover */}
             {isFilterOpen && (
-              <div className="absolute top-8 right-0 w-80 bg-white border border-slate-200 rounded-lg shadow-xl p-3 z-50 animate-fade-in space-y-2.5 text-[10px]">
-                <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
+              <div className="absolute top-9 right-0 w-80 bg-white/95 backdrop-blur-md border border-indigo-100 rounded-2xl shadow-[0_12px_36px_rgba(99,102,241,0.14)] p-3.5 z-50 animate-fade-in space-y-2.5 text-[10px]">
+                <div className="flex items-center justify-between pb-2 border-b border-indigo-50">
                   <span className="font-bold text-slate-800 text-xs">Filter Bookings</span>
                   <button
                     type="button"
                     onClick={() => setIsFilterOpen(false)}
-                    className="p-0.5 text-slate-400 hover:text-slate-600 rounded"
+                    className="p-0.5 text-slate-400 hover:text-indigo-600 rounded-full cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -354,7 +361,7 @@ export const NavigationTabs: React.FC = () => {
                     type="button"
                     onClick={handleApplyFilters}
                     disabled={isSearchingBooking}
-                    className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-[10px] font-semibold flex items-center space-x-1 cursor-pointer"
+                    className="px-3 py-1 soft-btn-primary text-white rounded-lg text-[10px] font-semibold flex items-center space-x-1 cursor-pointer transition-all"
                   >
                     {isSearchingBooking && <Loader2 className="w-2.5 h-2.5 animate-spin" />}
                     <span>Apply Filters</span>
@@ -367,38 +374,38 @@ export const NavigationTabs: React.FC = () => {
           /* General Customer Search Bar for Other Pages */
           <form onSubmit={handleSearchSubmit} className="flex items-center relative">
             <div className="relative flex items-center">
-              <Search className="w-3 h-3 text-slate-400 absolute left-2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-indigo-400 absolute left-2.5 pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search email or phone..."
-                className="w-44 sm:w-56 pl-7 pr-6 py-0.5 text-[10px] bg-slate-50 hover:bg-white focus:bg-white border border-slate-300 rounded focus:ring-1 focus:ring-blue-500 transition-all font-medium text-slate-800"
+                className="w-44 sm:w-56 pl-8 pr-6 py-1 text-[11px] bg-white/90 hover:bg-white focus:bg-white border border-indigo-100/90 rounded-xl focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 focus:outline-hidden transition-all font-medium text-slate-800 placeholder:text-slate-400"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={handleClear}
-                  className="absolute right-1.5 p-0.5 text-slate-400 hover:text-slate-600"
+                  className="absolute right-2 p-0.5 text-slate-400 hover:text-indigo-600 cursor-pointer"
                   title="Clear Search"
                 >
-                  <X className="w-2.5 h-2.5" />
+                  <X className="w-3 h-3" />
                 </button>
               )}
             </div>
             <button
               type="submit"
               disabled={isLoadingCustomer || !searchQuery.trim()}
-              className="ml-1 px-2 py-0.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded text-[10px] font-semibold flex items-center space-x-1 transition-colors"
+              className="ml-1.5 px-3 py-1 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200/90 disabled:opacity-50 text-indigo-700 rounded-xl text-[11px] font-semibold flex items-center space-x-1 transition-all cursor-pointer shadow-2xs"
             >
               {isLoadingCustomer ? (
-                <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                <Loader2 className="w-3 h-3 animate-spin" />
               ) : (
                 <span>Lookup</span>
               )}
             </button>
             {searchFeedback && (
-              <span className="ml-1 text-[10px] font-semibold text-blue-600 animate-fade-in bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200 truncate max-w-[150px]">
+              <span className="ml-1.5 text-[10px] font-semibold text-indigo-700 animate-fade-in bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200/80 truncate max-w-[150px]">
                 {searchFeedback}
               </span>
             )}

@@ -92,17 +92,19 @@ export const RentalsPage: React.FC = () => {
             return (
               <div
                 key={activeAgreement.id || getAgreementLabel(activeAgreement)}
-                className="bg-white border border-slate-200 rounded p-2.5 shadow-2xs"
+                className="relative overflow-hidden bg-gradient-to-br from-white via-white to-emerald-50/45 border border-emerald-200/80 rounded-2xl p-3 pt-3.5 shadow-[0_6px_24px_rgba(16,185,129,0.08)]"
               >
+                <div className="absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r from-emerald-400 via-teal-400 to-sky-400" />
                 {/* Card Header */}
-                <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
+                <div className="flex items-center justify-between pb-2 border-b border-emerald-100/80">
                   <div className="flex items-center space-x-2">
                     <h2 className="text-xs font-bold text-slate-900 tracking-tight">
-                      Active Rental — {getAgreementLabel(activeAgreement)}
+                      Active Rental — <span className="font-mono text-indigo-600">{getAgreementLabel(activeAgreement)}</span>
                     </h2>
                     <Badge
                       variant={getStatusVariant(activeAgreement.agreementStatus)}
-                      className="text-[10px] py-0 px-1.5"
+                      dot
+                      className="text-[10px] py-0.5 px-2.5"
                     >
                       {activeAgreement.agreementStatus || 'Open'}
                     </Badge>
@@ -112,19 +114,19 @@ export const RentalsPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setSelectedRentalModal(activeAgreement)}
-                      className="px-2 py-0.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 rounded text-[10px] font-semibold flex items-center space-x-1 transition-colors cursor-pointer"
+                      className="px-3 py-1 bg-indigo-50/90 hover:bg-indigo-100 border border-indigo-200/80 text-indigo-700 rounded-xl text-[10px] font-semibold flex items-center space-x-1.5 transition-colors cursor-pointer"
                     >
-                      <FileText className="w-3 h-3 text-slate-500" />
+                      <FileText className="w-3 h-3 text-indigo-500" />
                       <span>Agreement Details</span>
                     </button>
                   </div>
                 </div>
 
                 {/* Card Content Grid */}
-                <div className="grid grid-cols-12 gap-2 items-center pt-1.5 text-[11px]">
+                <div className="grid grid-cols-12 gap-2.5 items-center pt-2 text-[11px]">
                   {/* Vehicle & Plate */}
-                  <div className="col-span-4 flex items-center space-x-2.5 min-w-0">
-                    <div className="w-10 h-9 bg-blue-50 text-blue-600 rounded flex items-center justify-center border border-blue-100 shrink-0">
+                  <div className="col-span-4 flex items-center space-x-3 min-w-0">
+                    <div className="w-10 h-10 bg-gradient-to-br from-indigo-50 to-sky-50 text-indigo-600 rounded-xl flex items-center justify-center border border-indigo-100 shrink-0">
                       <Car className="w-4 h-4" />
                     </div>
                     <div className="leading-tight min-w-0">
@@ -135,7 +137,7 @@ export const RentalsPage: React.FC = () => {
                         <p className="text-slate-500 text-[10px] truncate">{vehicleSub}</p>
                       )}
                       {plate && (
-                        <span className="inline-block mt-0.5 px-1 py-0 bg-slate-100 text-slate-700 font-mono text-[9px] rounded border border-slate-200">
+                        <span className="inline-block mt-1 px-2 py-0.5 bg-indigo-50/80 text-indigo-700 font-mono text-[9px] font-semibold rounded-md border border-indigo-100">
                           {plate}
                         </span>
                       )}
@@ -143,35 +145,35 @@ export const RentalsPage: React.FC = () => {
                   </div>
 
                   {/* Pick-up Date & Location */}
-                  <div className="col-span-3 leading-tight border-l border-slate-100 pl-2 min-w-0">
-                    <span className="text-[9px] text-slate-400 block">Pick-up Date</span>
-                    <div className="font-bold text-slate-800 text-[11px]">
+                  <div className="col-span-3 leading-tight bg-indigo-50/35 border border-indigo-100/70 rounded-xl px-2.5 py-2 min-w-0">
+                    <span className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider block">Pick-up Date</span>
+                    <div className="font-bold text-slate-800 font-mono text-[11px] mt-0.5">
                       {formatDateTime(activeAgreement.startDate)}
                     </div>
                     {pickupLoc && (
-                      <div className="text-slate-500 text-[10px] truncate" title={pickupLoc}>
+                      <div className="text-slate-500 text-[10px] truncate mt-0.5" title={pickupLoc}>
                         {pickupLoc}
                       </div>
                     )}
                   </div>
 
                   {/* Return Date & Location */}
-                  <div className="col-span-3 leading-tight border-l border-slate-100 pl-2 min-w-0">
-                    <span className="text-[9px] text-slate-400 block">Return Date</span>
-                    <div className="font-bold text-slate-800 text-[11px]">
+                  <div className="col-span-3 leading-tight bg-indigo-50/35 border border-indigo-100/70 rounded-xl px-2.5 py-2 min-w-0">
+                    <span className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider block">Return Date</span>
+                    <div className="font-bold text-slate-800 font-mono text-[11px] mt-0.5">
                       {formatDateTime(activeAgreement.endDate)}
                     </div>
                     {returnLoc && (
-                      <div className="text-slate-500 text-[10px] truncate" title={returnLoc}>
+                      <div className="text-slate-500 text-[10px] truncate mt-0.5" title={returnLoc}>
                         {returnLoc}
                       </div>
                     )}
                   </div>
 
                   {/* Period */}
-                  <div className="col-span-2 leading-tight border-l border-slate-100 pl-2">
-                    <span className="text-[9px] text-slate-400 block">Period</span>
-                    <span className="font-bold text-slate-900 text-[11px]">
+                  <div className="col-span-2 leading-tight bg-emerald-50/60 border border-emerald-100 rounded-xl px-2.5 py-2 text-center">
+                    <span className="text-[9px] font-semibold text-emerald-600/80 uppercase tracking-wider block">Period</span>
+                    <span className="font-bold text-emerald-800 text-xs mt-0.5 block">
                       {days} {days === 1 ? 'day' : 'days'}
                     </span>
                   </div>
@@ -182,19 +184,19 @@ export const RentalsPage: React.FC = () => {
 
         {/* 2. Previous Rentals (Non-Open agreements from GetAgreementByDifferentFilters) — hidden when none */}
         {previousAgreements.length > 0 && (
-          <div className="bg-white border border-slate-200 rounded p-2.5 shadow-2xs">
-            <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
+          <div className="soft-glass-card rounded-2xl p-3">
+            <div className="flex items-center justify-between pb-2 border-b border-indigo-50">
               <div className="flex items-center space-x-2">
-                <h2 className="text-xs font-bold text-slate-900 tracking-tight">
+                <h2 className="text-sm font-bold text-slate-900 tracking-tight">
                   Previous Rentals
                 </h2>
-                <span className="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0 rounded-full font-mono font-semibold">
+                <span className="text-[11px] bg-indigo-50 text-indigo-600 border border-indigo-100/90 px-2 py-0.2 rounded-full font-mono font-bold">
                   {previousAgreements.length}
                 </span>
               </div>
             </div>
 
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-indigo-50/90">
               {previousAgreements.map((item) => {
                 const agrLabel = getAgreementLabel(item);
                 const status = item.agreementStatus || 'Closed';
@@ -207,24 +209,25 @@ export const RentalsPage: React.FC = () => {
                 return (
                   <div
                     key={item.id || agrLabel}
-                    className="grid grid-cols-12 gap-2 items-center py-2 text-[11px]"
+                    className="grid grid-cols-12 gap-2 items-center py-2.5 px-2 -mx-2 rounded-xl hover:bg-indigo-50/30 transition-colors text-[11px]"
                   >
                     {/* Agreement & Status */}
-                    <div className="col-span-3 flex items-center space-x-2 min-w-0">
-                      <div className="w-8 h-8 bg-slate-50 border border-slate-200 rounded flex items-center justify-center shrink-0">
-                        <Car className="w-4 h-4 text-slate-500" />
+                    <div className="col-span-3 flex items-center space-x-2.5 min-w-0">
+                      <div className="w-8 h-8 bg-indigo-50/70 border border-indigo-100 rounded-xl flex items-center justify-center shrink-0">
+                        <Car className="w-4 h-4 text-indigo-500" />
                       </div>
                       <div className="leading-tight min-w-0">
                         <button
                           type="button"
                           onClick={() => setSelectedRentalModal(item)}
-                          className="font-mono font-bold text-slate-900 hover:text-blue-600 text-[11px] truncate block text-left cursor-pointer"
+                          className="font-mono font-bold text-indigo-600 hover:text-indigo-800 text-[11px] truncate block text-left cursor-pointer"
                         >
                           {agrLabel}
                         </button>
                         <Badge
                           variant={getStatusVariant(status)}
-                          className="text-[9px] py-0 px-1.5 mt-0.5"
+                          dot
+                          className="text-[9px] py-0 px-2 mt-0.5"
                         >
                           {status}
                         </Badge>
@@ -232,22 +235,22 @@ export const RentalsPage: React.FC = () => {
                     </div>
 
                     {/* Vehicle & Plate */}
-                    <div className="col-span-3 leading-tight border-l border-slate-100 pl-2 min-w-0">
+                    <div className="col-span-3 leading-tight border-l border-indigo-50 pl-2.5 min-w-0">
                       <span className="text-[9px] text-slate-400 block">Vehicle</span>
                       <div className="font-semibold text-slate-800 text-[11px] truncate">
                         {vehicleTitle}
                       </div>
                       {plate && (
-                        <span className="inline-block mt-0.5 px-1 py-0 bg-slate-100 text-slate-700 font-mono text-[9px] rounded border border-slate-200">
+                        <span className="inline-block mt-0.5 px-1.5 py-0.2 bg-indigo-50/70 text-indigo-700 font-mono text-[9px] font-semibold rounded-md border border-indigo-100">
                           {plate}
                         </span>
                       )}
                     </div>
 
                     {/* Pick-up Date & Location */}
-                    <div className="col-span-2 leading-tight border-l border-slate-100 pl-2 min-w-0">
+                    <div className="col-span-2 leading-tight border-l border-indigo-50 pl-2.5 min-w-0">
                       <span className="text-[9px] text-slate-400 block">Pick-up Date</span>
-                      <div className="font-bold text-slate-800 text-[10px]">
+                      <div className="font-bold text-slate-800 font-mono text-[10px]">
                         {formatDateTime(item.startDate)}
                       </div>
                       {pickupLoc && (
@@ -258,9 +261,9 @@ export const RentalsPage: React.FC = () => {
                     </div>
 
                     {/* Return Date & Location */}
-                    <div className="col-span-2 leading-tight border-l border-slate-100 pl-2 min-w-0">
+                    <div className="col-span-2 leading-tight border-l border-indigo-50 pl-2.5 min-w-0">
                       <span className="text-[9px] text-slate-400 block">Return Date</span>
-                      <div className="font-bold text-slate-800 text-[10px]">
+                      <div className="font-bold text-slate-800 font-mono text-[10px]">
                         {formatDateTime(item.endDate)}
                       </div>
                       {returnLoc && (
@@ -271,7 +274,7 @@ export const RentalsPage: React.FC = () => {
                     </div>
 
                     {/* Period */}
-                    <div className="col-span-2 leading-tight border-l border-slate-100 pl-2">
+                    <div className="col-span-2 leading-tight border-l border-indigo-50 pl-2.5">
                       <span className="text-[9px] text-slate-400 block">Period</span>
                       <span className="font-bold text-slate-900 text-[11px]">
                         {days} {days === 1 ? 'day' : 'days'}

@@ -345,28 +345,45 @@ export const VehicleFleetPickerModal: React.FC = () => {
     setIsFleetPickerOpen(false);
   };
 
+  const getColorSwatch = (color?: string | null): string => {
+    const c = (color || '').toLowerCase();
+    if (c.includes('white') || c.includes('pearl')) return '#f8fafc';
+    if (c.includes('black') || c.includes('obsidian')) return '#1e293b';
+    if (c.includes('grey') || c.includes('gray') || c.includes('graphite')) return '#64748b';
+    if (c.includes('silver')) return '#cbd5e1';
+    if (c.includes('dark blue') || c.includes('navy')) return '#1e3a8a';
+    if (c.includes('blue') || c.includes('sky')) return '#3b82f6';
+    if (c.includes('red') || c.includes('maroon') || c.includes('crimson')) return '#dc2626';
+    if (c.includes('green') || c.includes('olive')) return '#16a34a';
+    if (c.includes('brown') || c.includes('bronze') || c.includes('copper')) return '#92400e';
+    if (c.includes('beige') || c.includes('gold') || c.includes('sand') || c.includes('champagne')) return '#d4b483';
+    if (c.includes('orange')) return '#ea580c';
+    if (c.includes('yellow')) return '#eab308';
+    return '#94a3b8';
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-3 animate-fade-in">
-      <div className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-4xl overflow-hidden flex flex-col max-h-[92vh]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-3 animate-fade-in">
+      <div className="bg-white rounded-2xl shadow-[0_24px_60px_rgba(79,70,229,0.18)] border border-indigo-100/90 w-full max-w-4xl overflow-hidden flex flex-col max-h-[92vh]">
         
-        {/* Header */}
-        <div className="px-5 py-3 bg-gradient-to-r from-blue-700 to-blue-600 text-white flex items-center justify-between shrink-0 shadow-xs">
-          <div className="flex items-center space-x-2.5">
-            <div className="w-8 h-8 rounded-lg bg-white/15 border border-white/20 flex items-center justify-center text-white">
-              <Car className="w-4 h-4" />
+        {/* Theme Gradient Header */}
+        <div className="px-5 py-3.5 bg-gradient-to-r from-indigo-600 via-blue-600 to-purple-500 text-white flex items-center justify-between shrink-0 shadow-xs">
+          <div className="flex items-center space-x-3">
+            <div className="w-9 h-9 rounded-xl bg-white/15 border border-white/25 backdrop-blur-xs flex items-center justify-center text-white shadow-2xs">
+              <Car className="w-4.5 h-4.5" />
             </div>
             <div>
               <h3 className="font-bold text-sm tracking-tight text-white">
-                Reservation & Vehicle Availability Search
+                Reservation &amp; Vehicle Availability Search
               </h3>
-              <p className="text-[11px] text-blue-100">
-                Browse available vehicles by Vehicle Group
+              <p className="text-[11px] text-indigo-100">
+                Browse fleet vehicles by Vehicle Group
               </p>
             </div>
           </div>
           <button
             onClick={() => setIsFleetPickerOpen(false)}
-            className="text-blue-100 hover:text-white p-1.5 hover:bg-white/15 rounded-lg transition-colors cursor-pointer"
+            className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 border border-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
             title="Close modal"
           >
             <X className="w-4 h-4" />
@@ -374,12 +391,12 @@ export const VehicleFleetPickerModal: React.FC = () => {
         </div>
 
         {/* Filters Container */}
-        <div className="p-3.5 bg-slate-50 border-b border-slate-200 shrink-0 space-y-2 text-xs">
+        <div className="px-5 py-3 bg-gradient-to-r from-indigo-50/75 via-white to-purple-50/50 border-b border-indigo-100/90 shrink-0 space-y-2 text-xs">
           {/* Top Row: Group Selector + Quick Search + Reset */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center space-x-2">
               <span className="font-semibold text-slate-700 flex items-center space-x-1">
-                <Filter className="w-3.5 h-3.5 text-blue-600" />
+                <Filter className="w-3.5 h-3.5 text-indigo-500" />
                 <span>Vehicle Group:</span>
               </span>
               <div className="flex items-center space-x-1.5">
@@ -390,7 +407,7 @@ export const VehicleFleetPickerModal: React.FC = () => {
                     setSelectedGroupId(val);
                     fetchFleetVehicles(val, undefined, false);
                   }}
-                  className="px-2.5 py-1 bg-white border border-slate-300 rounded-md font-semibold text-slate-800 focus:ring-2 focus:ring-blue-500 focus:outline-none shadow-2xs"
+                  className="px-3 py-1.5 bg-indigo-50/40 border border-indigo-200/80 rounded-xl font-semibold text-slate-800 focus:ring-2 focus:ring-indigo-100 focus:border-indigo-400 focus:outline-none cursor-pointer"
                 >
                   <option value="all">All Groups</option>
                   {vehicleGroups.length > 0 ? (
@@ -409,27 +426,27 @@ export const VehicleFleetPickerModal: React.FC = () => {
                   )}
                 </select>
                 {loadingVehicles && (
-                  <RefreshCw className="w-3.5 h-3.5 text-blue-600 animate-spin" />
+                  <RefreshCw className="w-3.5 h-3.5 text-indigo-600 animate-spin" />
                 )}
               </div>
             </div>
 
             <div className="flex items-center space-x-2">
               <div className="relative">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2 pointer-events-none" />
+                <Search className="w-3.5 h-3.5 text-indigo-400 absolute left-2.5 top-2 pointer-events-none" />
                 <input
                   type="text"
                   value={quickSearch}
                   onChange={(e) => setQuickSearch(e.target.value)}
                   placeholder="Quick search everything..."
-                  className="pl-8 pr-3 py-1 bg-white border border-slate-300 rounded-md text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none w-52 shadow-2xs"
+                  className="pl-8 pr-3 py-1.5 bg-white border border-indigo-200/80 rounded-xl text-xs focus:ring-2 focus:ring-indigo-100 focus:border-indigo-400 focus:outline-none w-56 placeholder:text-slate-400"
                 />
               </div>
 
               {activeFiltersCount > 0 && (
                 <button
                   onClick={handleResetFilters}
-                  className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-300 rounded-md font-semibold text-xs flex items-center space-x-1 transition-colors shadow-2xs"
+                  className="px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200/90 rounded-xl font-semibold text-xs flex items-center space-x-1 transition-colors cursor-pointer"
                   title="Clear all active filters"
                 >
                   <RotateCcw className="w-3 h-3" />
@@ -440,21 +457,21 @@ export const VehicleFleetPickerModal: React.FC = () => {
           </div>
 
           {/* Result Count and Active Filters Feedback */}
-          <div className="flex items-center justify-between text-[11px] pt-1 text-slate-500">
+          <div className="flex items-center justify-between text-[11px] pt-0.5 text-slate-500">
             <div className="flex items-center space-x-2">
               <span>
                 Showing <strong className="text-slate-800">{filteredVehicles.length}</strong> of{' '}
-                <strong className="text-slate-800">{vehicles.length}</strong> available vehicles
+                <strong className="text-slate-800">{vehicles.length}</strong> vehicles
               </span>
               {backgroundLoadingText && (
-                <span className="flex items-center space-x-1 text-blue-600 font-medium animate-pulse text-[10px]">
+                <span className="flex items-center space-x-1 text-indigo-600 font-medium animate-pulse text-[10px]">
                   <RefreshCw className="w-2.5 h-2.5 animate-spin" />
                   <span>{backgroundLoadingText}</span>
                 </span>
               )}
             </div>
             {activeFiltersCount > 0 && (
-              <span className="text-blue-600 font-semibold">
+              <span className="text-indigo-600 font-semibold">
                 {activeFiltersCount} filter{activeFiltersCount > 1 ? 's' : ''} applied
               </span>
             )}
@@ -462,7 +479,7 @@ export const VehicleFleetPickerModal: React.FC = () => {
         </div>
 
         {/* Vehicle List */}
-        <div className="p-4 overflow-y-auto flex-1 space-y-3 bg-slate-100/40">
+        <div className="p-4 overflow-y-auto flex-1 space-y-3 pastel-mesh-bg">
           {loadingVehicles ? (
             <div className="py-16 text-center text-slate-500 space-y-2.5">
               <RefreshCw className="w-7 h-7 animate-spin mx-auto text-blue-600" />
@@ -503,6 +520,11 @@ export const VehicleFleetPickerModal: React.FC = () => {
                     : matchedGroup?.description || matchedGroup?.name || 'Fleet';
 
                 const regInfo = getRegStatus(veh.nextRegistrationDate);
+                const fuelPct =
+                  veh.fuelLevel !== undefined && veh.fuelLevel !== null
+                    ? Math.max(0, Math.min(100, Math.round(veh.fuelLevel * 100)))
+                    : null;
+                const isAvailableStatus = veh.status === 'Available' || veh.statusId === 'IDL';
 
                 return (
                   <div
@@ -513,67 +535,88 @@ export const VehicleFleetPickerModal: React.FC = () => {
                       }
                       handleSelectCar(veh);
                     }}
-                    className={`p-3.5 rounded-xl border transition-all select-text flex flex-col justify-between space-y-2.5 bg-white shadow-2xs hover:shadow-md ${
+                    className={`relative overflow-hidden p-4 rounded-2xl border transition-all select-text flex flex-col justify-between space-y-3 bg-white cursor-pointer ${
                       isCurrentActive
-                        ? 'border-blue-600 ring-2 ring-blue-500/20 bg-blue-50/30'
-                        : 'border-slate-200 hover:border-blue-400'
+                        ? 'border-indigo-400 ring-2 ring-indigo-500/20 shadow-[0_10px_28px_rgba(99,102,241,0.14)]'
+                        : 'border-indigo-100/90 shadow-[0_6px_22px_rgba(99,102,241,0.06)] hover:border-indigo-300/90 hover:shadow-[0_10px_28px_rgba(99,102,241,0.12)]'
                     }`}
                   >
-                    {/* Top Row: Title, Group & Rate */}
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0 flex-1 select-text">
-                        <div className="flex items-center space-x-1.5 mb-0.5">
-                          <span className="px-1.5 py-0.5 bg-blue-100 text-blue-700 font-bold rounded text-[9px] select-text">
+                    {/* Subtle faint car silhouette watermark */}
+                    <svg
+                      className="absolute right-2 top-6 w-28 h-16 text-indigo-400 opacity-[0.05] pointer-events-none select-none"
+                      viewBox="0 0 120 56"
+                      fill="currentColor"
+                    >
+                      <path d="M16 36h88c3 0 6-2 6-6v-5c0-3-2-5-5-6l-14-3-14-11c-3-2-7-4-11-4H44c-5 0-9 2-12 5L20 18l-8 2c-3 1-5 3-5 6v4c0 4 4 6 9 6zm16-18 10-9c2-2 4-2 6-2h18c3 0 5 1 7 2l11 9H32z" />
+                      <circle cx="31" cy="39" r="9" />
+                      <circle cx="89" cy="39" r="9" />
+                    </svg>
+
+                    {/* Top Row: Group, Year, Color Swatch & Status */}
+                    <div className="relative z-10 space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center flex-wrap gap-1.5 min-w-0">
+                          <span className="px-2.5 py-0.5 bg-indigo-50/80 text-indigo-700 border border-indigo-200/80 font-bold rounded-lg text-[10px] select-text">
                             {vehicleCategory}
                           </span>
-                          <span className="text-[10px] text-slate-500 font-medium select-text">
+                          <span className="text-[11px] text-slate-500 font-medium select-text">
                             Year {veh.modelYear || '2026'}
                           </span>
                           {veh.exteriorColor && (
-                            <span className="text-[10px] text-slate-400 font-medium select-text">
-                              • {veh.exteriorColor}
+                            <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 font-medium select-text">
+                              <span className="text-slate-300">•</span>
+                              <span
+                                className="w-2.5 h-2.5 rounded-full border border-slate-300/90 shrink-0"
+                                style={{ backgroundColor: getColorSwatch(veh.exteriorColor) }}
+                              />
+                              <span>{veh.exteriorColor}</span>
                             </span>
                           )}
                         </div>
-                        <h4
-                          className="font-bold text-slate-900 text-xs leading-tight line-clamp-1 select-text cursor-text"
-                          title={vehicleTitle}
-                        >
-                          {vehicleTitle}
-                        </h4>
-                      </div>
 
-                      <div className="text-right shrink-0 select-text">
-                        <span className="font-mono font-bold text-blue-600 text-xs block select-text">
-                          AED 145<span className="text-[9px] text-slate-400 font-normal">/day</span>
-                        </span>
-                        <Badge
-                          variant={veh.status === 'Available' || veh.statusId === 'IDL' ? 'green' : 'amber'}
-                          className="text-[8px] py-0 px-1 inline-block mt-0.5 select-text"
+                        <span
+                          className={`px-2.5 py-0.5 rounded-lg text-[10px] font-semibold border shrink-0 select-text ${
+                            isAvailableStatus
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200/90'
+                              : 'bg-amber-50 text-amber-700 border-amber-200/90'
+                          }`}
                         >
                           {veh.status || veh.statusId || 'Available'}
-                        </Badge>
+                        </span>
                       </div>
+
+                      <h4
+                        className="font-bold text-slate-900 text-xs leading-snug line-clamp-1 select-text cursor-text"
+                        title={vehicleTitle}
+                      >
+                        {vehicleTitle}
+                      </h4>
                     </div>
 
-                    {/* Middle Row: Plate, Fleet, VIN / Chassis */}
-                    <div className="bg-slate-50 p-2 rounded-lg border border-slate-100 grid grid-cols-3 gap-1.5 text-[10px] select-text">
+                    {/* Middle Recessed Spec Box: Plate, Fleet, VIN / Chassis */}
+                    <div className="relative z-10 bg-indigo-50/35 px-3 py-2.5 rounded-xl border border-indigo-100/85 grid grid-cols-3 gap-2 text-[10px] select-text items-center">
                       <div>
-                        <span className="text-[8px] text-slate-400 block font-semibold uppercase">Plate Number</span>
-                        <span className="font-mono font-bold text-slate-900 bg-white px-1.5 py-0.5 rounded border border-slate-200 inline-block shadow-2xs select-text cursor-text">
+                        <span className="text-[8px] text-slate-400 block font-bold uppercase tracking-wider mb-1">
+                          Plate Number
+                        </span>
+                        <span className="font-mono font-bold text-slate-900 bg-white px-2 py-0.5 rounded-lg border border-indigo-200/80 inline-block shadow-2xs select-text cursor-text">
                           {veh.plateNo}
                         </span>
                       </div>
                       <div>
-                        <span className="text-[8px] text-slate-400 block font-semibold uppercase">Fleet ID</span>
-                        <span className="font-mono font-semibold text-slate-700 block select-text cursor-text">
+                        <span className="text-[8px] text-slate-400 block font-bold uppercase tracking-wider mb-1">
+                          Fleet ID
+                        </span>
+                        <span className="font-mono font-bold text-slate-800 text-[11px] block select-text cursor-text">
                           {veh.fleetCode}
                         </span>
                       </div>
-                      <div>
-                        <span className="text-[8px] text-slate-400 block font-semibold uppercase">Chassis (VIN)</span>
+                      <div className="min-w-0">
+                        <span className="text-[8px] text-slate-400 block font-bold uppercase tracking-wider mb-1">
+                          Chassis (VIN)
+                        </span>
                         <span
-                          className="font-mono text-slate-700 block truncate select-text cursor-text"
+                          className="font-mono text-slate-600 block truncate select-text cursor-text"
                           title={veh.chassisNo || 'No Chassis Number'}
                         >
                           {veh.chassisNo ? veh.chassisNo : '—'}
@@ -582,46 +625,59 @@ export const VehicleFleetPickerModal: React.FC = () => {
                     </div>
 
                     {/* Meta Row: Branch Location & Registration Status */}
-                    <div className="grid grid-cols-2 gap-2 text-[10px] items-center pt-1 border-t border-slate-100">
-                      <div className="flex items-center space-x-1 text-slate-600 min-w-0" title={veh.locationName || 'Main Branch'}>
-                        <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
-                        <span className="truncate font-medium">{veh.locationName || 'Main Branch'}</span>
+                    <div className="relative z-10 flex items-center justify-between gap-2 text-[10px]">
+                      <div className="flex items-center space-x-1.5 text-slate-700 min-w-0" title={veh.locationName || 'Main Branch'}>
+                        <MapPin className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                        <span className="truncate font-semibold">{veh.locationName || 'Main Branch'}</span>
                       </div>
 
-                      <div className="flex justify-end">
-                        <span
-                          className={`inline-flex items-center space-x-1 px-1.5 py-0.5 rounded text-[9px] font-semibold border ${
-                            regInfo.badgeVariant === 'green'
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : regInfo.badgeVariant === 'amber'
-                              ? 'bg-amber-50 text-amber-700 border-amber-200'
-                              : regInfo.badgeVariant === 'red'
-                              ? 'bg-rose-50 text-rose-700 border-rose-200'
-                              : 'bg-slate-100 text-slate-600 border-slate-200'
-                          }`}
-                        >
-                          {regInfo.badgeVariant === 'green' && <CheckCircle2 className="w-2.5 h-2.5" />}
-                          {regInfo.badgeVariant === 'amber' && <AlertTriangle className="w-2.5 h-2.5" />}
-                          {regInfo.badgeVariant === 'red' && <AlertCircle className="w-2.5 h-2.5" />}
-                          <span>{regInfo.label}</span>
-                        </span>
-                      </div>
+                      <span
+                        className={`inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg text-[10px] font-semibold border shrink-0 ${
+                          regInfo.badgeVariant === 'green'
+                            ? 'bg-emerald-50/80 text-emerald-700 border-emerald-200/90'
+                            : regInfo.badgeVariant === 'amber'
+                            ? 'bg-amber-50/80 text-amber-700 border-amber-200/90'
+                            : regInfo.badgeVariant === 'red'
+                            ? 'bg-rose-50/80 text-rose-700 border-rose-200/90'
+                            : 'bg-slate-100 text-slate-600 border-slate-200'
+                        }`}
+                      >
+                        {regInfo.badgeVariant === 'green' && <CheckCircle2 className="w-3 h-3 text-emerald-500" />}
+                        {regInfo.badgeVariant === 'amber' && <AlertTriangle className="w-3 h-3 text-amber-500" />}
+                        {regInfo.badgeVariant === 'red' && <AlertCircle className="w-3 h-3 text-rose-500" />}
+                        <span>{regInfo.label}</span>
+                      </span>
                     </div>
 
-                    {/* Bottom Status: Odometer, Fuel & Selection Action */}
-                    <div className="flex justify-between items-center pt-1 border-t border-slate-100 text-[10px]">
-                      <div className="flex items-center space-x-3 text-slate-500 font-mono">
+                    {/* Perforated Ticket Seam with Side Cutout Notches */}
+                    <div className="relative flex items-center -mx-4 py-0.5">
+                      <span className="w-3.5 h-3.5 rounded-full bg-[#f4f7ff] border border-indigo-100 -ml-2 shrink-0" />
+                      <div className="flex-1 border-t border-dashed border-indigo-200/90 mx-1.5" />
+                      <span className="w-3.5 h-3.5 rounded-full bg-[#f4f7ff] border border-indigo-100 -mr-2 shrink-0" />
+                    </div>
+
+                    {/* Bottom Status: Odometer, Fuel Bar & Gradient Pill Action */}
+                    <div className="relative z-10 flex justify-between items-center gap-2 text-[10px]">
+                      <div className="flex items-center space-x-3 text-slate-600 font-mono">
                         <span className="flex items-center space-x-1" title="Current Odometer">
-                          <Gauge className="w-3 h-3 text-slate-400" />
-                          <span>{veh.kMs ? `${veh.kMs.toLocaleString()} km` : '—'}</span>
+                          <Gauge className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                          <span className="font-semibold">{veh.kMs ? `${veh.kMs.toLocaleString()} km` : '—'}</span>
                         </span>
-                        <span className="flex items-center space-x-1" title="Fuel Level">
-                          <Fuel className="w-3 h-3 text-slate-400" />
-                          <span>
-                            {veh.fuelLevel !== undefined && veh.fuelLevel !== null
-                              ? `${Math.round(veh.fuelLevel * 100)}%`
-                              : '—'}
-                          </span>
+                        <span className="flex items-center space-x-1.5" title="Fuel Level">
+                          <Fuel className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                          {fuelPct !== null ? (
+                            <>
+                              <span className="w-9 h-1.5 rounded-full bg-emerald-100 overflow-hidden inline-block">
+                                <span
+                                  className="block h-full rounded-full bg-gradient-to-r from-emerald-400 to-teal-400"
+                                  style={{ width: `${fuelPct}%` }}
+                                />
+                              </span>
+                              <span className="font-semibold">{fuelPct}%</span>
+                            </>
+                          ) : (
+                            <span>—</span>
+                          )}
                         </span>
                       </div>
 
@@ -631,10 +687,10 @@ export const VehicleFleetPickerModal: React.FC = () => {
                           e.stopPropagation();
                           handleSelectCar(veh);
                         }}
-                        className={`px-2.5 py-1 rounded-md font-semibold text-[10px] flex items-center space-x-1 transition-all ${
+                        className={`px-3.5 py-1.5 rounded-full font-semibold text-[10px] flex items-center space-x-1.5 text-white transition-all cursor-pointer shrink-0 ${
                           isCurrentActive
-                            ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs'
-                            : 'bg-blue-600 hover:bg-blue-700 text-white shadow-2xs'
+                            ? 'bg-gradient-to-r from-emerald-400 to-teal-600 hover:from-emerald-500 hover:to-teal-700 shadow-[0_4px_14px_rgba(16,185,129,0.34)]'
+                            : 'bg-gradient-to-r from-sky-400 via-blue-500 to-indigo-600 hover:from-sky-500 hover:via-blue-600 hover:to-indigo-700 shadow-[0_4px_14px_rgba(59,130,246,0.34)]'
                         }`}
                       >
                         <Check className="w-3 h-3" />
@@ -649,10 +705,10 @@ export const VehicleFleetPickerModal: React.FC = () => {
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs shrink-0">
-          <div className="flex items-center space-x-2 text-slate-500 text-[11px]">
-            <span>Active Quote Vehicle:</span>
-            <strong className="text-slate-800 font-mono bg-white px-2 py-0.5 rounded border border-slate-200">
+        <div className="px-5 py-3 bg-white border-t border-indigo-100/90 flex items-center justify-between text-xs shrink-0">
+          <div className="flex items-center space-x-2 text-slate-500 text-[11px] min-w-0">
+            <span className="shrink-0">Active Quote Vehicle:</span>
+            <strong className="text-indigo-700 font-mono bg-indigo-50/80 px-2 py-0.5 rounded-lg border border-indigo-200/80 shrink-0">
               {reservationQuote.vehicle.plateNo || 'None'}
             </strong>
             <span className="text-slate-700 font-semibold truncate max-w-xs">
@@ -661,7 +717,7 @@ export const VehicleFleetPickerModal: React.FC = () => {
           </div>
           <button
             onClick={() => setIsFleetPickerOpen(false)}
-            className="px-3.5 py-1 bg-white border border-slate-300 hover:bg-slate-50 rounded-md text-slate-700 font-semibold text-xs shadow-2xs transition-colors"
+            className="px-4 py-1.5 bg-indigo-50/80 hover:bg-indigo-100 border border-indigo-200/80 rounded-xl text-indigo-700 font-semibold text-xs transition-colors cursor-pointer"
           >
             Close
           </button>

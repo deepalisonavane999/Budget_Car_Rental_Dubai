@@ -157,11 +157,13 @@ export const AccidentReportView: React.FC = () => {
   };
 
   return (
-    <div className="bg-white border border-slate-200 rounded p-3 shadow-2xs space-y-3 text-xs select-none">
+    <div className="soft-glass-card rounded-2xl p-3 space-y-2.5 text-xs select-none">
       {/* Header and Search */}
-      <div className="flex flex-wrap items-center justify-between pb-2 border-b border-slate-100 gap-2">
+      <div className="flex flex-wrap items-center justify-between pb-2 border-b border-indigo-50 gap-2">
         <div className="flex items-center space-x-2">
-          <AlertTriangle className="w-4 h-4 text-rose-600" />
+          <div className="w-7 h-7 rounded-xl bg-rose-50 border border-rose-100 text-rose-500 flex items-center justify-center shrink-0">
+            <AlertTriangle className="w-3.5 h-3.5" />
+          </div>
           <h3 className="font-bold text-slate-900 text-xs">Accident & Police Report Documentation</h3>
         </div>
 

@@ -22,7 +22,7 @@ export const AppLayout: React.FC = () => {
     (customerMode === 'existing' && agreementResults.length === 0 && activeNavTab === 'rentals');
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-slate-100 overflow-hidden font-sans">
+    <div className="h-screen w-screen flex flex-col pastel-mesh-bg overflow-hidden font-sans">
       {/* 1. Top Navigation Bar with Centered Module Tabs */}
       <NavigationTabs />
 
@@ -32,17 +32,17 @@ export const AppLayout: React.FC = () => {
         <CustomerSidebar />
 
         {/* Center Workspace (Page Content + Communication Dock) */}
-        <main className="flex-1 min-w-0 flex flex-col overflow-hidden bg-[#f4f6f9] relative">
+        <main className="flex-1 min-w-0 flex flex-col overflow-hidden bg-transparent relative">
           <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
             {isLoadingCustomer || isPendingRedirect ? (
-              <div className="flex-1 flex items-center justify-center text-xs text-slate-400">
+              <div className="flex-1 flex items-center justify-center text-xs text-indigo-400">
                 Loading...
               </div>
             ) : (
               <ErrorBoundary>
                 <Suspense
                   fallback={
-                    <div className="flex-1 flex items-center justify-center text-xs text-slate-400">
+                    <div className="flex-1 flex items-center justify-center text-xs text-indigo-400">
                       Loading...
                     </div>
                   }

@@ -41,6 +41,29 @@ export const ReservationsPage: React.FC = () => {
     return String(vg);
   };
 
+  const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  const parseDateParts = (dateStr?: string) => {
+    if (!dateStr) return null;
+    const match = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!match) return { day: dateStr, month: '', year: '' };
+    const [, year, monthStr, day] = match;
+    const monthIdx = parseInt(monthStr, 10) - 1;
+    return {
+      day,
+      month: MONTHS_SHORT[monthIdx] || monthStr,
+      year,
+    };
+  };
+
+  const calcBookingDays = (start?: string, end?: string): number | null => {
+    if (!start || !end) return null;
+    const s = new Date(start).getTime();
+    const e = new Date(end).getTime();
+    if (Number.isNaN(s) || Number.isNaN(e) || e < s) return null;
+    return Math.max(1, Math.round((e - s) / 86400000));
+  };
+
   const getHistoryStatusVariant = (status?: string): 'green' | 'amber' | 'blue' | 'red' | 'gray' => {
     const s = (status || '').toLowerCase();
     if (s === 'confirmed' || s === 'open' || s === 'active') return 'green';
@@ -104,89 +127,55 @@ export const ReservationsPage: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 flex flex-col justify-start overflow-y-auto p-3 space-y-3 animate-fade-in select-text">
+    <div className="flex-1 flex flex-col justify-start overflow-y-auto p-2 space-y-2 animate-fade-in select-text">
       {/* Upper Area: Availability & Quote Engine */}
-      <div className="space-y-3 shrink-0">
-        <div className="bg-white border border-slate-200/90 rounded-lg p-3.5 shadow-xs space-y-3">
-          {/* Header */}
-          <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-            <div className="flex items-center space-x-2">
-              <h2 className="text-xs font-bold text-slate-900 tracking-tight">
+      <div className="space-y-2 shrink-0">
+        <div className="soft-glass-card rounded-2xl px-3.5 py-2.5 space-y-2.5">
+          {/* Header + Action Bar in one clean modern row */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center space-x-2.5">
+              <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100/90 flex items-center justify-center shrink-0">
+                <Car className="w-4 h-4" />
+              </div>
+              <h2 className="text-sm font-bold text-slate-900 tracking-tight">
                 Availability &amp; Quote
               </h2>
+              {actionNotice && (
+                <span className="text-[11px] bg-emerald-50 text-emerald-700 border border-emerald-200/90 px-2.5 py-0.5 rounded-full font-semibold animate-fade-in truncate max-w-sm">
+                  {actionNotice}
+                </span>
+              )}
             </div>
 
-            {actionNotice && (
-              <span className="text-[11px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-md font-semibold animate-fade-in truncate max-w-sm">
-                {actionNotice}
-              </span>
-            )}
-          </div>
+            <div className="flex items-center flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={handleCheckAvailability}
+                disabled={isBusy}
+                className="h-8 px-4 soft-btn-primary disabled:opacity-60 text-white rounded-xl text-[11px] font-semibold flex items-center space-x-1.5 transition-all cursor-pointer"
+                title="Check vehicle availability"
+              >
+                <Search className="w-3.5 h-3.5" />
+                <span>Check Vehicle Availability</span>
+              </button>
 
-          {/* Action Bar — Unified Button Heights & Clear Visual Hierarchy */}
-          <div className="flex items-center flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={handleCheckAvailability}
-              disabled={isBusy}
-              className="h-7 px-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white rounded-md text-[11px] font-semibold flex items-center space-x-1.5 shadow-2xs transition-colors cursor-pointer"
-              title="Check vehicle availability"
-            >
-              <Search className="w-3.5 h-3.5" />
-              <span>Check Vehicle Availability</span>
-            </button>
+              <div className="h-5 w-px bg-indigo-100 mx-0.5 hidden sm:block" />
 
-            {/*
-            <button
-              type="button"
-              onClick={() => triggerNotice('Quote emailed to customer!')}
-              className="h-7 px-3 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-md text-[11px] font-semibold flex items-center space-x-1.5 transition-colors cursor-pointer"
-            >
-              <Send className="w-3.5 h-3.5 text-slate-500" />
-              <span>Send Quote</span>
-            </button>
-            */}
-
-            <div className="h-4 w-px bg-slate-200 mx-0.5 hidden sm:block" />
-
-            <button
-              type="button"
-              onClick={handleCreateBooking}
-              className="h-7 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-md text-[11px] font-semibold flex items-center space-x-1.5 shadow-2xs transition-colors cursor-pointer"
-              title="Open Create Booking drawer"
-            >
-              <CalendarPlus className="w-3.5 h-3.5 text-white" />
-              <span>Create Booking</span>
-            </button>
-
-            {/*
-            <button
-              type="button"
-              onClick={handleUpdateBooking}
-              disabled={isBusy || !hasExistingBooking}
-              className="h-7 px-3 bg-white border border-slate-300 hover:border-blue-300 hover:bg-blue-50/50 hover:text-blue-700 disabled:opacity-45 disabled:cursor-not-allowed text-slate-700 rounded-md text-[11px] font-semibold flex items-center space-x-1.5 transition-colors cursor-pointer"
-              title={!hasExistingBooking ? 'Create a booking first' : 'Open Update Booking modal to modify dates, vehicle, branch or charges'}
-            >
-              <Edit3 className="w-3.5 h-3.5 text-blue-600" />
-              <span>Update</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleCancelBooking}
-              disabled={isBusy || !hasExistingBooking}
-              title={!hasExistingBooking ? 'Create a booking first' : 'Cancel booking'}
-              className="h-7 px-3 bg-white border border-rose-200 hover:bg-rose-50 disabled:opacity-45 disabled:cursor-not-allowed text-rose-600 rounded-md text-[11px] font-semibold flex items-center space-x-1 transition-colors cursor-pointer"
-            >
-              <XCircle className="w-3.5 h-3.5 text-rose-500" />
-              <span>Cancel Booking</span>
-            </button>
-            */}
+              <button
+                type="button"
+                onClick={handleCreateBooking}
+                className="h-8 px-4 soft-btn-violet text-white rounded-xl text-[11px] font-semibold flex items-center space-x-1.5 transition-all cursor-pointer"
+                title="Open Create Booking drawer"
+              >
+                <CalendarPlus className="w-3.5 h-3.5 text-white" />
+                <span>Create Booking</span>
+              </button>
+            </div>
           </div>
 
           {/* Selected Vehicle Details (100% Real API Data from GetVehicles — shown only after selecting a vehicle) */}
           {hasSelectedVehicle && selectedVehicle && (
-            <div className="bg-slate-50/70 border border-slate-200/80 rounded-lg px-2.5 py-2 space-y-2 animate-fade-in">
+            <div className="bg-indigo-50/35 border border-indigo-100/90 rounded-xl px-3 py-2.5 space-y-2 animate-fade-in">
               {/* Row 1: Branch, Group, Fleet ID, Chassis & Availability */}
               <div className="grid grid-cols-2 sm:grid-cols-12 gap-2 pb-1.5 border-b border-slate-200/70 text-[10px] leading-tight items-center">
                 <div className="sm:col-span-3 min-w-0">
@@ -281,25 +270,28 @@ export const ReservationsPage: React.FC = () => {
 
         {/* Booking History Card (Real API data from GetBookingByDifferentFilters — shown only when bookings exist) */}
         {bookingResults.length > 0 && (
-          <div className="bg-white border border-slate-200/90 rounded-lg p-3.5 shadow-xs space-y-2.5">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+          <div className="soft-glass-card rounded-2xl p-3 space-y-2.5">
+            <div className="flex items-center justify-between pb-2 border-b border-indigo-50">
               <div className="flex items-center space-x-2">
                 <h3 className="font-bold text-slate-900 text-xs tracking-tight">
                   Booking History
                 </h3>
-                <span className="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.2 rounded-full font-mono font-semibold">
+                <span className="text-[10px] bg-indigo-50 text-indigo-600 border border-indigo-100/90 px-2 py-0.2 rounded-full font-mono font-bold">
                   {bookingResults.length}
                 </span>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-2.5">
               {bookingResults.map((item, idx) => {
                 const refNo = item.agreementNo || item.bookingNo || `BKG-${item.id}`;
                 const status = item.bookingStatus || item.agreementStatus || '';
                 const branch = item.location || item.pickupLocation || item.vehicleGroup?.name || '';
                 const startDate = item.startDate ? item.startDate.split('T')[0] : '';
                 const endDate = item.endDate ? item.endDate.split('T')[0] : '';
+                const startParts = parseDateParts(startDate);
+                const endParts = parseDateParts(endDate);
+                const bookingDays = calcBookingDays(item.startDate, item.endDate);
                 const prefix = ((item as any).agreementNoPrefix || refNo.replace(/\d.*$/, '')).toUpperCase();
                 const isActualBooking =
                   (item as any).isBooking === true ||
@@ -311,26 +303,51 @@ export const ReservationsPage: React.FC = () => {
                   isActualBooking &&
                   (statusLower === 'new' || statusLower === 'confirmed' || statusLower === 'pending') &&
                   !['closed', 'preclosed', 'cancelled', 'voided'].includes(agrStatusLower);
+                const statusVariant = getHistoryStatusVariant(status);
+                const isCancelledCard = statusVariant === 'red';
+                const topAccentClass =
+                  statusVariant === 'green'
+                    ? 'from-emerald-400 via-teal-400 to-sky-400'
+                    : isCancelledCard
+                    ? 'from-rose-400 via-pink-400 to-fuchsia-400'
+                    : statusVariant === 'amber'
+                    ? 'from-amber-400 via-orange-400 to-yellow-400'
+                    : 'from-indigo-400 via-blue-400 to-slate-300';
+                const hoverBorderClass =
+                  statusVariant === 'green'
+                    ? 'hover:border-emerald-300/90'
+                    : isCancelledCard
+                    ? 'hover:border-rose-300/90'
+                    : statusVariant === 'amber'
+                    ? 'hover:border-amber-300/90'
+                    : 'hover:border-indigo-300/90';
+                const dateBoxClass = isCancelledCard
+                  ? 'bg-gradient-to-br from-rose-50/55 to-pink-50/40 border-rose-100/90'
+                  : 'bg-gradient-to-br from-[#F8FAFF] to-[#F3F6FF] border-indigo-100/90';
 
                 return (
                   <div
                     key={item.id ?? idx}
-                    className="bg-white border border-slate-200 hover:border-blue-300 rounded-lg p-3 shadow-md shadow-slate-200/80 hover:shadow-lg hover:shadow-slate-300/70 hover:-translate-y-0.5 transition-all flex flex-col justify-between space-y-2"
+                    className={`relative overflow-hidden bg-white border border-indigo-100/80 ${hoverBorderClass} rounded-2xl p-3.5 pt-4 shadow-[0_4px_18px_rgba(99,102,241,0.06)] hover:shadow-[0_10px_28px_rgba(99,102,241,0.12)] hover:-translate-y-0.5 transition-all flex flex-col justify-between space-y-2.5`}
                   >
-                    <div className="space-y-2">
+                    {/* Top pastel gradient accent bar */}
+                    <div className={`absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r ${topAccentClass}`} />
+
+                    <div className="space-y-2.5">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <span className="text-[9px] font-medium text-slate-400 uppercase tracking-wide block leading-none mb-0.5">
+                          <span className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider block leading-none mb-1">
                             Booking No.
                           </span>
-                          <span className="font-mono font-semibold text-blue-600 text-xs truncate block">
+                          <span className="font-mono font-bold text-indigo-600 text-xs truncate block">
                             {refNo}
                           </span>
                         </div>
                         {status && (
                           <Badge
-                            variant={getHistoryStatusVariant(status)}
-                            className="text-[10px] py-0 px-2 shrink-0"
+                            variant={statusVariant}
+                            dot
+                            className="text-[10px] py-0.5 px-2.5 shrink-0"
                           >
                             {status}
                           </Badge>
@@ -339,35 +356,126 @@ export const ReservationsPage: React.FC = () => {
 
                       {branch && (
                         <div className="min-w-0">
-                          <span className="text-[9px] font-medium text-slate-400 uppercase tracking-wide block leading-none mb-0.5">
+                          <span className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider block leading-none mb-0.5">
                             Pickup Branch
                           </span>
-                          <span className="text-[11px] font-medium text-slate-700 truncate block" title={branch}>
+                          <span className="text-[11px] font-bold text-slate-800 truncate block" title={branch}>
                             {branch}
                           </span>
                         </div>
                       )}
 
-                      {(startDate || endDate) && (
-                        <div className={`grid ${startDate && endDate ? 'grid-cols-2' : 'grid-cols-1'} gap-2 pt-1 border-t border-slate-100`}>
-                          {startDate && (
-                            <div>
-                              <span className="text-[9px] font-medium text-slate-400 uppercase tracking-wide block leading-none mb-0.5">
-                                Pick-up Date
-                              </span>
-                              <span className="font-mono text-[10px] font-semibold text-slate-700">
-                                {startDate}
-                              </span>
+                      {(startParts || endParts) && (
+                        <div className={`rounded-xl border px-3 py-2.5 flex items-center justify-between gap-2 ${dateBoxClass}`}>
+                          {startParts && (
+                            <div className="flex items-center gap-2 shrink-0">
+                              <div
+                                className={`w-10 h-10 rounded-xl bg-white flex flex-col items-center justify-center leading-none border ${
+                                  isCancelledCard
+                                    ? 'border-rose-200/80 shadow-[0_2px_8px_rgba(244,63,94,0.09)]'
+                                    : 'border-indigo-200/80 shadow-[0_2px_8px_rgba(99,102,241,0.09)]'
+                                }`}
+                              >
+                                <span
+                                  className={`text-sm font-extrabold font-mono ${
+                                    isCancelledCard ? 'text-rose-600' : 'text-indigo-600'
+                                  }`}
+                                >
+                                  {startParts.day}
+                                </span>
+                                {startParts.month && (
+                                  <span
+                                    className={`text-[9px] font-bold uppercase tracking-wider mt-0.5 ${
+                                      isCancelledCard ? 'text-rose-400' : 'text-indigo-400'
+                                    }`}
+                                  >
+                                    {startParts.month}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="leading-tight">
+                                <span className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider block">
+                                  Pick-up
+                                </span>
+                                <span className="font-mono text-[11px] font-bold text-slate-700 block mt-0.5">
+                                  {startParts.year}
+                                </span>
+                              </div>
                             </div>
                           )}
-                          {endDate && (
-                            <div className={startDate ? 'text-right' : ''}>
-                              <span className="text-[9px] font-medium text-slate-400 uppercase tracking-wide block leading-none mb-0.5">
-                                Return Date
-                              </span>
-                              <span className="font-mono text-[10px] font-semibold text-slate-700">
-                                {endDate}
-                              </span>
+
+                          {startParts && endParts && (
+                            <div className="relative flex-1 flex items-center justify-center min-w-[78px] h-8 px-1">
+                              <svg
+                                className="absolute inset-0 w-full h-full"
+                                viewBox="0 0 110 28"
+                                preserveAspectRatio="none"
+                                fill="none"
+                              >
+                                <path
+                                  d="M2 18 C 28 28, 34 4, 55 14 C 76 24, 82 2, 108 11"
+                                  stroke={isCancelledCard ? '#FDA4AF' : '#A5B4FC'}
+                                  strokeWidth="1.4"
+                                  strokeLinecap="round"
+                                />
+                              </svg>
+                              {bookingDays !== null && (
+                                <span
+                                  className={`relative z-10 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold font-mono bg-white border ${
+                                    isCancelledCard
+                                      ? 'text-rose-600 border-rose-200/90 shadow-[0_2px_8px_rgba(244,63,94,0.12)]'
+                                      : 'text-indigo-600 border-indigo-200/90 shadow-[0_2px_8px_rgba(99,102,241,0.12)]'
+                                  }`}
+                                >
+                                  <svg className="w-2.5 h-2.5 shrink-0" viewBox="0 0 16 16" fill="none">
+                                    <path
+                                      d="M4.5 2.5H11.5M4.5 13.5H11.5M5.5 2.5C5.5 5.5 8 7 8 8C8 9 5.5 10.5 5.5 13.5M10.5 2.5C10.5 5.5 8 7 8 8C8 9 10.5 10.5 10.5 13.5"
+                                      stroke={isCancelledCard ? '#E11D48' : '#6366F1'}
+                                      strokeWidth="1.35"
+                                      strokeLinecap="round"
+                                      strokeLinejoin="round"
+                                    />
+                                  </svg>
+                                  <span>{bookingDays}d</span>
+                                </span>
+                              )}
+                            </div>
+                          )}
+
+                          {endParts && (
+                            <div className="flex items-center gap-2 shrink-0">
+                              <div className="leading-tight text-right">
+                                <span className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider block">
+                                  Return
+                                </span>
+                                <span className="font-mono text-[11px] font-bold text-slate-700 block mt-0.5">
+                                  {endParts.year}
+                                </span>
+                              </div>
+                              <div
+                                className={`w-10 h-10 rounded-xl bg-white flex flex-col items-center justify-center leading-none border ${
+                                  isCancelledCard
+                                    ? 'border-rose-200/80 shadow-[0_2px_8px_rgba(244,63,94,0.09)]'
+                                    : 'border-teal-200/80 shadow-[0_2px_8px_rgba(20,184,166,0.09)]'
+                                }`}
+                              >
+                                <span
+                                  className={`text-sm font-extrabold font-mono ${
+                                    isCancelledCard ? 'text-rose-600' : 'text-teal-600'
+                                  }`}
+                                >
+                                  {endParts.day}
+                                </span>
+                                {endParts.month && (
+                                  <span
+                                    className={`text-[9px] font-bold uppercase tracking-wider mt-0.5 ${
+                                      isCancelledCard ? 'text-rose-400' : 'text-teal-400'
+                                    }`}
+                                  >
+                                    {endParts.month}
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           )}
                         </div>
@@ -375,24 +483,24 @@ export const ReservationsPage: React.FC = () => {
                     </div>
 
                     {canModifyBooking && (
-                      <div className="pt-1.5 border-t border-slate-200/70 flex items-center justify-end space-x-1.5">
+                      <div className="pt-2 border-t border-indigo-50 flex items-center justify-end space-x-1.5">
                         <button
                           type="button"
                           onClick={() => openUpdateBookingModal(item)}
-                          className="px-2 py-0.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded text-[9px] font-semibold flex items-center space-x-0.5 transition-colors cursor-pointer"
+                          className="px-2.5 py-1 bg-sky-50/90 hover:bg-sky-100 text-sky-700 border border-sky-200/90 rounded-lg text-[10px] font-semibold flex items-center space-x-1 transition-colors cursor-pointer"
                           title="Update Booking"
                         >
-                          <Edit3 className="w-2.5 h-2.5 text-blue-600" />
+                          <Edit3 className="w-2.5 h-2.5 text-sky-600" />
                           <span>Update</span>
                         </button>
                         <button
                           type="button"
                           disabled={cancellingBookingNo === refNo}
                           onClick={() => setConfirmCancelBookingNo(refNo)}
-                          className="px-2 py-0.5 bg-rose-50 hover:bg-rose-100 disabled:opacity-45 disabled:cursor-not-allowed text-rose-700 border border-rose-200 rounded text-[9px] font-semibold flex items-center space-x-0.5 transition-colors cursor-pointer"
+                          className="px-2.5 py-1 bg-rose-50/90 hover:bg-rose-100 disabled:opacity-45 disabled:cursor-not-allowed text-rose-600 border border-rose-200/90 rounded-lg text-[10px] font-semibold flex items-center space-x-1 transition-colors cursor-pointer"
                           title="Cancel Booking"
                         >
-                          <XCircle className="w-2.5 h-2.5 text-rose-600" />
+                          <XCircle className="w-2.5 h-2.5 text-rose-500" />
                           <span>{cancellingBookingNo === refNo ? 'Loading...' : 'Cancel'}</span>
                         </button>
                       </div>

@@ -64,9 +64,9 @@ export const OperationsPage: React.FC = () => {
   return (
     <div className="flex-1 flex flex-col justify-start overflow-y-auto p-2 space-y-2 animate-fade-in select-none">
       {/* Upper Area: Operations Dashboard */}
-      <div className="space-y-1.5 shrink-0">
+      <div className="space-y-2 shrink-0">
         {/* Operations Sub-Navigation */}
-        <div className="flex items-center space-x-1 border-b border-slate-200 bg-white p-0.5 rounded text-[11px] font-semibold">
+        <div className="flex items-center space-x-1 soft-glass-card p-1 rounded-2xl text-[11px] font-semibold">
           {subTabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = operationsSubTab === tab.id;
@@ -74,13 +74,13 @@ export const OperationsPage: React.FC = () => {
               <button
                 key={tab.id}
                 onClick={() => setOperationsSubTab(tab.id)}
-                className={`flex items-center space-x-1 px-2.5 py-1 rounded transition-all ${
+                className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-all cursor-pointer ${
                   isActive
-                    ? 'bg-blue-50 text-blue-600 font-bold border border-blue-200'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                    ? 'bg-indigo-50/90 text-indigo-700 font-bold border border-indigo-200/80 shadow-2xs'
+                    : 'text-slate-600 border border-transparent hover:text-slate-900 hover:bg-indigo-50/40'
                 }`}
               >
-                <Icon className="w-3 h-3" />
+                <Icon className="w-3.5 h-3.5" />
                 <span>{tab.label}</span>
               </button>
             );

@@ -837,17 +837,17 @@ export const FunnelFlowPage: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 w-full h-full bg-[#f4f6f9] p-3 flex flex-col overflow-hidden select-text">
-      <div className="flex-1 min-h-0 bg-white border border-slate-200/90 rounded-xl shadow-xs flex flex-col overflow-hidden animate-fade-in">
+    <div className="flex-1 w-full h-full bg-transparent p-2 flex flex-col overflow-hidden select-text">
+      <div className="flex-1 min-h-0 soft-glass-card rounded-2xl flex flex-col overflow-hidden animate-fade-in">
         {/* Top Tab Header Bar */}
-        <div className="px-4 h-12 border-b border-slate-100 bg-slate-50/60 flex items-center justify-between gap-2 shrink-0 relative">
-          <div className="inline-flex bg-slate-200/70 p-0.5 rounded-lg space-x-0.5">
+        <div className="px-4 h-12 border-b border-indigo-50 bg-indigo-50/30 flex items-center justify-between gap-2 shrink-0 relative">
+          <div className="inline-flex bg-indigo-100/60 border border-indigo-100/80 p-0.5 rounded-xl space-x-0.5">
             <button
               type="button"
               onClick={() => setActiveTab('create')}
-              className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+              className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                 activeTab === 'create'
-                  ? 'bg-white text-blue-600 shadow-2xs'
+                  ? 'bg-white text-indigo-700 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -858,16 +858,16 @@ export const FunnelFlowPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveTab('open')}
-              className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+              className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                 activeTab === 'open'
-                  ? 'bg-white text-blue-600 shadow-2xs'
+                  ? 'bg-white text-indigo-700 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <ListTodo className="w-3.5 h-3.5" />
               <span>Open Leads</span>
               {searchedPhone && (
-                <span className="ml-0.5 px-1.5 py-0.2 bg-blue-100 text-blue-700 rounded-full text-[10px] font-bold">
+                <span className="ml-0.5 px-1.5 py-0.2 bg-indigo-100 text-indigo-700 rounded-full text-[10px] font-bold">
                   {openLeads.length}
                 </span>
               )}
@@ -876,9 +876,9 @@ export const FunnelFlowPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveTab('lookup')}
-              className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+              className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                 activeTab === 'lookup'
-                  ? 'bg-white text-blue-600 shadow-2xs'
+                  ? 'bg-white text-indigo-700 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -889,9 +889,9 @@ export const FunnelFlowPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveTab('portal')}
-              className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+              className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                 activeTab === 'portal'
-                  ? 'bg-white text-blue-600 shadow-2xs'
+                  ? 'bg-white text-indigo-700 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -1193,13 +1193,13 @@ export const FunnelFlowPage: React.FC = () => {
             </div>
 
             {/* Footer */}
-            <div className="px-5 py-3 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between shrink-0">
+            <div className="px-5 py-3 border-t border-indigo-50 bg-indigo-50/25 flex items-center justify-between shrink-0">
               <div>
                 {isDirty && (
                   <button
                     type="button"
                     onClick={handleResetForm}
-                    className="flex items-center space-x-1.5 text-xs font-medium text-slate-500 hover:text-slate-800 px-3 py-1.5 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+                    className="flex items-center space-x-1.5 text-xs font-medium text-slate-500 hover:text-indigo-700 px-3 py-1.5 rounded-xl hover:bg-indigo-50 transition-colors cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>Reset</span>
@@ -1210,7 +1210,7 @@ export const FunnelFlowPage: React.FC = () => {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="px-5 py-2 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:opacity-50 text-white rounded-lg text-xs font-semibold transition-all shadow-xs flex items-center justify-center space-x-1.5 cursor-pointer"
+                className="px-5 py-2 soft-btn-violet disabled:opacity-50 text-white rounded-xl text-xs font-semibold transition-all flex items-center justify-center space-x-1.5 cursor-pointer"
               >
                 {isSubmitting ? (
                   <span>Loading...</span>

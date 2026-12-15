@@ -124,11 +124,13 @@ export const TollsLookupView: React.FC<TollsLookupViewProps> = ({ mode }) => {
   );
 
   return (
-    <div className="bg-white border border-slate-200 rounded p-3 shadow-2xs space-y-3 text-xs select-text">
+    <div className="soft-glass-card rounded-2xl p-3 space-y-2.5 text-xs select-text">
       {/* Header & Search */}
-      <div className="flex flex-wrap items-center justify-between pb-2 border-b border-slate-100 gap-2">
+      <div className="flex flex-wrap items-center justify-between pb-2 border-b border-indigo-50 gap-2">
         <div className="flex items-center space-x-2">
-          <Receipt className={`w-4 h-4 ${isSalik ? 'text-blue-600' : 'text-indigo-600'}`} />
+          <div className={`w-7 h-7 rounded-xl border flex items-center justify-center shrink-0 ${isSalik ? 'bg-sky-50 border-sky-100 text-sky-600' : 'bg-indigo-50 border-indigo-100 text-indigo-600'}`}>
+            <Receipt className="w-3.5 h-3.5" />
+          </div>
           <h3 className="font-bold text-slate-900 text-xs">{title}</h3>
         </div>
 

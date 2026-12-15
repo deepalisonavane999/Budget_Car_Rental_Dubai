@@ -16,6 +16,7 @@
     font-size: 13px;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    color: #1e293b;
   }
 
   /* Sleek custom scrollbars */
@@ -27,12 +28,47 @@
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: #cbd5e1;
+    background: rgba(129, 140, 248, 0.35);
     border-radius: 9999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #94a3b8;
+    background: rgba(99, 102, 241, 0.55);
   }
+}
+
+/* Soft Luminous Pastel Mesh Canvas */
+.pastel-mesh-bg {
+  background-color: #f8faff;
+  background-image:
+    radial-gradient(ellipse 65% 55% at 8% 6%, rgba(199, 210, 254, 0.45) 0%, transparent 62%),
+    radial-gradient(ellipse 55% 50% at 92% 8%, rgba(167, 243, 208, 0.38) 0%, transparent 60%),
+    radial-gradient(ellipse 60% 55% at 88% 92%, rgba(251, 207, 232, 0.36) 0%, transparent 62%),
+    radial-gradient(ellipse 55% 50% at 15% 88%, rgba(224, 231, 255, 0.38) 0%, transparent 60%);
+}
+
+.soft-glass-card {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(224, 231, 255, 0.9);
+  box-shadow: 0 6px 24px -6px rgba(99, 102, 241, 0.08), 0 1px 3px rgba(15, 23, 42, 0.03);
+}
+
+.soft-btn-primary {
+  background: linear-gradient(135deg, #4f86f7 0%, #4f46e5 100%);
+  box-shadow: 0 4px 14px -2px rgba(79, 70, 229, 0.32);
+}
+.soft-btn-primary:hover {
+  background: linear-gradient(135deg, #3b76f6 0%, #4338ca 100%);
+  box-shadow: 0 6px 18px -2px rgba(79, 70, 229, 0.38);
+}
+
+.soft-btn-violet {
+  background: linear-gradient(135deg, #6366f1 0%, #a855f7 55%, #d946ef 100%);
+  box-shadow: 0 4px 14px -2px rgba(168, 85, 247, 0.34);
+}
+.soft-btn-violet:hover {
+  background: linear-gradient(135deg, #4f46e5 0%, #9333ea 55%, #c026d3 100%);
+  box-shadow: 0 6px 18px -2px rgba(168, 85, 247, 0.42);
 }
 
 /* Animations */

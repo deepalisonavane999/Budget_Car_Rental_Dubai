@@ -141,11 +141,13 @@ export const TrafficFinesView: React.FC = () => {
   const hasAnyFilter = Boolean(agreementNo.trim() || fromDate || toDate);
 
   return (
-    <div className="bg-white border border-slate-200 rounded p-3 shadow-2xs space-y-3 text-xs select-text">
+    <div className="soft-glass-card rounded-2xl p-3 space-y-2.5 text-xs select-text">
       {/* Header & Search Filters */}
-      <div className="flex flex-wrap items-center justify-between pb-2 border-b border-slate-100 gap-2">
+      <div className="flex flex-wrap items-center justify-between pb-2 border-b border-indigo-50 gap-2">
         <div className="flex items-center space-x-2">
-          <ShieldAlert className="w-4 h-4 text-rose-600" />
+          <div className="w-7 h-7 rounded-xl bg-rose-50 border border-rose-100 text-rose-500 flex items-center justify-center shrink-0">
+            <ShieldAlert className="w-3.5 h-3.5" />
+          </div>
           <h3 className="font-bold text-slate-900 text-xs">Traffic Fines</h3>
         </div>
 

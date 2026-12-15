@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Check, CreditCard, UserPlus, AlertCircle, User } from 'lucide-react';
+import { X, Check, CreditCard, UserPlus, AlertCircle, User, CheckCircle2, Building2, MapPin } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 
 export const CustomerEditModal: React.FC = () => {
@@ -169,286 +169,276 @@ export const CustomerEditModal: React.FC = () => {
     }
   };
 
+  const inputCls =
+    'w-full px-3 py-2 bg-white border border-slate-200/90 hover:border-indigo-200 rounded-xl text-xs text-slate-800 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-indigo-100 focus:border-indigo-400 transition-all';
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-2xs p-4 select-none">
-      <div className="bg-white rounded-xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden animate-fade-in">
-        {/* Header */}
-        <div className="px-5 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between shrink-0">
-          <div className="flex items-center space-x-2">
-            {isNewCustomerMode ? (
-              <UserPlus className="w-4 h-4 text-blue-600" />
-            ) : (
-              <User className="w-4 h-4 text-blue-600" />
-            )}
-            <h3 className="font-bold text-slate-800 text-sm">
-              {isNewCustomerMode ? 'Add New Customer' : 'Edit Customer Details'}
-            </h3>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4 select-none">
+      <div className="bg-white rounded-2xl shadow-[0_24px_60px_rgba(79,70,229,0.16)] border border-indigo-100/90 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-fade-in">
+        {/* Soft Pastel Frosted Header */}
+        <div className="px-5 py-3.5 bg-gradient-to-r from-indigo-50/90 via-purple-50/35 to-sky-50/75 border-b border-indigo-100/80 flex items-center justify-between shrink-0">
+          <div className="flex items-center space-x-3">
+            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-white flex items-center justify-center shadow-[0_4px_12px_rgba(79,70,229,0.28)] shrink-0">
+              {isNewCustomerMode ? (
+                <UserPlus className="w-4 h-4" />
+              ) : (
+                <User className="w-4 h-4" />
+              )}
+            </div>
+            <div>
+              <h3 className="font-bold text-slate-900 text-sm tracking-tight leading-tight">
+                {isNewCustomerMode ? 'Add New Customer' : 'Edit Customer Details'}
+              </h3>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                {isNewCustomerMode ? (
+                  'Create a new customer profile'
+                ) : (
+                  <>
+                    Customer Profile • Customer ID{' '}
+                    <span className="font-mono font-semibold text-indigo-600">{numericCustomerId}</span>
+                  </>
+                )}
+              </p>
+            </div>
           </div>
           <button
             type="button"
             onClick={() => setIsCustomerEditOpen(false)}
-            className="text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
+            className="w-8 h-8 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-100 text-slate-500 hover:text-indigo-700 flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
+            title="Close"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-4 space-y-3 text-xs overflow-y-auto">
+        <form id="customer-edit-form" onSubmit={handleSubmit} className="p-4 space-y-3.5 text-xs overflow-y-auto flex-1 bg-slate-50/40">
           {errorMsg && (
-            <div className="p-2.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-md flex items-start space-x-2 text-[11px]">
+            <div className="p-2.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl flex items-start space-x-2 text-[11px]">
               <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
               <span>{errorMsg}</span>
             </div>
           )}
 
-          {/* Personal & Contact Info */}
-          <div className="grid grid-cols-2 gap-2.5">
-            <div>
-              <label className="block font-semibold text-slate-700 mb-0.5">
-                First Name <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                value={firstName}
-                onChange={(e) => setFirstName(e.target.value)}
-                placeholder="First name"
-                className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md text-xs focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-                required
-              />
+          {/* Section 1: Personal Identity */}
+          <div className="bg-white border border-indigo-100/90 rounded-2xl p-4 shadow-[0_2px_12px_rgba(99,102,241,0.04)] space-y-3">
+            <div className="flex items-center space-x-1.5 text-[10px] font-bold uppercase tracking-wider text-indigo-600">
+              <CheckCircle2 className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+              <span>Personal Identity</span>
             </div>
 
-            <div>
-              <label className="block font-semibold text-slate-700 mb-0.5">
-                Last Name <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                value={lastName}
-                onChange={(e) => setLastName(e.target.value)}
-                placeholder="Last name"
-                className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md text-xs focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-                required
-              />
-            </div>
-          </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  First Name <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                  placeholder="First name"
+                  className={inputCls}
+                  required
+                />
+              </div>
 
-          <div className="grid grid-cols-2 gap-2.5">
-            <div>
-              <label className="block font-semibold text-slate-700 mb-0.5">
-                Mobile Number <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                value={mobile}
-                onChange={(e) => setMobile(e.target.value)}
-                placeholder="Mobile number"
-                className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md text-xs font-mono focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-                required
-              />
-            </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  Last Name <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                  placeholder="Last name"
+                  className={inputCls}
+                  required
+                />
+              </div>
 
-            <div>
-              <label className="block font-semibold text-slate-700 mb-0.5">
-                Email Address <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="Email address"
-                className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md text-xs focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-                required
-              />
-            </div>
-          </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">Date of Birth</label>
+                <input
+                  type="date"
+                  value={dateOfBirth}
+                  onChange={(e) => setDateOfBirth(e.target.value)}
+                  className={inputCls}
+                />
+              </div>
 
-          <div className="grid grid-cols-2 gap-2.5">
-            <div>
-              <label className="block font-semibold text-slate-700 mb-0.5">
-                Branch / Location <span className="text-rose-500">*</span>
-              </label>
-              <select
-                value={locationId}
-                onChange={(e) => setLocationId(e.target.value)}
-                className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md text-xs bg-white focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-                required
-              >
-                <option value="">Select branch</option>
-                {locations.map((loc) => (
-                  <option key={loc.id} value={loc.id}>
-                    {loc.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block font-semibold text-slate-700 mb-0.5">Nationality</label>
-              <input
-                type="text"
-                value={nationality}
-                onChange={(e) => setNationality(e.target.value)}
-                placeholder="Nationality"
-                className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md text-xs focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-              />
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">Gender</label>
+                <select
+                  value={gender}
+                  onChange={(e) => setGender(Number(e.target.value))}
+                  className={`${inputCls} cursor-pointer`}
+                >
+                  <option value={1}>Male</option>
+                  <option value={2}>Female</option>
+                </select>
+              </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5">
-            <div>
-              <label className="block font-semibold text-slate-700 mb-0.5">Date of Birth</label>
-              <input
-                type="date"
-                value={dateOfBirth}
-                onChange={(e) => setDateOfBirth(e.target.value)}
-                className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md text-xs focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-              />
+          {/* Section 2: Contact & Branch Assignment */}
+          <div className="bg-white border border-indigo-100/90 rounded-2xl p-4 shadow-[0_2px_12px_rgba(99,102,241,0.04)] space-y-3">
+            <div className="flex items-center space-x-1.5 text-[10px] font-bold uppercase tracking-wider text-sky-600">
+              <Building2 className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+              <span>Contact &amp; Branch Assignment</span>
             </div>
 
-            <div>
-              <label className="block font-semibold text-slate-700 mb-0.5">Gender</label>
-              <select
-                value={gender}
-                onChange={(e) => setGender(Number(e.target.value))}
-                className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md text-xs bg-white focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-              >
-                <option value={1}>Male</option>
-                <option value={2}>Female</option>
-              </select>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  Mobile Number <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={mobile}
+                  onChange={(e) => setMobile(e.target.value)}
+                  placeholder="Mobile number"
+                  className={`${inputCls} font-mono`}
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  Email Address <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="Email address"
+                  className={inputCls}
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  Branch / Location <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  value={locationId}
+                  onChange={(e) => setLocationId(e.target.value)}
+                  className={`${inputCls} cursor-pointer`}
+                  required
+                >
+                  <option value="">Select branch</option>
+                  {locations.map((loc) => (
+                    <option key={loc.id} value={loc.id}>
+                      {loc.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">Nationality</label>
+                <input
+                  type="text"
+                  value={nationality}
+                  onChange={(e) => setNationality(e.target.value)}
+                  placeholder="Nationality"
+                  className={inputCls}
+                />
+              </div>
             </div>
           </div>
 
-          {/* Address Section */}
-          <div className="pt-1 border-t border-slate-100 space-y-2.5">
-            <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              Address
-            </span>
+          {/* Section 3: Address */}
+          <div className="bg-white border border-indigo-100/90 rounded-2xl p-4 shadow-[0_2px_12px_rgba(99,102,241,0.04)] space-y-3">
+            <div className="flex items-center space-x-1.5 text-[10px] font-bold uppercase tracking-wider text-purple-600">
+              <MapPin className="w-3.5 h-3.5 text-purple-500 shrink-0" />
+              <span>Address</span>
+            </div>
 
             <div>
-              <label className="block font-semibold text-slate-700 mb-0.5">Address Line 1</label>
+              <label className="block text-[11px] font-semibold text-slate-700 mb-1">Address Line 1</label>
               <input
                 type="text"
                 value={addressLine1}
                 onChange={(e) => setAddressLine1(e.target.value)}
                 placeholder="Street address"
-                className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md text-xs focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                className={inputCls}
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block font-semibold text-slate-700 mb-0.5">City</label>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">City</label>
                 <input
                   type="text"
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
                   placeholder="City"
-                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md text-xs focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                  className={inputCls}
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-0.5">State / Emirate</label>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">State / Emirate</label>
                 <input
                   type="text"
                   value={stateVal}
                   onChange={(e) => setStateVal(e.target.value)}
                   placeholder="State / Emirate"
-                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md text-xs focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                  className={inputCls}
                 />
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block font-semibold text-slate-700 mb-0.5">Country</label>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">Country</label>
                 <input
                   type="text"
                   value={country}
                   onChange={(e) => setCountry(e.target.value)}
                   placeholder="Country"
-                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md text-xs focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                  className={inputCls}
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-0.5">Zip Code</label>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">Zip Code</label>
                 <input
                   type="text"
                   value={zipCode}
                   onChange={(e) => setZipCode(e.target.value)}
                   placeholder="Zip code"
-                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md text-xs font-mono focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                  className={`${inputCls} font-mono`}
                 />
               </div>
             </div>
           </div>
-
-          {/* Payment Card section (Existing customers only — requires contactId) */}
-          {/* {!isNewCustomerMode && (
-            <div className="p-2.5 bg-slate-50 rounded-md border border-slate-200 space-y-2">
-              <div className="flex items-center space-x-1.5 text-[11px] font-bold text-slate-700">
-                <CreditCard className="w-3.5 h-3.5 text-blue-600" />
-                <span>Payment Card</span>
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="block text-[10px] text-slate-500 mb-0.5">Last 4 Digits</label>
-                  <input
-                    type="text"
-                    maxLength={4}
-                    value={cardLast4}
-                    onChange={(e) => setCardLast4(e.target.value)}
-                    className="w-full px-2 py-1 border border-slate-300 rounded text-[11px] font-mono bg-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] text-slate-500 mb-0.5">Bank Name</label>
-                  <input
-                    type="text"
-                    value={cardBank}
-                    onChange={(e) => setCardBank(e.target.value)}
-                    className="w-full px-2 py-1 border border-slate-300 rounded text-[11px] bg-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] text-slate-500 mb-0.5">Expiry</label>
-                  <input
-                    type="text"
-                    value={cardExpiry}
-                    onChange={(e) => setCardExpiry(e.target.value)}
-                    placeholder="YYYY-MM-DD"
-                    className="w-full px-2 py-1 border border-slate-300 rounded text-[11px] font-mono bg-white"
-                  />
-                </div>
-              </div>
-            </div>
-          )} */}
-
-          {/* Footer */}
-          <div className="pt-2 flex items-center justify-end space-x-2 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={() => setIsCustomerEditOpen(false)}
-              className="px-3.5 py-1.5 border border-slate-300 hover:bg-slate-50 rounded-md text-slate-700 font-medium cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:opacity-60 text-white rounded-md font-semibold flex items-center space-x-1.5 shadow-xs cursor-pointer"
-            >
-              <Check className="w-3.5 h-3.5" />
-              <span>
-                {saving
-                  ? 'Loading...'
-                  : isNewCustomerMode
-                  ? 'Add Customer'
-                  : 'Save Changes'}
-              </span>
-            </button>
-          </div>
         </form>
+
+        {/* Pinned Frosted Footer */}
+        <div className="px-5 py-3 bg-white border-t border-indigo-100/80 flex items-center justify-end space-x-2 shrink-0 text-xs">
+          <button
+            type="button"
+            onClick={() => setIsCustomerEditOpen(false)}
+            className="px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl text-slate-700 font-semibold transition-colors cursor-pointer"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            form="customer-edit-form"
+            disabled={saving}
+            className="px-5 py-2 soft-btn-primary disabled:opacity-60 text-white rounded-xl font-semibold flex items-center space-x-1.5 transition-all cursor-pointer"
+          >
+            <Check className="w-3.5 h-3.5" />
+            <span>
+              {saving
+                ? 'Loading...'
+                : isNewCustomerMode
+                ? 'Add Customer'
+                : 'Save Changes'}
+            </span>
+          </button>
+        </div>
       </div>
     </div>
   );
