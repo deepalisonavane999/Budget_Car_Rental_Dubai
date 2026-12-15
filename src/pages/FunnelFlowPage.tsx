@@ -133,6 +133,9 @@ export const FunnelFlowPage: React.FC = () => {
   const leadDropdownRef = useRef<HTMLDivElement>(null);
   const [isBranchDropdownOpen, setIsBranchDropdownOpen] = useState(false);
   const branchDropdownRef = useRef<HTMLDivElement>(null);
+  const [isModelDropdownOpen, setIsModelDropdownOpen] = useState(false);
+  const modelDropdownRef = useRef<HTMLDivElement>(null);
+  const [availableModels, setAvailableModels] = useState<string[]>([]);
 
   const uniqueBranches = React.useMemo(() => {
     const seen = new Set<string>();
@@ -155,12 +158,40 @@ export const FunnelFlowPage: React.FC = () => {
       if (branchDropdownRef.current && !branchDropdownRef.current.contains(e.target as Node)) {
         setIsBranchDropdownOpen(false);
       }
+      if (modelDropdownRef.current && !modelDropdownRef.current.contains(e.target as Node)) {
+        setIsModelDropdownOpen(false);
+      }
     };
-    if (isLeadDropdownOpen || isBranchDropdownOpen) {
+    if (isLeadDropdownOpen || isBranchDropdownOpen || isModelDropdownOpen) {
       document.addEventListener('mousedown', handleOutside);
     }
     return () => document.removeEventListener('mousedown', handleOutside);
-  }, [isLeadDropdownOpen, isBranchDropdownOpen]);
+  }, [isLeadDropdownOpen, isBranchDropdownOpen, isModelDropdownOpen]);
+
+  // Load live Speed vehicle models for the Model select-or-type dropdown
+  useEffect(() => {
+    let active = true;
+    apiService
+      .getMakeAndModel(1, 500)
+      .then((res) => {
+        if (!active || !res.success || !res.result?.items) return;
+        const seen = new Set<string>();
+        const list: string[] = [];
+        for (const item of res.result.items) {
+          const label = [item.makes?.name, item.name].filter(Boolean).join(' ').trim();
+          if (label && !seen.has(label.toLowerCase())) {
+            seen.add(label.toLowerCase());
+            list.push(label);
+          }
+        }
+        list.sort((a, b) => a.localeCompare(b));
+        setAvailableModels(list);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Copy feedback state
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -1068,17 +1099,67 @@ export const FunnelFlowPage: React.FC = () => {
 
               {/* Row 3: Vehicle, Condition, Deal Value */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 shrink-0">
-                <div>
+                <div ref={modelDropdownRef}>
                   <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                     Model
                   </label>
-                  <input
-                    type="text"
-                    value={model}
-                    onChange={(e) => setModel(e.target.value)}
-                    placeholder="Vehicle model"
-                    className="w-full text-xs px-3 py-2 bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg transition-all focus:outline-hidden"
-                  />
+                  <div className="relative">
+                    <input
+                      type="text"
+                      value={model}
+                      onFocus={() => availableModels.length > 0 && setIsModelDropdownOpen(true)}
+                      onChange={(e) => {
+                        setModel(e.target.value);
+                        if (availableModels.length > 0) setIsModelDropdownOpen(true);
+                      }}
+                      placeholder={availableModels.length > 0 ? 'Select or type vehicle model' : 'Vehicle model'}
+                      className={`w-full text-xs pl-3 ${availableModels.length > 0 ? 'pr-8' : 'pr-3'} py-2 bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg transition-all focus:outline-hidden`}
+                    />
+                    {availableModels.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setIsModelDropdownOpen((v) => !v)}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                        title="Select vehicle model"
+                      >
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 transition-transform ${
+                            isModelDropdownOpen ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+                    )}
+                    {isModelDropdownOpen && availableModels.length > 0 && (() => {
+                      const q = model.trim().toLowerCase();
+                      const isExact = availableModels.some((m) => m.toLowerCase() === q);
+                      const filtered =
+                        !q || isExact
+                          ? availableModels
+                          : availableModels.filter((m) => m.toLowerCase().includes(q));
+                      if (filtered.length === 0) return null;
+                      return (
+                        <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg z-30 max-h-44 overflow-y-auto divide-y divide-slate-100">
+                          {filtered.slice(0, 80).map((mName) => (
+                            <button
+                              key={mName}
+                              type="button"
+                              onClick={() => {
+                                setModel(mName);
+                                setIsModelDropdownOpen(false);
+                              }}
+                              className={`w-full text-left px-3 py-1.5 text-xs hover:bg-blue-50/70 transition-colors cursor-pointer truncate ${
+                                model.toLowerCase() === mName.toLowerCase()
+                                  ? 'bg-blue-50 font-semibold text-blue-700'
+                                  : 'text-slate-700'
+                              }`}
+                            >
+                              {mName}
+                            </button>
+                          ))}
+                        </div>
+                      );
+                    })()}
+                  </div>
                 </div>
 
                 <div>

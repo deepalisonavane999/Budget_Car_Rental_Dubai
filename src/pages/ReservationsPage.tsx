@@ -220,7 +220,13 @@ export const ReservationsPage: React.FC = () => {
                 <div className="sm:col-span-2 sm:border-l sm:border-slate-200/70 sm:pl-2 flex items-center justify-between sm:block">
                   <span className="text-[9px] text-slate-400 font-medium block">Availability</span>
                   <Badge
-                    variant={selectedVehicle.isBooked ? 'amber' : 'green'}
+                    variant={
+                      !selectedVehicle.isBooked &&
+                      ((selectedVehicle.status || '').toLowerCase() === 'available' ||
+                        selectedVehicle.statusId === 'IDL')
+                        ? 'green'
+                        : 'amber'
+                    }
                     className="text-[9px] py-0 px-1.5 mt-0.5"
                   >
                     {selectedVehicle.isBooked ? 'Booked' : selectedVehicle.status || 'Available'}

@@ -5,7 +5,6 @@ import {
   Check,
   RefreshCw,
   Search,
-  Filter,
   MapPin,
   AlertTriangle,
   CheckCircle2,
@@ -13,10 +12,18 @@ import {
   RotateCcw,
   Gauge,
   Fuel,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
-import { apiService, VehicleItem, LocationItem, VehicleGroupItem } from '../../services/apiService';
-import { Badge } from '../common/Badge';
+import {
+  apiService,
+  VehicleItem,
+  LocationItem,
+  MakeModelItem,
+  VehicleSpecificationItem,
+  GetVehiclesParams,
+} from '../../services/apiService';
 
 interface RegistrationStatusInfo {
   status: 'valid' | 'expiring_soon' | 'expired' | 'unknown';
@@ -24,6 +31,54 @@ interface RegistrationStatusInfo {
   badgeVariant: 'green' | 'amber' | 'red' | 'gray';
   daysLeft?: number;
 }
+
+const VEHICLE_STATUS_OPTIONS = [
+  { value: '', label: 'Select status' },
+  { value: '1', label: 'Available' },
+  { value: '2', label: 'Not Ready' },
+  { value: '8', label: 'Custody' },
+];
+
+const FLEET_TYPE_OPTIONS = [
+  { value: '', label: 'Select fleet type' },
+  { value: '1', label: 'Rental' },
+  { value: '2', label: 'Lease' },
+  { value: '3', label: 'Replacement' },
+  { value: '5', label: 'Workshop' },
+  { value: '8', label: 'Lease to Own' },
+  { value: '9', label: 'Rental Used Car Sale' },
+  { value: '10', label: 'Lease Used Car Sale' },
+];
+
+const PAGE_SIZE = 10;
+
+interface FilterState {
+  status: string;
+  vehicleGroupId: string;
+  locationId: string;
+  makeId: string;
+  modelId: string;
+  specifications: string;
+  fleetType: string;
+  plateNo: string;
+  fleetCode: string;
+  chassisNo: string;
+  modelYear: string;
+}
+
+const DEFAULT_FILTERS: FilterState = {
+  status: '',
+  vehicleGroupId: '',
+  locationId: '',
+  makeId: '',
+  modelId: '',
+  specifications: '',
+  fleetType: '',
+  plateNo: '',
+  fleetCode: '',
+  chassisNo: '',
+  modelYear: '',
+};
 
 export const VehicleFleetPickerModal: React.FC = () => {
   const {
@@ -36,17 +91,23 @@ export const VehicleFleetPickerModal: React.FC = () => {
     reservationQuote,
   } = useWorkspace();
 
-  // Selected Group: 'all' or specific group ID
-  const [selectedGroupId, setSelectedGroupId] = useState<number | 'all'>('all');
+  const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
+
   const [vehicles, setVehicles] = useState<VehicleItem[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
+  const [currentPage, setCurrentPage] = useState(1);
   const [loadingVehicles, setLoadingVehicles] = useState(false);
-  const [backgroundLoadingText, setBackgroundLoadingText] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Reference datasets
   const [availableLocations, setAvailableLocations] = useState<LocationItem[]>(locations || []);
+  const [makeModels, setMakeModels] = useState<MakeModelItem[]>([]);
+  const [specifications, setSpecifications] = useState<VehicleSpecificationItem[]>([]);
+  const [loadingSpecs, setLoadingSpecs] = useState(false);
 
-  // Quick Search on loaded vehicles
-  const [quickSearch, setQuickSearch] = useState<string>('');
+  const requestSeqRef = useRef(0);
+  const hasInitializedRef = useRef(false);
 
-  // Helper to compute Registration Status from nextRegistrationDate
   const getRegStatus = (dateStr?: string): RegistrationStatusInfo => {
     if (!dateStr) {
       return { status: 'unknown', label: 'No Reg Date', badgeVariant: 'gray' };
@@ -57,11 +118,9 @@ export const VehicleFleetPickerModal: React.FC = () => {
     }
 
     const today = new Date();
-    // Reset hours for accurate day comparison
     const targetMidnight = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate());
     const todayMidnight = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-    const diffTime = targetMidnight.getTime() - todayMidnight.getTime();
-    const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
+    const diffDays = Math.round((targetMidnight.getTime() - todayMidnight.getTime()) / (1000 * 60 * 60 * 24));
 
     if (diffDays < 0) {
       return {
@@ -73,7 +132,7 @@ export const VehicleFleetPickerModal: React.FC = () => {
     } else if (diffDays <= 30) {
       return {
         status: 'expiring_soon',
-        label: `Expiring Soon (${diffDays}d left)`,
+        label: `Expiring (${diffDays}d left)`,
         badgeVariant: 'amber',
         daysLeft: diffDays,
       };
@@ -88,225 +147,211 @@ export const VehicleFleetPickerModal: React.FC = () => {
     }
   };
 
-  // Vehicle in-memory cache to prevent duplicate network calls
-  const vehicleCacheRef = useRef<Map<string | number, VehicleItem[]>>(new Map());
-  const isFetchingRef = useRef<boolean>(false);
-
-  // Helper to fetch vehicles for a single vehicle group (single fast API request)
-  const fetchGroupVehicles = async (
-    groupId: number,
-    onFirstPage?: (items: VehicleItem[]) => void,
-    onProgress?: (loaded: number, total: number) => void
-  ): Promise<VehicleItem[]> => {
-    try {
-      const p1 = await apiService.getVehicles({ vehicleGroupId: groupId, pageNumber: 1, pageSize: 50 });
-      if (!p1.success || !p1.result?.items || p1.result.items.length === 0) {
-        return [];
+  // Deduplicated & sorted reference dropdown lists
+  const uniqueLocations = useMemo(() => {
+    const map = new Map<number, LocationItem>();
+    for (const loc of availableLocations) {
+      if (loc.id && loc.name?.trim() && !map.has(loc.id)) {
+        map.set(loc.id, loc);
       }
-
-      const firstPage = p1.result.items;
-      if (onFirstPage) onFirstPage(firstPage);
-      if (onProgress) onProgress(firstPage.length, p1.result.totalCount || firstPage.length);
-      return firstPage;
-    } catch {
-      return [];
     }
-  };
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [availableLocations]);
 
-  // Main fetch function handling single group or 'all' groups
-  const fetchFleetVehicles = async (
-    groupId: number | 'all',
-    currentGroups?: VehicleGroupItem[],
-    forceRefresh: boolean = false
-  ) => {
-    // Return cached results if already loaded for this group unless force refresh
-    if (!forceRefresh && vehicleCacheRef.current.has(groupId)) {
-      setVehicles(vehicleCacheRef.current.get(groupId) || []);
-      return;
+  const uniqueMakes = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const item of makeModels) {
+      const mId = item.makes?.id ?? item.makeId;
+      const mName = item.makes?.name?.trim();
+      if (mId && mName && !map.has(mId)) {
+        map.set(mId, mName);
+      }
     }
+    return Array.from(map.entries())
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [makeModels]);
 
-    if (isFetchingRef.current) return;
-    isFetchingRef.current = true;
+  const filteredModels = useMemo(() => {
+    const selectedMake = Number(filters.makeId);
+    const list = selectedMake > 0
+      ? makeModels.filter((m) => (m.makes?.id ?? m.makeId) === selectedMake)
+      : makeModels;
+    return [...list].sort((a, b) => a.name.localeCompare(b.name));
+  }, [makeModels, filters.makeId]);
+
+  const executeVehicleSearch = async (targetFilters: FilterState, page = 1) => {
+    const seq = ++requestSeqRef.current;
     setLoadingVehicles(true);
-    setBackgroundLoadingText(null);
+    setErrorMsg(null);
+    setCurrentPage(page);
 
     try {
-      const grps = currentGroups && currentGroups.length > 0 ? currentGroups : vehicleGroups;
+      const params: GetVehiclesParams = {
+        pageNumber: page,
+      };
+      if (targetFilters.status) params.status = Number(targetFilters.status);
+      if (targetFilters.vehicleGroupId) params.vehicleGroupId = Number(targetFilters.vehicleGroupId);
+      if (targetFilters.locationId) params.locationId = Number(targetFilters.locationId);
+      if (targetFilters.makeId) params.makeId = Number(targetFilters.makeId);
+      if (targetFilters.modelId) params.modelId = Number(targetFilters.modelId);
+      if (targetFilters.specifications) params.specifications = Number(targetFilters.specifications);
+      if (targetFilters.fleetType) params.fleetType = Number(targetFilters.fleetType);
+      if (targetFilters.plateNo.trim()) params.plateNo = targetFilters.plateNo.trim();
+      if (targetFilters.fleetCode.trim()) params.fleetCode = targetFilters.fleetCode.trim();
+      if (targetFilters.chassisNo.trim()) params.chassisNo = targetFilters.chassisNo.trim();
+      if (targetFilters.modelYear.trim()) params.modelYear = targetFilters.modelYear.trim();
 
-      if (groupId === 'all') {
-        // Query vehicles across all available groups
-        setBackgroundLoadingText('Loading...');
-        const targetGroups = grps.length > 0 ? grps : [{ id: 31, name: 'K' } as any];
+      const res = await apiService.getVehicles(params);
+      if (seq !== requestSeqRef.current) return;
 
-        // Fetch Page 1 for all groups in parallel batches of 5
-        const initialCombined: VehicleItem[] = [];
-        const secondaryGroupJobs: { groupId: number; totalCount: number; pageSize: number }[] = [];
-
-        const groupBatchSize = 5;
-        for (let i = 0; i < targetGroups.length; i += groupBatchSize) {
-          const batch = targetGroups.slice(i, i + groupBatchSize);
-          const results = await Promise.all(
-            batch.map((g) => apiService.getVehicles({ vehicleGroupId: g.id, pageNumber: 1, pageSize: 50 }))
-          );
-
-          results.forEach((gres, idx) => {
-            if (gres.success && gres.result?.items && gres.result.items.length > 0) {
-              initialCombined.push(...gres.result.items);
-              const gObj = batch[idx];
-              const total = gres.result.totalCount || gres.result.items.length;
-              const pSize = gres.result.items.length || 10;
-              if (total > pSize) {
-                secondaryGroupJobs.push({ groupId: gObj.id, totalCount: total, pageSize: pSize });
-              }
-            }
-          });
-
-          // Show initial items immediately
-          setVehicles([...initialCombined]);
-          setLoadingVehicles(false);
-        }
-
-        // Fetch secondary pages for groups that had more records
-        if (secondaryGroupJobs.length > 0) {
-          setBackgroundLoadingText('Loading...');
-          const allSecondaryPageRequests: Promise<any>[] = [];
-          secondaryGroupJobs.forEach((job) => {
-            const pages = Math.min(Math.ceil(job.totalCount / job.pageSize), 10);
-            for (let p = 2; p <= pages; p++) {
-              allSecondaryPageRequests.push(apiService.getVehicles({ vehicleGroupId: job.groupId, pageNumber: p, pageSize: 50 }));
-            }
-          });
-
-          // Batch secondary requests in chunks of 4
-          for (let i = 0; i < allSecondaryPageRequests.length; i += 4) {
-            const batch = allSecondaryPageRequests.slice(i, i + 4);
-            const batchResults = await Promise.all(batch);
-            batchResults.forEach((sres) => {
-              if (sres.success && sres.result?.items) {
-                initialCombined.push(...sres.result.items);
-              }
-            });
-          }
-        }
-
-        // Deduplicate
-        const unique = new Map<string, VehicleItem>();
-        initialCombined.forEach((v) => {
-          const key = String(v.id || v.plateNo || v.chassisNo || Math.random());
-          unique.set(key, v);
-        });
-        const finalAll = Array.from(unique.values());
-        vehicleCacheRef.current.set('all', finalAll);
-        setVehicles(finalAll);
+      if (res.success && res.result) {
+        const items = res.result.items || [];
+        setVehicles(items);
+        setTotalCount(res.result.totalCount ?? items.length);
       } else {
-        // Query specific group with auto-pagination
-        const targetGid = Number(groupId);
-        const groupName = grps.find((g) => g.id === targetGid)?.name || `Group ${targetGid}`;
-
-        const allItems = await fetchGroupVehicles(
-          targetGid,
-          (p1) => {
-            setVehicles(p1);
-            setLoadingVehicles(false);
-          },
-          (loaded, total) => {
-            if (total > loaded) {
-              setBackgroundLoadingText('Loading...');
-            } else {
-              setBackgroundLoadingText(null);
-            }
-          }
-        );
-
-        // Deduplicate
-        const unique = new Map<string, VehicleItem>();
-        allItems.forEach((v) => {
-          const key = String(v.id || v.plateNo || v.chassisNo || Math.random());
-          unique.set(key, v);
-        });
-        const finalGroup = Array.from(unique.values());
-        vehicleCacheRef.current.set(groupId, finalGroup);
-        setVehicles(finalGroup);
+        setVehicles([]);
+        setTotalCount(0);
+        setErrorMsg(res.error || 'No vehicles found.');
       }
     } catch {
-      // Retain current vehicles on network error
+      if (seq !== requestSeqRef.current) return;
+      setVehicles([]);
+      setTotalCount(0);
+      setErrorMsg('Unable to load vehicles right now.');
     } finally {
-      isFetchingRef.current = false;
-      setLoadingVehicles(false);
-      setBackgroundLoadingText(null);
+      if (seq === requestSeqRef.current) {
+        setLoadingVehicles(false);
+      }
     }
   };
 
-  // Load Reference Data on open
+  // Load reference APIs + initial search when modal opens
   useEffect(() => {
-    if (isFleetPickerOpen) {
-      // 1. Vehicle Groups
-      if (vehicleGroups.length === 0) {
-        apiService.getVehicleGroups(1, 50).then((res) => {
-          if (res.success && res.result?.items?.length) {
-            setVehicleGroups(res.result.items);
-            fetchFleetVehicles(selectedGroupId, res.result.items);
-          }
-        });
-      } else if (vehicles.length === 0) {
-        fetchFleetVehicles(selectedGroupId, vehicleGroups);
-      }
+    if (!isFleetPickerOpen) return;
 
-      // 2. Locations
-      if (!locations || locations.length === 0) {
-        apiService.getLocations(1, 100).then((locRes) => {
-          if (locRes.success && locRes.result?.items) {
-            setAvailableLocations(locRes.result.items);
-          }
-        });
-      } else {
-        setAvailableLocations(locations);
-      }
+    if (vehicleGroups.length === 0) {
+      apiService.getVehicleGroups(1, 100).then((res) => {
+        if (res.success && res.result?.items?.length) {
+          setVehicleGroups(res.result.items);
+        }
+      });
+    }
+
+    if (!locations || locations.length === 0) {
+      apiService.getLocations(1, 200).then((locRes) => {
+        if (locRes.success && locRes.result?.items) {
+          setAvailableLocations(locRes.result.items);
+        }
+      });
+    } else {
+      setAvailableLocations(locations);
+    }
+
+    if (makeModels.length === 0) {
+      apiService.getMakeAndModel(1, 500).then((mmRes) => {
+        if (mmRes.success && mmRes.result?.items) {
+          setMakeModels(mmRes.result.items);
+        }
+      });
+    }
+
+    if (!hasInitializedRef.current) {
+      hasInitializedRef.current = true;
+      executeVehicleSearch(filters, 1);
     }
   }, [isFleetPickerOpen]);
 
-  // Count active filters
-  const activeFiltersCount = useMemo(() => {
-    let count = 0;
-    if (selectedGroupId !== 'all') count++;
-    if (quickSearch.trim()) count++;
-    return count;
-  }, [selectedGroupId, quickSearch]);
+  // Load vehicle specifications dynamically based on selected VehicleGroupId
+  useEffect(() => {
+    if (!isFleetPickerOpen) return;
+    let active = true;
+    setLoadingSpecs(true);
+    const gid = filters.vehicleGroupId ? Number(filters.vehicleGroupId) : undefined;
+    apiService
+      .getVehicleSpecifications(gid)
+      .then((res) => {
+        if (!active) return;
+        if (res.success && res.result?.items) {
+          setSpecifications(res.result.items);
+        } else {
+          setSpecifications([]);
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingSpecs(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isFleetPickerOpen, filters.vehicleGroupId]);
 
-  // Reset filters
-  const handleResetFilters = () => {
-    setSelectedGroupId('all');
-    setQuickSearch('');
-    fetchFleetVehicles('all', undefined, false);
+  const extraFiltersCount = useMemo(() => {
+    let count = 0;
+    if (filters.makeId) count++;
+    if (filters.modelId) count++;
+    if (filters.specifications) count++;
+    if (filters.fleetType) count++;
+    if (filters.plateNo.trim()) count++;
+    if (filters.fleetCode.trim()) count++;
+    if (filters.chassisNo.trim()) count++;
+    if (filters.modelYear.trim()) count++;
+    return count;
+  }, [filters]);
+
+  const activeFiltersCount = useMemo(() => {
+    let count = extraFiltersCount;
+    if (filters.status) count++;
+    if (filters.vehicleGroupId) count++;
+    if (filters.locationId) count++;
+    return count;
+  }, [filters, extraFiltersCount]);
+
+  const isNonDefault = useMemo(() => {
+    return (
+      filters.status !== DEFAULT_FILTERS.status ||
+      Boolean(filters.vehicleGroupId) ||
+      Boolean(filters.locationId) ||
+      extraFiltersCount > 0
+    );
+  }, [filters, extraFiltersCount]);
+
+  const handleFilterChange = (key: keyof FilterState, value: string, immediate = false) => {
+    const next: FilterState = { ...filters, [key]: value };
+    if (key === 'makeId') {
+      next.modelId = '';
+    }
+    if (key === 'vehicleGroupId') {
+      next.specifications = '';
+    }
+    setFilters(next);
+    if (immediate) {
+      executeVehicleSearch(next, 1);
+    }
   };
 
-  // Apply quick search across loaded vehicles
-  const filteredVehicles = useMemo(() => {
-    if (!quickSearch.trim()) return vehicles;
-    const q = quickSearch.trim().toLowerCase();
-    return vehicles.filter((v) => {
-      const universalHaystack = [
-        v.plateNo,
-        v.fleetCode,
-        v.chassisNo,
-        v.tariffGroupTitle,
-        v.locationName,
-        v.vehicleGroupName,
-        v.modelYear,
-        v.exteriorColor,
-      ]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase();
-      return universalHaystack.includes(q);
-    });
-  }, [vehicles, quickSearch]);
+  const handleSubmitSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    executeVehicleSearch(filters, 1);
+  };
+
+  const handleResetFilters = () => {
+    setFilters(DEFAULT_FILTERS);
+    executeVehicleSearch(DEFAULT_FILTERS, 1);
+  };
 
   if (!isFleetPickerOpen) return null;
 
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+  const startIndex = totalCount > 0 ? (currentPage - 1) * PAGE_SIZE + 1 : 0;
+  const endIndex = Math.min(currentPage * PAGE_SIZE, totalCount);
+
   const handleSelectCar = (veh: VehicleItem) => {
-    const matchedGroup = vehicleGroups.find((g) => g.id === veh.vehicleGroupId) ||
-      (selectedGroupId !== 'all' ? vehicleGroups.find((g) => g.id === selectedGroupId) : undefined);
+    const matchedGroup =
+      vehicleGroups.find((g) => g.id === veh.vehicleGroupId) ||
+      (filters.vehicleGroupId
+        ? vehicleGroups.find((g) => g.id === Number(filters.vehicleGroupId))
+        : undefined);
     const vehicleTitle =
       veh.tariffGroupTitle ||
       (veh.vehicleGroupName ? `Group ${veh.vehicleGroupName}` : matchedGroup?.name || 'Fleet Vehicle');
@@ -315,7 +360,6 @@ export const VehicleFleetPickerModal: React.FC = () => {
         ? `Group ${veh.vehicleGroupName}`
         : matchedGroup?.description || matchedGroup?.name || 'Fleet';
 
-    // Resolve location ID: from veh.locationId or matched location by name
     let resolvedLocationId = veh.locationId;
     if (!resolvedLocationId && veh.locationName) {
       const matchedLoc = availableLocations.find(
@@ -362,10 +406,15 @@ export const VehicleFleetPickerModal: React.FC = () => {
     return '#94a3b8';
   };
 
+  const selectCls =
+    'px-2.5 py-1.5 bg-white border border-indigo-200/80 rounded-xl text-[11px] focus:ring-2 focus:ring-indigo-100 focus:border-indigo-400 focus:outline-hidden cursor-pointer truncate';
+  const selectTone = (val: string) => (val ? 'text-slate-800 font-medium' : 'text-slate-400 font-normal');
+  const inputCls =
+    'w-full px-2.5 py-1.5 bg-white border border-indigo-200/80 rounded-xl text-[11px] text-slate-800 placeholder:text-slate-400 focus:ring-2 focus:ring-indigo-100 focus:border-indigo-400 focus:outline-hidden';
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-3 animate-fade-in">
-      <div className="bg-white rounded-2xl shadow-[0_24px_60px_rgba(79,70,229,0.18)] border border-indigo-100/90 w-full max-w-4xl overflow-hidden flex flex-col max-h-[92vh]">
-        
+      <div className="bg-white rounded-2xl shadow-[0_24px_60px_rgba(79,70,229,0.18)] border border-indigo-100/90 w-full max-w-5xl overflow-hidden flex flex-col max-h-[92vh]">
         {/* Theme Gradient Header */}
         <div className="px-5 py-3.5 bg-gradient-to-r from-indigo-600 via-blue-600 to-purple-500 text-white flex items-center justify-between shrink-0 shadow-xs">
           <div className="flex items-center space-x-3">
@@ -374,14 +423,12 @@ export const VehicleFleetPickerModal: React.FC = () => {
             </div>
             <div>
               <h3 className="font-bold text-sm tracking-tight text-white">
-                Reservation &amp; Vehicle Availability Search
+                Search Vehicle Availability
               </h3>
-              <p className="text-[11px] text-indigo-100">
-                Browse fleet vehicles by Vehicle Group
-              </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={() => setIsFleetPickerOpen(false)}
             className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 border border-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
             title="Close modal"
@@ -390,129 +437,313 @@ export const VehicleFleetPickerModal: React.FC = () => {
           </button>
         </div>
 
-        {/* Filters Container */}
-        <div className="px-5 py-3 bg-gradient-to-r from-indigo-50/75 via-white to-purple-50/50 border-b border-indigo-100/90 shrink-0 space-y-2 text-xs">
-          {/* Top Row: Group Selector + Quick Search + Reset */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center space-x-2">
-              <span className="font-semibold text-slate-700 flex items-center space-x-1">
-                <Filter className="w-3.5 h-3.5 text-indigo-500" />
-                <span>Vehicle Group:</span>
-              </span>
-              <div className="flex items-center space-x-1.5">
-                <select
-                  value={selectedGroupId}
-                  onChange={(e) => {
-                    const val = e.target.value === 'all' ? 'all' : Number(e.target.value);
-                    setSelectedGroupId(val);
-                    fetchFleetVehicles(val, undefined, false);
-                  }}
-                  className="px-3 py-1.5 bg-indigo-50/40 border border-indigo-200/80 rounded-xl font-semibold text-slate-800 focus:ring-2 focus:ring-indigo-100 focus:border-indigo-400 focus:outline-none cursor-pointer"
-                >
-                  <option value="all">All Groups</option>
-                  {vehicleGroups.length > 0 ? (
-                    vehicleGroups.map((grp) => {
-                      const label = grp.description
-                        ? `${grp.name} — ${grp.description}`
-                        : `Group ${grp.name}`;
-                      return (
-                        <option key={grp.id} value={grp.id}>
-                          {label}
-                        </option>
-                      );
-                    })
-                  ) : (
-                    <option value={selectedGroupId}>Loading...</option>
-                  )}
-                </select>
-                {loadingVehicles && (
-                  <RefreshCw className="w-3.5 h-3.5 text-indigo-600 animate-spin" />
-                )}
-              </div>
+        {/* Server-Side Filters Bar (All 11 GetVehicles filters visible immediately) */}
+        <form
+          onSubmit={handleSubmitSearch}
+          className="px-5 py-2.5 bg-gradient-to-r from-indigo-50/75 via-white to-purple-50/50 border-b border-indigo-100/90 shrink-0 space-y-2 text-xs"
+        >
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2 items-end">
+            {/* Row 1: Status, Vehicle Group, Branch, Fleet Type */}
+            <div>
+              <label className="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">
+                Status
+              </label>
+              <select
+                value={filters.status}
+                onChange={(e) => handleFilterChange('status', e.target.value, true)}
+                className={`${selectCls} ${selectTone(filters.status)} w-full`}
+              >
+                {VEHICLE_STATUS_OPTIONS.map((opt) => (
+                  <option key={opt.value || 'all'} value={opt.value} className="text-slate-800">
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
             </div>
 
-            <div className="flex items-center space-x-2">
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-indigo-400 absolute left-2.5 top-2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={quickSearch}
-                  onChange={(e) => setQuickSearch(e.target.value)}
-                  placeholder="Quick search everything..."
-                  className="pl-8 pr-3 py-1.5 bg-white border border-indigo-200/80 rounded-xl text-xs focus:ring-2 focus:ring-indigo-100 focus:border-indigo-400 focus:outline-none w-56 placeholder:text-slate-400"
-                />
-              </div>
+            <div>
+              <label className="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">
+                Vehicle Group
+              </label>
+              <select
+                value={filters.vehicleGroupId}
+                onChange={(e) => handleFilterChange('vehicleGroupId', e.target.value, true)}
+                className={`${selectCls} ${selectTone(filters.vehicleGroupId)} w-full`}
+              >
+                <option value="" className="text-slate-400">Select group</option>
+                {vehicleGroups.map((grp) => (
+                  <option key={grp.id} value={grp.id} className="text-slate-800">
+                    {grp.description ? `${grp.name} — ${grp.description}` : `Group ${grp.name}`}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-              {activeFiltersCount > 0 && (
+            <div>
+              <label className="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">
+                Branch
+              </label>
+              <select
+                value={filters.locationId}
+                onChange={(e) => handleFilterChange('locationId', e.target.value, true)}
+                className={`${selectCls} ${selectTone(filters.locationId)} w-full`}
+              >
+                <option value="" className="text-slate-400">Select branch</option>
+                {uniqueLocations.map((loc) => (
+                  <option key={loc.id} value={loc.id} className="text-slate-800">
+                    {loc.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">
+                Fleet Type
+              </label>
+              <select
+                value={filters.fleetType}
+                onChange={(e) => handleFilterChange('fleetType', e.target.value, true)}
+                className={`${selectCls} ${selectTone(filters.fleetType)} w-full`}
+              >
+                {FLEET_TYPE_OPTIONS.map((opt) => (
+                  <option key={opt.value || 'all'} value={opt.value} className="text-slate-800">
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Row 2: Make, Model, Specification, Model Year */}
+            <div>
+              <label className="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">
+                Make
+              </label>
+              <select
+                value={filters.makeId}
+                onChange={(e) => handleFilterChange('makeId', e.target.value, true)}
+                className={`${selectCls} ${selectTone(filters.makeId)} w-full`}
+              >
+                <option value="" className="text-slate-400">Select make</option>
+                {uniqueMakes.map((mk) => (
+                  <option key={mk.id} value={mk.id} className="text-slate-800">
+                    {mk.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">
+                Model
+              </label>
+              <select
+                value={filters.modelId}
+                onChange={(e) => handleFilterChange('modelId', e.target.value, true)}
+                className={`${selectCls} ${selectTone(filters.modelId)} w-full`}
+              >
+                <option value="" className="text-slate-400">Select model</option>
+                {filteredModels.map((md) => (
+                  <option key={md.id} value={md.id} className="text-slate-800">
+                    {filters.makeId
+                      ? md.name
+                      : md.makes?.name
+                      ? `${md.makes.name} — ${md.name}`
+                      : md.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">
+                Specification {loadingSpecs ? '(Loading...)' : ''}
+              </label>
+              <select
+                value={filters.specifications}
+                onChange={(e) => handleFilterChange('specifications', e.target.value, true)}
+                className={`${selectCls} ${selectTone(filters.specifications)} w-full`}
+              >
+                <option value="" className="text-slate-400">Select specification</option>
+                {specifications.map((sp) => (
+                  <option key={sp.id} value={sp.id} className="text-slate-800">
+                    {sp.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">
+                Model Year
+              </label>
+              <input
+                type="text"
+                value={filters.modelYear}
+                onChange={(e) => handleFilterChange('modelYear', e.target.value)}
+                placeholder="Year"
+                maxLength={4}
+                className={`${inputCls} font-mono`}
+              />
+            </div>
+
+            {/* Row 3: Plate No, Fleet No, Chassis No, Actions */}
+            <div>
+              <label className="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">
+                Plate No
+              </label>
+              <input
+                type="text"
+                value={filters.plateNo}
+                onChange={(e) => handleFilterChange('plateNo', e.target.value)}
+                placeholder="Plate number"
+                className={`${inputCls} font-mono`}
+              />
+            </div>
+
+            <div>
+              <label className="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">
+                Fleet No
+              </label>
+              <input
+                type="text"
+                value={filters.fleetCode}
+                onChange={(e) => handleFilterChange('fleetCode', e.target.value)}
+                placeholder="Fleet code"
+                className={`${inputCls} font-mono`}
+              />
+            </div>
+
+            <div>
+              <label className="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">
+                Chassis No (VIN)
+              </label>
+              <input
+                type="text"
+                value={filters.chassisNo}
+                onChange={(e) => handleFilterChange('chassisNo', e.target.value)}
+                placeholder="Chassis number"
+                className={`${inputCls} font-mono`}
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2">
+              {isNonDefault && (
                 <button
+                  type="button"
                   onClick={handleResetFilters}
-                  className="px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200/90 rounded-xl font-semibold text-xs flex items-center space-x-1 transition-colors cursor-pointer"
-                  title="Clear all active filters"
+                  className="px-3 py-1.5 bg-white hover:bg-amber-50 text-slate-600 hover:text-amber-700 border border-slate-200 hover:border-amber-200 rounded-xl font-semibold text-[11px] flex items-center space-x-1 transition-colors cursor-pointer"
+                  title="Reset all filters"
                 >
                   <RotateCcw className="w-3 h-3" />
-                  <span>Reset ({activeFiltersCount})</span>
+                  <span>Reset</span>
                 </button>
               )}
+
+              <button
+                type="submit"
+                disabled={loadingVehicles}
+                className="px-3.5 py-1.5 soft-btn-primary disabled:opacity-60 text-white rounded-xl font-semibold text-[11px] inline-flex items-center justify-center space-x-1.5 transition-all cursor-pointer shrink-0"
+              >
+                {loadingVehicles ? (
+                  <RefreshCw className="w-3 h-3 animate-spin" />
+                ) : (
+                  <Search className="w-3 h-3" />
+                )}
+                <span>Search</span>
+              </button>
             </div>
           </div>
 
-          {/* Result Count and Active Filters Feedback */}
-          <div className="flex items-center justify-between text-[11px] pt-0.5 text-slate-500">
+          {/* Result Count & Pagination Summary */}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] pt-0.5 text-slate-500">
             <div className="flex items-center space-x-2">
-              <span>
-                Showing <strong className="text-slate-800">{filteredVehicles.length}</strong> of{' '}
-                <strong className="text-slate-800">{vehicles.length}</strong> vehicles
-              </span>
-              {backgroundLoadingText && (
-                <span className="flex items-center space-x-1 text-indigo-600 font-medium animate-pulse text-[10px]">
-                  <RefreshCw className="w-2.5 h-2.5 animate-spin" />
-                  <span>{backgroundLoadingText}</span>
+              {totalCount > 0 ? (
+                <span>
+                  Showing <strong className="text-slate-800">{startIndex}–{endIndex}</strong> of{' '}
+                  <strong className="text-slate-800">{totalCount.toLocaleString()}</strong> vehicles
+                </span>
+              ) : (
+                <span>
+                  Showing <strong className="text-slate-800">0</strong> vehicles
+                </span>
+              )}
+              {activeFiltersCount > 0 && (
+                <span className="px-2 py-0.2 rounded-full bg-indigo-50 border border-indigo-100 text-indigo-600 font-semibold text-[10px]">
+                  {activeFiltersCount} filter{activeFiltersCount > 1 ? 's' : ''} active
                 </span>
               )}
             </div>
-            {activeFiltersCount > 0 && (
-              <span className="text-indigo-600 font-semibold">
-                {activeFiltersCount} filter{activeFiltersCount > 1 ? 's' : ''} applied
-              </span>
+
+            {totalPages > 1 && (
+              <div className="flex items-center space-x-1.5">
+                <button
+                  type="button"
+                  disabled={currentPage <= 1 || loadingVehicles}
+                  onClick={() => executeVehicleSearch(filters, currentPage - 1)}
+                  className="px-2 py-0.5 bg-white hover:bg-indigo-50 disabled:opacity-40 border border-indigo-200/80 rounded-lg text-indigo-700 font-semibold text-[10px] inline-flex items-center space-x-0.5 cursor-pointer disabled:cursor-not-allowed"
+                >
+                  <ChevronLeft className="w-3 h-3" />
+                  <span>Prev</span>
+                </button>
+                <span className="font-mono text-[10px] font-semibold text-slate-600 px-1">
+                  Page {currentPage} of {totalPages.toLocaleString()}
+                </span>
+                <button
+                  type="button"
+                  disabled={currentPage >= totalPages || loadingVehicles}
+                  onClick={() => executeVehicleSearch(filters, currentPage + 1)}
+                  className="px-2 py-0.5 bg-white hover:bg-indigo-50 disabled:opacity-40 border border-indigo-200/80 rounded-lg text-indigo-700 font-semibold text-[10px] inline-flex items-center space-x-0.5 cursor-pointer disabled:cursor-not-allowed"
+                >
+                  <span>Next</span>
+                  <ChevronRight className="w-3 h-3" />
+                </button>
+              </div>
             )}
           </div>
-        </div>
+        </form>
 
         {/* Vehicle List */}
         <div className="p-4 overflow-y-auto flex-1 space-y-3 pastel-mesh-bg">
           {loadingVehicles ? (
             <div className="py-16 text-center text-slate-500 space-y-2.5">
-              <RefreshCw className="w-7 h-7 animate-spin mx-auto text-blue-600" />
+              <RefreshCw className="w-7 h-7 animate-spin mx-auto text-indigo-600" />
               <p className="font-semibold text-sm">Loading...</p>
             </div>
-          ) : filteredVehicles.length === 0 ? (
-            <div className="py-16 text-center text-slate-500 space-y-3 bg-white rounded-xl border border-dashed border-slate-300 p-8">
-              <div className="w-12 h-12 bg-slate-100 rounded-full flex items-center justify-center mx-auto text-slate-400">
+          ) : vehicles.length === 0 ? (
+            <div className="py-14 text-center text-slate-500 space-y-3 bg-white/95 rounded-2xl border border-dashed border-indigo-200 p-8">
+              <div className="w-12 h-12 bg-indigo-50 rounded-full flex items-center justify-center mx-auto text-indigo-400">
                 <Search className="w-6 h-6" />
               </div>
-              <p className="font-bold text-slate-700 text-sm">No vehicles matched the selected search filters</p>
-              <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                Try widening your search filters or click reset to view all available vehicles.
+              <p className="font-bold text-slate-700 text-sm">
+                {errorMsg || 'No vehicles matched the selected filters'}
               </p>
-              {activeFiltersCount > 0 && (
+              <p className="text-xs text-slate-400 max-w-sm mx-auto">
+                Try widening your filters or click reset to browse available vehicles.
+              </p>
+              {isNonDefault && (
                 <button
+                  type="button"
                   onClick={handleResetFilters}
-                  className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-md font-semibold text-xs inline-flex items-center space-x-1.5 shadow-xs"
+                  className="px-3.5 py-1.5 soft-btn-primary text-white rounded-xl font-semibold text-xs inline-flex items-center space-x-1.5 cursor-pointer"
                 >
                   <RotateCcw className="w-3 h-3" />
-                  <span>Reset All Filters</span>
+                  <span>Reset Filters</span>
                 </button>
               )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {filteredVehicles.map((veh) => {
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              {vehicles.map((veh) => {
                 const isCurrentActive = reservationQuote.vehicle.plateNo === veh.plateNo;
                 const matchedGroup =
                   vehicleGroups.find((g) => g.id === veh.vehicleGroupId) ||
-                  (selectedGroupId !== 'all' ? vehicleGroups.find((g) => g.id === selectedGroupId) : undefined);
+                  (filters.vehicleGroupId
+                    ? vehicleGroups.find((g) => g.id === Number(filters.vehicleGroupId))
+                    : undefined);
                 const vehicleTitle =
                   veh.tariffGroupTitle ||
+                  [veh.make, veh.model].filter(Boolean).join(' ') ||
                   (veh.vehicleGroupName ? `Group ${veh.vehicleGroupName}` : matchedGroup?.name || 'Fleet Vehicle');
                 const vehicleCategory =
                   veh.vehicleGroupName
@@ -524,11 +755,12 @@ export const VehicleFleetPickerModal: React.FC = () => {
                   veh.fuelLevel !== undefined && veh.fuelLevel !== null
                     ? Math.max(0, Math.min(100, Math.round(veh.fuelLevel * 100)))
                     : null;
-                const isAvailableStatus = veh.status === 'Available' || veh.statusId === 'IDL';
+                const isAvailableStatus =
+                  (veh.status || '').toLowerCase() === 'available' || veh.statusId === 'IDL';
 
                 return (
                   <div
-                    key={`${veh.fleetCode}-${veh.plateNo}`}
+                    key={`${veh.id ?? ''}-${veh.fleetCode}-${veh.plateNo}`}
                     onClick={() => {
                       if (window.getSelection()?.toString().trim()) {
                         return;
@@ -559,9 +791,11 @@ export const VehicleFleetPickerModal: React.FC = () => {
                           <span className="px-2.5 py-0.5 bg-indigo-50/80 text-indigo-700 border border-indigo-200/80 font-bold rounded-lg text-[10px] select-text">
                             {vehicleCategory}
                           </span>
-                          <span className="text-[11px] text-slate-500 font-medium select-text">
-                            Year {veh.modelYear || '2026'}
-                          </span>
+                          {veh.modelYear && (
+                            <span className="text-[11px] text-slate-500 font-medium select-text">
+                              Year {veh.modelYear}
+                            </span>
+                          )}
                           {veh.exteriorColor && (
                             <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 font-medium select-text">
                               <span className="text-slate-300">•</span>
@@ -626,9 +860,9 @@ export const VehicleFleetPickerModal: React.FC = () => {
 
                     {/* Meta Row: Branch Location & Registration Status */}
                     <div className="relative z-10 flex items-center justify-between gap-2 text-[10px]">
-                      <div className="flex items-center space-x-1.5 text-slate-700 min-w-0" title={veh.locationName || 'Main Branch'}>
+                      <div className="flex items-center space-x-1.5 text-slate-700 min-w-0" title={veh.locationName || '—'}>
                         <MapPin className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-                        <span className="truncate font-semibold">{veh.locationName || 'Main Branch'}</span>
+                        <span className="truncate font-semibold">{veh.locationName || '—'}</span>
                       </div>
 
                       <span
@@ -661,7 +895,7 @@ export const VehicleFleetPickerModal: React.FC = () => {
                       <div className="flex items-center space-x-3 text-slate-600 font-mono">
                         <span className="flex items-center space-x-1" title="Current Odometer">
                           <Gauge className="w-3.5 h-3.5 text-sky-500 shrink-0" />
-                          <span className="font-semibold">{veh.kMs ? `${veh.kMs.toLocaleString()} km` : '—'}</span>
+                          <span className="font-semibold">{veh.kMs !== undefined && veh.kMs !== null ? `${veh.kMs.toLocaleString()} km` : '—'}</span>
                         </span>
                         <span className="flex items-center space-x-1.5" title="Fuel Level">
                           <Fuel className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
@@ -716,6 +950,7 @@ export const VehicleFleetPickerModal: React.FC = () => {
             </span>
           </div>
           <button
+            type="button"
             onClick={() => setIsFleetPickerOpen(false)}
             className="px-4 py-1.5 bg-indigo-50/80 hover:bg-indigo-100 border border-indigo-200/80 rounded-xl text-indigo-700 font-semibold text-xs transition-colors cursor-pointer"
           >

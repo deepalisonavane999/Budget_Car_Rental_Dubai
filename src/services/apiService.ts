@@ -259,6 +259,53 @@ export interface TollQueryResult {
   tolls: TollRecordItem[];
 }
 
+export interface MakeModelItem {
+  id: number;
+  name: string;
+  nameLang?: string | null;
+  makeId: number;
+  makes?: {
+    id: number;
+    name: string;
+  } | null;
+}
+
+export interface VehicleSpecificationItem {
+  id: number;
+  title: string;
+  subtitle?: string | null;
+  vehicleGroupId?: number | null;
+  vehicleGroup?: {
+    id: number;
+    name?: string | null;
+    description?: string | null;
+  } | null;
+  variantId?: number | null;
+  variant?: {
+    id: number;
+    name?: string | null;
+    modelId?: number | null;
+  } | null;
+  year?: number | null;
+  seats?: number | null;
+}
+
+export interface GetVehiclesParams {
+  pageNumber?: number;
+  pageSize?: number;
+  vehicleGroupId?: number;
+  plateNo?: string;
+  fleetCode?: string;
+  chassisNo?: string;
+  locationId?: number;
+  modelYear?: string;
+  fleetType?: number;
+  modelId?: number;
+  makeId?: number;
+  specifications?: number;
+  status?: number;
+}
+
 export interface VehicleItem {
   id?: number;
   fleetCode: number;
@@ -744,11 +791,9 @@ export class BudgetApiService {
     return this.request<{ totalCount: number; items: TrafficFineItem[] }>('GetTrafficFines', payload);
   }
 
-  public async getVehicles(params: {
-    vehicleGroupId?: number;
-    pageNumber?: number;
-    pageSize?: number;
-  } = {}): Promise<ApiResponse<{ totalCount: number; items: VehicleItem[] }>> {
+  public async getVehicles(
+    params: GetVehiclesParams = {}
+  ): Promise<ApiResponse<{ totalCount: number; items: VehicleItem[] }>> {
     const payload: Record<string, any> = {
       PageNumber: params.pageNumber ?? 1,
     };
@@ -757,6 +802,36 @@ export class BudgetApiService {
     }
     if (params.vehicleGroupId !== undefined && params.vehicleGroupId > 0) {
       payload.VehicleGroupId = params.vehicleGroupId;
+    }
+    if (params.plateNo && params.plateNo.trim()) {
+      payload.PlateNo = params.plateNo.trim();
+    }
+    if (params.fleetCode && params.fleetCode.trim()) {
+      payload.FleetCode = params.fleetCode.trim();
+    }
+    if (params.chassisNo && params.chassisNo.trim()) {
+      payload.ChassisNo = params.chassisNo.trim();
+    }
+    if (params.locationId !== undefined && params.locationId > 0) {
+      payload.LocationId = params.locationId;
+    }
+    if (params.modelYear && params.modelYear.trim()) {
+      payload.ModelYear = params.modelYear.trim();
+    }
+    if (params.fleetType !== undefined && params.fleetType > 0) {
+      payload.FleetType = params.fleetType;
+    }
+    if (params.modelId !== undefined && params.modelId > 0) {
+      payload.ModelId = params.modelId;
+    }
+    if (params.makeId !== undefined && params.makeId > 0) {
+      payload.MakeId = params.makeId;
+    }
+    if (params.specifications !== undefined && params.specifications > 0) {
+      payload.Specifications = params.specifications;
+    }
+    if (params.status !== undefined && params.status > 0) {
+      payload.Status = params.status;
     }
     return this.request<{ totalCount: number; items: VehicleItem[] }>('GetVehicles', payload);
   }
@@ -958,6 +1033,29 @@ export class BudgetApiService {
     return this.request<{ totalCount: number; items: VehicleGroupItem[] }>(
       'GetVehicleGroups',
       { PageNumber: pageNumber, pageSize }
+    );
+  }
+
+  public async getMakeAndModel(
+    pageNumber = 1,
+    pageSize = 500
+  ): Promise<ApiResponse<{ totalCount: number; items: MakeModelItem[] }>> {
+    return this.request<{ totalCount: number; items: MakeModelItem[] }>(
+      'GetMakeAndModel',
+      { PageNumber: pageNumber, PageSize: pageSize }
+    );
+  }
+
+  public async getVehicleSpecifications(
+    vehicleGroupId?: number
+  ): Promise<ApiResponse<{ totalCount: number; items: VehicleSpecificationItem[] }>> {
+    const payload: Record<string, any> = {};
+    if (vehicleGroupId !== undefined && vehicleGroupId > 0) {
+      payload.VehicleGroupId = vehicleGroupId;
+    }
+    return this.request<{ totalCount: number; items: VehicleSpecificationItem[] }>(
+      'GetVehicleSpecification',
+      payload
     );
   }
 
