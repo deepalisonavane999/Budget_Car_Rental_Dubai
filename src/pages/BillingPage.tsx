@@ -1975,21 +1975,113 @@ export const BillingPage: React.FC = () => {
                         </table>
                       </div>
 
-                      {/* Summary Footer for Invoice Lines */}
-                      <div className="flex items-center justify-between px-3 py-2 bg-slate-50 border-t border-slate-200 text-[10px]">
-                        <span className="text-slate-500">
-                          Invoice: <span className="font-mono font-bold text-slate-800">{billingSummary.invoiceNo}</span>
-                          {billingSummary.isPaid ? ' (Paid)' : ' (Due)'}
-                        </span>
-                        <div className="flex items-center space-x-4">
-                          <span className="text-slate-600">
-                            VAT (5%): <span className="font-mono font-bold text-slate-900">AED {billingSummary.vatAmount}</span>
-                          </span>
-                          <span className="text-slate-600">
-                            Total (Incl. VAT): <span className="font-mono font-bold text-blue-600 text-xs">AED {billingSummary.totalInclVat}</span>
-                          </span>
-                        </div>
-                      </div>
+                      {/* Summary Footer for Invoice Lines (scoped to clicked invoice voucher) */}
+                      {(() => {
+                        const activeVoucher = selectedVoucherNo
+                          ? selectedAgreementVouchers.find((v) => v.voucherNo === selectedVoucherNo)
+                          : undefined;
+                        const linesSubtotal = selectedInvoiceLines.reduce(
+                          (sum, l) => sum + Number(l.credit || l.debit || 0),
+                          0
+                        );
+                        const linesTax = selectedInvoiceLines.reduce(
+                          (sum, l) => sum + Number(l.tax || 0),
+                          0
+                        );
+                        const linesTotal = linesSubtotal + linesTax;
+
+                        const displayVoucherNo = selectedVoucherNo || billingSummary.invoiceNo;
+                        const displaySubtotal =
+                          selectedInvoiceLines.length > 0
+                            ? Number(linesSubtotal.toFixed(2))
+                            : Number(
+                                Math.max(
+                                  0,
+                                  (activeVoucher?.amount ?? billingSummary.totalInclVat) -
+                                    (activeVoucher?.tax ?? billingSummary.vatAmount)
+                                ).toFixed(2)
+                              );
+                        const displayVat =
+                          selectedInvoiceLines.length > 0
+                            ? Number(linesTax.toFixed(2))
+                            : Number((activeVoucher?.tax ?? billingSummary.vatAmount ?? 0).toFixed(2));
+                        const displayTotal =
+                          selectedInvoiceLines.length > 0
+                            ? Number(linesTotal.toFixed(2))
+                            : Number((activeVoucher?.amount ?? billingSummary.totalInclVat ?? 0).toFixed(2));
+                        const displayAllocated = activeVoucher
+                          ? Number(Math.abs(activeVoucher.allocatedAmount ?? 0).toFixed(2))
+                          : null;
+                        const displayDue = activeVoucher
+                          ? Number(
+                              Math.abs(
+                                activeVoucher.dueAmount ??
+                                  Math.max(0, displayTotal - (activeVoucher.allocatedAmount ?? 0))
+                              ).toFixed(2)
+                            )
+                          : null;
+                        const displayIsPaid = activeVoucher
+                          ? Boolean(activeVoucher.isClosed || (displayDue !== null && displayDue === 0))
+                          : billingSummary.isPaid;
+
+                        return (
+                          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-indigo-50/40 border-t border-indigo-100/90 text-[10px]">
+                            <span className="text-slate-500">
+                              Invoice:{' '}
+                              <span className="font-mono font-bold text-indigo-700">
+                                {displayVoucherNo}
+                              </span>
+                              <span
+                                className={`ml-1.5 font-semibold ${
+                                  displayIsPaid ? 'text-emerald-700' : 'text-amber-700'
+                                }`}
+                              >
+                                ({displayIsPaid ? 'Paid' : 'Due'})
+                              </span>
+                            </span>
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                              <span className="text-slate-600">
+                                Subtotal:{' '}
+                                <span className="font-mono font-semibold text-slate-800">
+                                  AED {displaySubtotal.toFixed(2)}
+                                </span>
+                              </span>
+                              <span className="text-slate-600">
+                                VAT (5%):{' '}
+                                <span className="font-mono font-bold text-slate-900">
+                                  AED {displayVat.toFixed(2)}
+                                </span>
+                              </span>
+                              <span className="text-slate-600">
+                                Total (Incl. VAT):{' '}
+                                <span className="font-mono font-bold text-indigo-600 text-xs">
+                                  AED {displayTotal.toFixed(2)}
+                                </span>
+                              </span>
+                              {displayAllocated !== null && displayDue !== null && (
+                                <>
+                                  <span className="text-slate-500">
+                                    Allocated:{' '}
+                                    <span className="font-mono font-semibold text-slate-700">
+                                      AED {displayAllocated.toFixed(2)}
+                                    </span>
+                                  </span>
+                                  <span className="text-slate-500">
+                                    Due:{' '}
+                                    <span
+                                      className={`font-mono font-bold ${
+                                        displayDue > 0 ? 'text-amber-700' : 'text-emerald-700'
+                                      }`}
+                                    >
+                                      AED {displayDue.toFixed(2)}
+                                    </span>
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
                 )}
