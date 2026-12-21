@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { generateTimestampId } from '../utils/idGenerator';
 import {
   CustomerProfile,
   RentalAgreement,
@@ -294,12 +295,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     : null;
 
   const urlEmail = rawExtractedEmail ? rawExtractedEmail.trim() : null;
-  const urlApiKey = searchParams.get('apiKey');
   const hasUrlSearch = Boolean(urlMobile || urlEmail);
-
-  if (urlApiKey && urlApiKey !== apiService.getApiKey()) {
-    apiService.setApiKey(urlApiKey);
-  }
 
   const emptyCustomer: CustomerProfile = {
     id: '—',
@@ -1045,14 +1041,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       booking: {
         locationId: resolvedLocationId,
         bookingType: 3,
-        bookingRefNo: reservationQuote.quoteNo || `REF-${Math.floor(100000 + Math.random() * 900000)}`,
+        bookingRefNo: reservationQuote.quoteNo || generateTimestampId('REF'),
         airline: null,
         closingLocationId: resolvedClosingLocationId,
         discount: 0,
         flightNo: null,
         pickupLocationId: null,
         pickupLocationAddress: reservationQuote.pickupLocation || '',
-        bookingConfirmationNumber: `CONF-${Math.floor(100000 + Math.random() * 900000)}`,
+        bookingConfirmationNumber: generateTimestampId('CONF'),
         notes: notes || 'Created via CRM Agent Workspace',
         startDate: resolvedStartDate,
         endDate: resolvedEndDate,
@@ -1144,7 +1140,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         (typeof res.result === 'number' ? `BKG-${res.result}` : null) ||
         payload.booking.bookingRefNo ||
         payload.booking.bookingConfirmationNumber ||
-        `BKG-${Math.floor(100000 + Math.random() * 900000)}`;
+        generateTimestampId('BKG');
       const bkg = payload.booking || ({} as any);
       const [startDt, startTm] = (bkg.startDate || '').split(/T| /);
       const [endDt, endTm] = (bkg.endDate || '').split(/T| /);

@@ -27,18 +27,12 @@ import {
   FunnelFlowNewUsed,
   FunnelFlowCreateLeadResponse,
 } from '../services/apiService';
+import { generateTimestampId } from '../utils/idGenerator';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const REF_ID_REGEX = /^[A-Za-z0-9_-]+$/;
 
-const generateReferenceId = (): string => {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  const rand = Math.random().toString(36).substring(2, 8).toUpperCase();
-  return `GEN-${y}${m}${d}-${rand}`;
-};
+const generateReferenceId = (): string => generateTimestampId('GEN');
 
 const sanitizeCustomerValue = (val?: string | null): string => {
   if (!val) return '';
@@ -456,22 +450,22 @@ export const FunnelFlowPage: React.FC = () => {
 
   const getStageBadgeClass = (stage?: string, closed?: boolean, outcome?: string) => {
     if (outcome?.toUpperCase() === 'WON') {
-      return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+      return 'bg-emerald-50 text-emerald-700 border-emerald-200/90';
     }
     if (outcome?.toUpperCase() === 'LOST') {
-      return 'bg-rose-50 text-rose-700 border-rose-200';
+      return 'bg-rose-50 text-rose-700 border-rose-200/90';
     }
     if (closed) {
-      return 'bg-slate-100 text-slate-700 border-slate-200';
+      return 'bg-slate-100 text-slate-700 border-slate-200/90';
     }
     switch (stage?.toLowerCase()) {
       case 'new':
-        return 'bg-blue-50 text-blue-700 border-blue-200';
+        return 'bg-sky-50 text-sky-700 border-sky-200/90';
       case 'qualified':
       case 'negotiation':
-        return 'bg-indigo-50 text-indigo-700 border-indigo-200';
+        return 'bg-indigo-50 text-indigo-700 border-indigo-200/90';
       default:
-        return 'bg-amber-50 text-amber-700 border-amber-200';
+        return 'bg-amber-50 text-amber-700 border-amber-200/90';
     }
   };
 
@@ -488,12 +482,12 @@ export const FunnelFlowPage: React.FC = () => {
       <div className="space-y-3">
         {/* Stage Progress Bar */}
         {stages.length > 0 && (
-          <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 space-y-1.5">
-            <div className="flex items-center justify-between text-[10px] text-slate-500 font-semibold">
+          <div className="bg-white border border-indigo-100/90 rounded-2xl p-3.5 shadow-[0_2px_12px_rgba(99,102,241,0.04)] space-y-2">
+            <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-indigo-600 font-bold">
               <span>{lead.pipeline || 'Lead Pipeline'}</span>
               {lead.outcome && (
                 <span
-                  className={`px-1.5 py-0.5 rounded border font-bold ${getStageBadgeClass(
+                  className={`px-2 py-0.5 rounded-full border font-bold normal-case tracking-normal ${getStageBadgeClass(
                     lead.stage,
                     lead.closed,
                     lead.outcome
@@ -503,25 +497,25 @@ export const FunnelFlowPage: React.FC = () => {
                 </span>
               )}
             </div>
-            <div className="flex flex-wrap items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1.5">
               {stages.map((st, idx) => {
                 const isCurrent = idx === currentStageIdx;
                 const isPassed = currentStageIdx >= 0 && idx < currentStageIdx;
                 return (
                   <React.Fragment key={st}>
                     <span
-                      className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
+                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${
                         isCurrent
-                          ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
+                          ? 'soft-btn-primary text-white border-transparent'
                           : isPassed
-                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                          : 'bg-white text-slate-500 border-slate-200'
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200/90'
+                          : 'bg-slate-50/80 text-slate-500 border-slate-200/80'
                       }`}
                     >
                       {st}
                     </span>
                     {idx < stages.length - 1 && (
-                      <ArrowRight className="w-2.5 h-2.5 text-slate-300 shrink-0" />
+                      <ArrowRight className="w-3 h-3 text-indigo-300 shrink-0" />
                     )}
                   </React.Fragment>
                 );
@@ -531,20 +525,20 @@ export const FunnelFlowPage: React.FC = () => {
         )}
 
         {/* Lead Fields Table */}
-        <div className="border border-slate-200 rounded-lg overflow-hidden">
+        <div className="bg-white border border-indigo-100/90 rounded-2xl shadow-[0_2px_12px_rgba(99,102,241,0.04)] overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
-              <tbody className="divide-y divide-slate-100 bg-white">
+              <tbody className="divide-y divide-indigo-50/90 bg-white">
                 {compact ? (
                   <>
                     {(lead.stage || lead.outcome || lead.closed) && (
                       <tr>
-                        <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 w-36 whitespace-nowrap">
+                        <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 w-36 whitespace-nowrap">
                           Stage
                         </th>
-                        <td className="py-2 px-3">
+                        <td className="py-2.5 px-3.5">
                           <span
-                            className={`inline-block font-semibold px-2 py-0.5 rounded border text-[11px] ${getStageBadgeClass(
+                            className={`inline-block font-semibold px-2.5 py-0.5 rounded-full border text-[11px] ${getStageBadgeClass(
                               lead.stage,
                               lead.closed,
                               lead.outcome
@@ -562,20 +556,20 @@ export const FunnelFlowPage: React.FC = () => {
                     )}
                     {lead.referenceId && (
                       <tr>
-                        <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                        <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                           Reference ID
                         </th>
-                        <td className="py-2 px-3 font-mono font-semibold text-slate-800">
+                        <td className="py-2.5 px-3.5 font-mono font-semibold text-slate-800">
                           {lead.referenceId}
                         </td>
                       </tr>
                     )}
                     {(lead.contactName || lead.contactPhone || lead.contactEmail) && (
                       <tr>
-                        <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 align-top whitespace-nowrap">
+                        <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 align-top whitespace-nowrap">
                           Contact
                         </th>
-                        <td className="py-2 px-3 text-slate-800 space-y-0.5">
+                        <td className="py-2.5 px-3.5 text-slate-800 space-y-0.5">
                           {lead.contactName && <div className="font-semibold">{lead.contactName}</div>}
                           {lead.contactPhone && <div className="font-mono text-slate-600">{lead.contactPhone}</div>}
                           {lead.contactEmail && <div className="text-slate-600">{lead.contactEmail}</div>}
@@ -584,94 +578,94 @@ export const FunnelFlowPage: React.FC = () => {
                     )}
                     {lead.assignedAgent && (
                       <tr>
-                        <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                        <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                           Assigned Agent
                         </th>
-                        <td className="py-2 px-3 text-slate-800 font-medium">{lead.assignedAgent}</td>
+                        <td className="py-2.5 px-3.5 text-slate-800 font-medium">{lead.assignedAgent}</td>
                       </tr>
                     )}
                     {lead.score !== undefined && (
                       <tr>
-                        <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                        <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                           Score
                         </th>
-                        <td className="py-2 px-3 font-mono font-bold text-blue-700">{lead.score}</td>
+                        <td className="py-2.5 px-3.5 font-mono font-bold text-indigo-600">{lead.score}</td>
                       </tr>
                     )}
                     {(lead.company || lead.department) && (
                       <tr>
-                        <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                        <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                           Company / Dept
                         </th>
-                        <td className="py-2 px-3 text-slate-800">
+                        <td className="py-2.5 px-3.5 text-slate-800">
                           {[lead.company, lead.department].filter(Boolean).join(' • ')}
                         </td>
                       </tr>
                     )}
                     {lead.leadGroup && (
                       <tr>
-                        <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                        <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                           Lead Group
                         </th>
-                        <td className="py-2 px-3 text-slate-800">{lead.leadGroup}</td>
+                        <td className="py-2.5 px-3.5 text-slate-800">{lead.leadGroup}</td>
                       </tr>
                     )}
                     {(lead.model || lead.newUsed) && (
                       <tr>
-                        <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                        <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                           Vehicle
                         </th>
-                        <td className="py-2 px-3 text-slate-800">
+                        <td className="py-2.5 px-3.5 text-slate-800">
                           {[lead.model, lead.newUsed].filter(Boolean).join(' • ')}
                         </td>
                       </tr>
                     )}
                     {lead.branch && (
                       <tr>
-                        <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                        <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                           Branch
                         </th>
-                        <td className="py-2 px-3 text-slate-800">{lead.branch}</td>
+                        <td className="py-2.5 px-3.5 text-slate-800">{lead.branch}</td>
                       </tr>
                     )}
                     {lead.source && (
                       <tr>
-                        <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                        <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                           Source
                         </th>
-                        <td className="py-2 px-3 text-slate-800">{lead.source}</td>
+                        <td className="py-2.5 px-3.5 text-slate-800">{lead.source}</td>
                       </tr>
                     )}
                     {lead.dealValue !== undefined && (
                       <tr>
-                        <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                        <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                           Deal Value
                         </th>
-                        <td className="py-2 px-3 font-mono font-bold text-emerald-700">
+                        <td className="py-2.5 px-3.5 font-mono font-bold text-emerald-700">
                           AED {Number(lead.dealValue).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </td>
                       </tr>
                     )}
                     <tr>
-                      <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                      <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                         Created
                       </th>
-                      <td className="py-2 px-3 text-slate-700">{formatDateTime(lead.createdAt)}</td>
+                      <td className="py-2.5 px-3.5 text-slate-700">{formatDateTime(lead.createdAt)}</td>
                     </tr>
                     {lead.updatedAt && (
                       <tr>
-                        <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                        <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                           Updated
                         </th>
-                        <td className="py-2 px-3 text-slate-700">{formatDateTime(lead.updatedAt)}</td>
+                        <td className="py-2.5 px-3.5 text-slate-700">{formatDateTime(lead.updatedAt)}</td>
                       </tr>
                     )}
                     {lead.remarks && (
                       <tr>
-                        <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 align-top whitespace-nowrap">
+                        <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 align-top whitespace-nowrap">
                           Remarks
                         </th>
-                        <td className="py-2 px-3 text-slate-700 whitespace-pre-wrap leading-relaxed">
+                        <td className="py-2.5 px-3.5 text-slate-700 whitespace-pre-wrap leading-relaxed">
                           {lead.remarks}
                         </td>
                       </tr>
@@ -680,16 +674,16 @@ export const FunnelFlowPage: React.FC = () => {
                 ) : (
                   <>
                     <tr>
-                      <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 w-36 whitespace-nowrap">
+                      <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 w-36 whitespace-nowrap">
                         Lead ID
                       </th>
                       <td className="py-2.5 px-3.5">
                         <div className="flex items-center space-x-1.5">
-                          <span className="font-mono font-bold text-blue-700 break-all">{lead.id}</span>
+                          <span className="font-mono font-bold text-indigo-600 break-all">{lead.id}</span>
                           <button
                             type="button"
                             onClick={() => handleCopy(lead.id, 'ff-detail-id')}
-                            className="p-0.5 text-slate-400 hover:text-blue-600 rounded cursor-pointer shrink-0"
+                            className="p-0.5 text-slate-400 hover:text-indigo-600 rounded cursor-pointer shrink-0"
                             title="Copy Lead ID"
                           >
                             {copiedKey === 'ff-detail-id' ? (
@@ -700,12 +694,12 @@ export const FunnelFlowPage: React.FC = () => {
                           </button>
                         </div>
                       </td>
-                      <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 w-36 whitespace-nowrap">
+                      <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 w-36 whitespace-nowrap">
                         Stage
                       </th>
                       <td className="py-2.5 px-3.5">
                         <span
-                          className={`inline-block font-semibold px-2 py-0.5 rounded border text-[11px] ${getStageBadgeClass(
+                          className={`inline-block font-semibold px-2.5 py-0.5 rounded-full border text-[11px] ${getStageBadgeClass(
                             lead.stage,
                             lead.closed,
                             lead.outcome
@@ -719,13 +713,13 @@ export const FunnelFlowPage: React.FC = () => {
 
                     {(lead.referenceId || lead.assignedAgent) && (
                       <tr>
-                        <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                        <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                           Reference ID
                         </th>
                         <td className="py-2.5 px-3.5 font-mono font-semibold text-slate-800">
                           {lead.referenceId || '—'}
                         </td>
-                        <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                        <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                           Assigned Agent
                         </th>
                         <td className="py-2.5 px-3.5 text-slate-800 font-medium">
@@ -736,13 +730,13 @@ export const FunnelFlowPage: React.FC = () => {
 
                     {(lead.contactName || lead.contactPhone || lead.contactEmail) && (
                       <tr>
-                        <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                        <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                           Contact
                         </th>
                         <td className="py-2.5 px-3.5 text-slate-800">
                           {[lead.contactName, lead.contactPhone].filter(Boolean).join(' • ') || '—'}
                         </td>
-                        <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                        <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                           Email
                         </th>
                         <td className="py-2.5 px-3.5 text-slate-800">{lead.contactEmail || '—'}</td>
@@ -750,13 +744,13 @@ export const FunnelFlowPage: React.FC = () => {
                     )}
 
                     <tr>
-                      <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                      <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                         Company / Dept
                       </th>
                       <td className="py-2.5 px-3.5 text-slate-800">
                         {[lead.company, lead.department].filter(Boolean).join(' • ') || '—'}
                       </td>
-                      <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                      <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                         Lead Group
                       </th>
                       <td className="py-2.5 px-3.5 text-slate-800">{lead.leadGroup || '—'}</td>
@@ -764,13 +758,13 @@ export const FunnelFlowPage: React.FC = () => {
 
                     {(lead.model || lead.newUsed || lead.branch) && (
                       <tr>
-                        <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                        <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                           Vehicle
                         </th>
                         <td className="py-2.5 px-3.5 text-slate-800">
                           {[lead.model, lead.newUsed].filter(Boolean).join(' • ') || '—'}
                         </td>
-                        <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                        <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                           Branch
                         </th>
                         <td className="py-2.5 px-3.5 text-slate-800">{lead.branch || '—'}</td>
@@ -778,16 +772,16 @@ export const FunnelFlowPage: React.FC = () => {
                     )}
 
                     <tr>
-                      <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                      <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                         Source / Score
                       </th>
                       <td className="py-2.5 px-3.5 text-slate-800">
                         {lead.source || '—'}
                         {lead.score !== undefined && (
-                          <span className="ml-2 font-mono font-bold text-blue-700">Score: {lead.score}</span>
+                          <span className="ml-2 font-mono font-bold text-indigo-600">Score: {lead.score}</span>
                         )}
                       </td>
-                      <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                      <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                         Deal Value
                       </th>
                       <td className="py-2.5 px-3.5 font-mono font-bold text-emerald-700">
@@ -798,11 +792,11 @@ export const FunnelFlowPage: React.FC = () => {
                     </tr>
 
                     <tr>
-                      <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                      <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                         Created
                       </th>
                       <td className="py-2.5 px-3.5 text-slate-700">{formatDateTime(lead.createdAt)}</td>
-                      <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                      <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                         Updated
                       </th>
                       <td className="py-2.5 px-3.5 text-slate-700">{formatDateTime(lead.updatedAt)}</td>
@@ -810,7 +804,7 @@ export const FunnelFlowPage: React.FC = () => {
 
                     {lead.remarks && (
                       <tr>
-                        <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 align-top whitespace-nowrap">
+                        <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 align-top whitespace-nowrap">
                           Remarks
                         </th>
                         <td
@@ -830,24 +824,24 @@ export const FunnelFlowPage: React.FC = () => {
 
         {/* Stage History Timeline */}
         {lead.history && lead.history.length > 0 && (
-          <div className="border border-slate-200 rounded-lg overflow-hidden">
-            <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-700 flex items-center space-x-1.5">
-              <Clock className="w-3.5 h-3.5 text-blue-600" />
+          <div className="bg-white border border-indigo-100/90 rounded-2xl shadow-[0_2px_12px_rgba(99,102,241,0.04)] overflow-hidden">
+            <div className="px-3.5 py-2.5 bg-gradient-to-r from-indigo-50/60 via-slate-50/60 to-purple-50/40 border-b border-indigo-100/80 text-[11px] font-bold text-slate-700 flex items-center space-x-1.5">
+              <Clock className="w-3.5 h-3.5 text-indigo-500" />
               <span>Stage History</span>
             </div>
-            <div className="divide-y divide-slate-100 bg-white">
+            <div className="divide-y divide-indigo-50/90 bg-white">
               {lead.history.map((h, i) => (
-                <div key={i} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                <div key={i} className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
                   <div className="flex items-center space-x-1.5 flex-wrap">
                     {h.from && (
                       <>
-                        <span className="px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded text-[10px] font-semibold">
+                        <span className="px-2 py-0.5 bg-slate-100 text-slate-600 rounded-full text-[10px] font-semibold">
                           {h.from}
                         </span>
-                        <ArrowRight className="w-3 h-3 text-slate-400" />
+                        <ArrowRight className="w-3 h-3 text-indigo-300" />
                       </>
                     )}
-                    <span className="px-1.5 py-0.5 bg-blue-50 text-blue-700 border border-blue-200 rounded text-[10px] font-semibold">
+                    <span className="px-2 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-200/90 rounded-full text-[10px] font-semibold">
                       {h.to}
                     </span>
                     {h.by && <span className="text-[11px] text-slate-600">by {h.by}</span>}
@@ -868,371 +862,391 @@ export const FunnelFlowPage: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 w-full h-full bg-transparent p-2 flex flex-col overflow-hidden select-text">
-      <div className="flex-1 min-h-0 soft-glass-card rounded-2xl flex flex-col overflow-hidden animate-fade-in">
-        {/* Top Tab Header Bar */}
-        <div className="px-4 h-12 border-b border-indigo-50 bg-indigo-50/30 flex items-center justify-between gap-2 shrink-0 relative">
-          <div className="inline-flex bg-indigo-100/60 border border-indigo-100/80 p-0.5 rounded-xl space-x-0.5">
-            <button
-              type="button"
-              onClick={() => setActiveTab('create')}
-              className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                activeTab === 'create'
-                  ? 'bg-white text-indigo-700 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <UserPlus className="w-3.5 h-3.5" />
-              <span>Create Lead</span>
-            </button>
+    <div className="flex-1 w-full h-full bg-transparent p-2 flex flex-col space-y-2 overflow-hidden select-text animate-fade-in">
+      {/* Floating Sub-Navigation Bar (matches Operations) */}
+      <div className="flex items-center justify-between gap-2 soft-glass-card p-1 rounded-2xl text-[11px] font-semibold shrink-0 relative">
+        <div className="flex items-center space-x-1">
+          <button
+            type="button"
+            onClick={() => setActiveTab('create')}
+            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-all cursor-pointer ${
+              activeTab === 'create'
+                ? 'bg-indigo-50/90 text-indigo-700 font-bold border border-indigo-200/80 shadow-2xs'
+                : 'text-slate-600 border border-transparent hover:text-slate-900 hover:bg-indigo-50/40'
+            }`}
+          >
+            <UserPlus className="w-3.5 h-3.5" />
+            <span>Create Lead</span>
+          </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveTab('open')}
-              className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                activeTab === 'open'
-                  ? 'bg-white text-indigo-700 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <ListTodo className="w-3.5 h-3.5" />
-              <span>Open Leads</span>
-              {searchedPhone && (
-                <span className="ml-0.5 px-1.5 py-0.2 bg-indigo-100 text-indigo-700 rounded-full text-[10px] font-bold">
-                  {openLeads.length}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('lookup')}
-              className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                activeTab === 'lookup'
-                  ? 'bg-white text-indigo-700 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Search className="w-3.5 h-3.5" />
-              <span>Track Lead</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('portal')}
-              className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                activeTab === 'portal'
-                  ? 'bg-white text-indigo-700 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Globe className="w-3.5 h-3.5" />
-              <span>FunnelFlow Portal</span>
-            </button>
-          </div>
-
-          <div className="flex items-center space-x-2 shrink-0">
-            {activeTab === 'portal' && (
-              <span className="inline-flex items-center space-x-1.5 text-[11px] font-medium text-slate-500">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                <span>Live</span>
+          <button
+            type="button"
+            onClick={() => setActiveTab('open')}
+            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-all cursor-pointer ${
+              activeTab === 'open'
+                ? 'bg-indigo-50/90 text-indigo-700 font-bold border border-indigo-200/80 shadow-2xs'
+                : 'text-slate-600 border border-transparent hover:text-slate-900 hover:bg-indigo-50/40'
+            }`}
+          >
+            <ListTodo className="w-3.5 h-3.5" />
+            <span>Open Leads</span>
+            {searchedPhone && (
+              <span className="ml-0.5 px-1.5 py-0.2 bg-indigo-100 text-indigo-700 rounded-full text-[10px] font-bold">
+                {openLeads.length}
               </span>
             )}
-          </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('lookup')}
+            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-all cursor-pointer ${
+              activeTab === 'lookup'
+                ? 'bg-indigo-50/90 text-indigo-700 font-bold border border-indigo-200/80 shadow-2xs'
+                : 'text-slate-600 border border-transparent hover:text-slate-900 hover:bg-indigo-50/40'
+            }`}
+          >
+            <Search className="w-3.5 h-3.5" />
+            <span>Track Lead</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('portal')}
+            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-all cursor-pointer ${
+              activeTab === 'portal'
+                ? 'bg-indigo-50/90 text-indigo-700 font-bold border border-indigo-200/80 shadow-2xs'
+                : 'text-slate-600 border border-transparent hover:text-slate-900 hover:bg-indigo-50/40'
+            }`}
+          >
+            <Globe className="w-3.5 h-3.5" />
+            <span>FunnelFlow Portal</span>
+          </button>
         </div>
+
+        <div className="flex items-center space-x-2 pr-2 shrink-0">
+          {activeTab === 'portal' && (
+            <span className="inline-flex items-center space-x-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 rounded-full">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              <span>Live</span>
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Main Content Card */}
+      <div className="flex-1 min-h-0 soft-glass-card rounded-2xl flex flex-col overflow-hidden">
 
         {/* TAB 1: Create Lead (POST /api/integrations/leads) */}
         {activeTab === 'create' && (
           <form onSubmit={handleCreateSubmit} noValidate className="flex-1 min-h-0 flex flex-col">
-            <div className="flex-1 min-h-0 overflow-y-auto p-5 flex flex-col space-y-3.5">
-              {/* Row 1: Customer Contact Details */}
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-3.5 shrink-0">
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    First Name
-                  </label>
-                  <input
-                    type="text"
-                    value={firstName}
-                    onChange={(e) => setFirstName(e.target.value)}
-                    placeholder="First name"
-                    className="w-full text-xs px-3 py-2 bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg transition-all focus:outline-hidden"
-                  />
+            <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3 bg-slate-50/40">
+              {/* Section 1: Contact Details */}
+              <div className="bg-white border border-indigo-100/90 rounded-2xl p-3.5 shadow-[0_2px_12px_rgba(99,102,241,0.04)] space-y-2.5">
+                <div className="flex items-center space-x-1.5 text-[10px] font-bold uppercase tracking-wider text-indigo-600">
+                  <UserPlus className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                  <span>Contact Details</span>
                 </div>
 
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    Last Name
-                  </label>
-                  <input
-                    type="text"
-                    value={lastName}
-                    onChange={(e) => setLastName(e.target.value)}
-                    placeholder="Last name"
-                    className="w-full text-xs px-3 py-2 bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg transition-all focus:outline-hidden"
-                  />
-                </div>
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      First Name
+                    </label>
+                    <input
+                      type="text"
+                      value={firstName}
+                      onChange={(e) => setFirstName(e.target.value)}
+                      placeholder="First name"
+                      className="w-full text-xs px-3 py-2 bg-white border border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 rounded-xl text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden"
+                    />
+                  </div>
 
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    Phone
-                  </label>
-                  <input
-                    type="text"
-                    value={phone}
-                    onChange={(e) => {
-                      setPhone(e.target.value);
-                      if (formErrors.phone) setFormErrors((p) => ({ ...p, phone: '' }));
-                    }}
-                    placeholder="Phone number"
-                    className={`w-full text-xs px-3 py-2 bg-white border rounded-lg font-mono transition-all focus:outline-hidden ${
-                      formErrors.phone
-                        ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
-                        : 'border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100'
-                    }`}
-                  />
-                  {formErrors.phone && (
-                    <p className="text-[11px] text-rose-600 mt-1">{formErrors.phone}</p>
-                  )}
-                </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Last Name
+                    </label>
+                    <input
+                      type="text"
+                      value={lastName}
+                      onChange={(e) => setLastName(e.target.value)}
+                      placeholder="Last name"
+                      className="w-full text-xs px-3 py-2 bg-white border border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 rounded-xl text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden"
+                    />
+                  </div>
 
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    Email
-                  </label>
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => {
-                      setEmail(e.target.value);
-                      if (formErrors.email) setFormErrors((p) => ({ ...p, email: '' }));
-                    }}
-                    placeholder="Email address"
-                    className={`w-full text-xs px-3 py-2 bg-white border rounded-lg transition-all focus:outline-hidden ${
-                      formErrors.email
-                        ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
-                        : 'border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100'
-                    }`}
-                  />
-                  {formErrors.email && (
-                    <p className="text-[11px] text-rose-600 mt-1">{formErrors.email}</p>
-                  )}
-                </div>
-              </div>
-
-              {/* Row 2: Routing & Branch */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 shrink-0">
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    Department
-                  </label>
-                  <input
-                    type="text"
-                    value={department}
-                    readOnly
-                    className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 text-slate-600 rounded-lg cursor-not-allowed focus:outline-hidden"
-                  />
-                </div>
-
-                <div ref={branchDropdownRef}>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    Branch
-                  </label>
-                  <div className="relative">
-                    <button
-                      type="button"
-                      onClick={() => setIsBranchDropdownOpen((v) => !v)}
-                      className="w-full text-left text-xs pl-3 pr-8 py-2 bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg text-slate-800 cursor-pointer focus:outline-hidden truncate"
-                    >
-                      {branch || <span className="text-slate-400">Select branch</span>}
-                    </button>
-                    <ChevronDown
-                      className={`w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none transition-transform ${
-                        isBranchDropdownOpen ? 'rotate-180' : ''
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Phone
+                    </label>
+                    <input
+                      type="text"
+                      value={phone}
+                      onChange={(e) => {
+                        setPhone(e.target.value);
+                        if (formErrors.phone) setFormErrors((p) => ({ ...p, phone: '' }));
+                      }}
+                      placeholder="Phone number"
+                      className={`w-full text-xs px-3 py-2 bg-white border rounded-xl font-mono text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden ${
+                        formErrors.phone
+                          ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
+                          : 'border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100'
                       }`}
                     />
-                    {isBranchDropdownOpen && (
-                      <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg z-30 max-h-44 overflow-y-auto divide-y divide-slate-100">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setBranch('');
-                            setIsBranchDropdownOpen(false);
-                          }}
-                          className={`w-full text-left px-3 py-1.5 text-xs hover:bg-blue-50/70 transition-colors cursor-pointer ${
-                            !branch ? 'bg-blue-50 font-semibold text-blue-700' : 'text-slate-400'
-                          }`}
-                        >
-                          Select branch
-                        </button>
-                        {branch && !uniqueBranches.some((b) => b.toLowerCase() === branch.toLowerCase()) && (
-                          <button
-                            type="button"
-                            onClick={() => setIsBranchDropdownOpen(false)}
-                            className="w-full text-left px-3 py-1.5 text-xs bg-blue-50 font-semibold text-blue-700 cursor-pointer"
-                          >
-                            {branch}
-                          </button>
-                        )}
-                        {uniqueBranches.map((bName) => (
-                          <button
-                            key={bName}
-                            type="button"
-                            onClick={() => {
-                              setBranch(bName);
-                              setIsBranchDropdownOpen(false);
-                            }}
-                            className={`w-full text-left px-3 py-1.5 text-xs hover:bg-blue-50/70 transition-colors cursor-pointer truncate ${
-                              branch.toLowerCase() === bName.toLowerCase()
-                                ? 'bg-blue-50 font-semibold text-blue-700'
-                                : 'text-slate-700'
-                            }`}
-                          >
-                            {bName}
-                          </button>
-                        ))}
-                      </div>
+                    {formErrors.phone && (
+                      <p className="text-[11px] text-rose-600 mt-1">{formErrors.phone}</p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Email
+                    </label>
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        if (formErrors.email) setFormErrors((p) => ({ ...p, email: '' }));
+                      }}
+                      placeholder="Email address"
+                      className={`w-full text-xs px-3 py-2 bg-white border rounded-xl text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden ${
+                        formErrors.email
+                          ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
+                          : 'border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100'
+                      }`}
+                    />
+                    {formErrors.email && (
+                      <p className="text-[11px] text-rose-600 mt-1">{formErrors.email}</p>
                     )}
                   </div>
                 </div>
               </div>
 
-              {/* Row 3: Vehicle, Condition, Deal Value */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 shrink-0">
-                <div ref={modelDropdownRef}>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    Model
-                  </label>
-                  <div className="relative">
+              {/* Section 2: Routing & Vehicle Interest */}
+              <div className="bg-white border border-indigo-100/90 rounded-2xl p-3.5 shadow-[0_2px_12px_rgba(99,102,241,0.04)] space-y-2.5">
+                <div className="flex items-center space-x-1.5 text-[10px] font-bold uppercase tracking-wider text-purple-600">
+                  <Tag className="w-3.5 h-3.5 text-purple-500 shrink-0" />
+                  <span>Routing & Vehicle Interest</span>
+                </div>
+
+                {/* Row 1: Routing & Branch */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Department
+                    </label>
                     <input
                       type="text"
-                      value={model}
-                      onFocus={() => availableModels.length > 0 && setIsModelDropdownOpen(true)}
-                      onChange={(e) => {
-                        setModel(e.target.value);
-                        if (availableModels.length > 0) setIsModelDropdownOpen(true);
-                      }}
-                      placeholder={availableModels.length > 0 ? 'Select or type vehicle model' : 'Vehicle model'}
-                      className={`w-full text-xs pl-3 ${availableModels.length > 0 ? 'pr-8' : 'pr-3'} py-2 bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg transition-all focus:outline-hidden`}
+                      value={department}
+                      readOnly
+                      className="w-full text-xs px-3 py-2 bg-indigo-50/40 border border-indigo-100 text-slate-600 font-medium rounded-xl cursor-not-allowed focus:outline-hidden"
                     />
-                    {availableModels.length > 0 && (
+                  </div>
+
+                  <div ref={branchDropdownRef}>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Branch
+                    </label>
+                    <div className="relative">
                       <button
                         type="button"
-                        onClick={() => setIsModelDropdownOpen((v) => !v)}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-600 cursor-pointer"
-                        title="Select vehicle model"
+                        onClick={() => setIsBranchDropdownOpen((v) => !v)}
+                        className="w-full text-left text-xs pl-3 pr-8 py-2 bg-white border border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 rounded-xl text-slate-800 cursor-pointer focus:outline-hidden truncate transition-all"
                       >
-                        <ChevronDown
-                          className={`w-3.5 h-3.5 transition-transform ${
-                            isModelDropdownOpen ? 'rotate-180' : ''
-                          }`}
-                        />
+                        {branch || <span className="text-slate-400">Select branch</span>}
                       </button>
-                    )}
-                    {isModelDropdownOpen && availableModels.length > 0 && (() => {
-                      const q = model.trim().toLowerCase();
-                      const isExact = availableModels.some((m) => m.toLowerCase() === q);
-                      const filtered =
-                        !q || isExact
-                          ? availableModels
-                          : availableModels.filter((m) => m.toLowerCase().includes(q));
-                      if (filtered.length === 0) return null;
-                      return (
-                        <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg z-30 max-h-44 overflow-y-auto divide-y divide-slate-100">
-                          {filtered.slice(0, 80).map((mName) => (
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 text-indigo-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none transition-transform ${
+                          isBranchDropdownOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                      {isBranchDropdownOpen && (
+                        <div className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-indigo-100/90 rounded-xl shadow-[0_12px_32px_rgba(79,70,229,0.14)] z-30 max-h-44 overflow-y-auto divide-y divide-indigo-50/80">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setBranch('');
+                              setIsBranchDropdownOpen(false);
+                            }}
+                            className={`w-full text-left px-3 py-2 text-xs hover:bg-indigo-50/60 transition-colors cursor-pointer ${
+                              !branch ? 'bg-indigo-50 font-semibold text-indigo-700' : 'text-slate-400'
+                            }`}
+                          >
+                            Select branch
+                          </button>
+                          {branch && !uniqueBranches.some((b) => b.toLowerCase() === branch.toLowerCase()) && (
                             <button
-                              key={mName}
+                              type="button"
+                              onClick={() => setIsBranchDropdownOpen(false)}
+                              className="w-full text-left px-3 py-2 text-xs bg-indigo-50 font-semibold text-indigo-700 cursor-pointer"
+                            >
+                              {branch}
+                            </button>
+                          )}
+                          {uniqueBranches.map((bName) => (
+                            <button
+                              key={bName}
                               type="button"
                               onClick={() => {
-                                setModel(mName);
-                                setIsModelDropdownOpen(false);
+                                setBranch(bName);
+                                setIsBranchDropdownOpen(false);
                               }}
-                              className={`w-full text-left px-3 py-1.5 text-xs hover:bg-blue-50/70 transition-colors cursor-pointer truncate ${
-                                model.toLowerCase() === mName.toLowerCase()
-                                  ? 'bg-blue-50 font-semibold text-blue-700'
+                              className={`w-full text-left px-3 py-2 text-xs hover:bg-indigo-50/60 transition-colors cursor-pointer truncate ${
+                                branch.toLowerCase() === bName.toLowerCase()
+                                  ? 'bg-indigo-50 font-semibold text-indigo-700'
                                   : 'text-slate-700'
                               }`}
                             >
-                              {mName}
+                              {bName}
                             </button>
                           ))}
                         </div>
-                      );
-                    })()}
+                      )}
+                    </div>
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    New / Used
-                  </label>
-                  <div className="relative">
-                    <select
-                      value={newUsed}
-                      onChange={(e) => setNewUsed(e.target.value as FunnelFlowNewUsed | '')}
-                      className="w-full text-xs pl-3 pr-8 py-2 bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg text-slate-800 appearance-none cursor-pointer focus:outline-hidden"
-                    >
-                      <option value="">Select</option>
-                      <option value="NEW">NEW</option>
-                      <option value="USED">USED</option>
-                    </select>
-                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                {/* Row 2: Vehicle, Condition, Deal Value */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div ref={modelDropdownRef}>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Model
+                    </label>
+                    <div className="relative">
+                      <input
+                        type="text"
+                        value={model}
+                        onFocus={() => availableModels.length > 0 && setIsModelDropdownOpen(true)}
+                        onChange={(e) => {
+                          setModel(e.target.value);
+                          if (availableModels.length > 0) setIsModelDropdownOpen(true);
+                        }}
+                        placeholder={availableModels.length > 0 ? 'Select or type vehicle model' : 'Vehicle model'}
+                        className={`w-full text-xs pl-3 ${availableModels.length > 0 ? 'pr-8' : 'pr-3'} py-2 bg-white border border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 rounded-xl text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden`}
+                      />
+                      {availableModels.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setIsModelDropdownOpen((v) => !v)}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-indigo-400 hover:text-indigo-600 cursor-pointer"
+                          title="Select vehicle model"
+                        >
+                          <ChevronDown
+                            className={`w-3.5 h-3.5 transition-transform ${
+                              isModelDropdownOpen ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </button>
+                      )}
+                      {isModelDropdownOpen && availableModels.length > 0 && (() => {
+                        const q = model.trim().toLowerCase();
+                        const isExact = availableModels.some((m) => m.toLowerCase() === q);
+                        const filtered =
+                          !q || isExact
+                            ? availableModels
+                            : availableModels.filter((m) => m.toLowerCase().includes(q));
+                        if (filtered.length === 0) return null;
+                        return (
+                          <div className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-indigo-100/90 rounded-xl shadow-[0_12px_32px_rgba(79,70,229,0.14)] z-30 max-h-44 overflow-y-auto divide-y divide-indigo-50/80">
+                            {filtered.slice(0, 80).map((mName) => (
+                              <button
+                                key={mName}
+                                type="button"
+                                onClick={() => {
+                                  setModel(mName);
+                                  setIsModelDropdownOpen(false);
+                                }}
+                                className={`w-full text-left px-3 py-2 text-xs hover:bg-indigo-50/60 transition-colors cursor-pointer truncate ${
+                                  model.toLowerCase() === mName.toLowerCase()
+                                    ? 'bg-indigo-50 font-semibold text-indigo-700'
+                                    : 'text-slate-700'
+                                }`}
+                              >
+                                {mName}
+                              </button>
+                            ))}
+                          </div>
+                        );
+                      })()}
+                    </div>
                   </div>
-                </div>
 
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    Deal Value (AED)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={dealValue}
-                    onChange={(e) => {
-                      setDealValue(e.target.value);
-                      if (formErrors.dealValue) setFormErrors((p) => ({ ...p, dealValue: '' }));
-                    }}
-                    placeholder="0.00"
-                    className={`w-full text-xs px-3 py-2 bg-white border rounded-lg font-mono transition-all focus:outline-hidden ${
-                      formErrors.dealValue
-                        ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
-                        : 'border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100'
-                    }`}
-                  />
-                  {formErrors.dealValue && (
-                    <p className="text-[11px] text-rose-600 mt-1">{formErrors.dealValue}</p>
-                  )}
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      New / Used
+                    </label>
+                    <div className="relative">
+                      <select
+                        value={newUsed}
+                        onChange={(e) => setNewUsed(e.target.value as FunnelFlowNewUsed | '')}
+                        className="w-full text-xs pl-3 pr-8 py-2 bg-white border border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 rounded-xl text-slate-800 appearance-none cursor-pointer focus:outline-hidden transition-all"
+                      >
+                        <option value="">Select</option>
+                        <option value="NEW">NEW</option>
+                        <option value="USED">USED</option>
+                      </select>
+                      <ChevronDown className="w-3.5 h-3.5 text-indigo-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Deal Value (AED)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={dealValue}
+                      onChange={(e) => {
+                        setDealValue(e.target.value);
+                        if (formErrors.dealValue) setFormErrors((p) => ({ ...p, dealValue: '' }));
+                      }}
+                      placeholder="0.00"
+                      className={`w-full text-xs px-3 py-2 bg-white border rounded-xl font-mono text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden ${
+                        formErrors.dealValue
+                          ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
+                          : 'border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100'
+                      }`}
+                    />
+                    {formErrors.dealValue && (
+                      <p className="text-[11px] text-rose-600 mt-1">{formErrors.dealValue}</p>
+                    )}
+                  </div>
                 </div>
               </div>
 
-              {/* Remarks */}
-              <div className="flex-1 flex flex-col min-h-[120px]">
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-[11px] font-semibold text-slate-700">Remarks</label>
+              {/* Section 3: Remarks */}
+              <div className="bg-white border border-indigo-100/90 rounded-2xl p-3.5 shadow-[0_2px_12px_rgba(99,102,241,0.04)] space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center space-x-1.5 text-[10px] font-bold uppercase tracking-wider text-sky-600">
+                    <FileText className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                    <span>Remarks</span>
+                  </div>
                   {remarks.length > 0 && (
-                    <span className="text-[10px] text-slate-400">{remarks.length}/2000</span>
+                    <span className="text-[10px] font-medium text-sky-600 bg-sky-50 px-1.5 py-0.5 rounded-full">
+                      {remarks.length}/2000
+                    </span>
                   )}
                 </div>
-                <div className="relative flex-1 flex flex-col">
-                  <FileText className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-3 pointer-events-none" />
-                  <textarea
-                    maxLength={2000}
-                    value={remarks}
-                    onChange={(e) => setRemarks(e.target.value)}
-                    placeholder="Remarks"
-                    className="w-full flex-1 min-h-[100px] text-xs pl-9 pr-3 py-2.5 bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg transition-all focus:outline-hidden resize-none leading-relaxed"
-                  />
-                </div>
+                <textarea
+                  rows={4}
+                  maxLength={2000}
+                  value={remarks}
+                  onChange={(e) => setRemarks(e.target.value)}
+                  placeholder="Remarks"
+                  className="w-full min-h-[96px] text-xs px-3.5 py-2.5 bg-white border border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 rounded-xl text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden resize-y leading-relaxed"
+                />
               </div>
 
               {/* Result Banner */}
               {createResult && (
                 <div
-                  className={`flex items-center justify-between gap-2 text-xs font-medium px-3.5 py-2.5 rounded-lg shrink-0 ${
+                  className={`flex items-center justify-between gap-2 text-xs font-medium px-4 py-3 rounded-2xl shadow-2xs shrink-0 ${
                     createResult.success
-                      ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                      : 'bg-rose-50 text-rose-700 border border-rose-200'
+                      ? 'bg-emerald-50 text-emerald-800 border border-emerald-200/90'
+                      : 'bg-rose-50 text-rose-700 border border-rose-200/90'
                   }`}
                 >
                   <div className="flex items-center space-x-2 min-w-0">
@@ -1251,14 +1265,14 @@ export const FunnelFlowPage: React.FC = () => {
                           setActiveTab('lookup');
                           fetchLeadDetails(createResult.data!.id, 'id');
                         }}
-                        className="px-2.5 py-1 rounded-md bg-white hover:bg-emerald-100 text-emerald-700 border border-emerald-300 text-xs font-semibold transition-all cursor-pointer"
+                        className="px-3 py-1 rounded-xl bg-white hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-semibold transition-all cursor-pointer"
                       >
                         View Details
                       </button>
                       <button
                         type="button"
                         onClick={() => handleCopy(createResult.data!.id, 'ff-created-lead')}
-                        className="p-1.5 rounded-md bg-white hover:bg-emerald-100 text-emerald-700 border border-emerald-300 transition-all cursor-pointer"
+                        className="p-1.5 rounded-xl bg-white hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition-all cursor-pointer"
                         title="Copy Lead ID"
                       >
                         {copiedKey === 'ff-created-lead' ? (
@@ -1274,13 +1288,13 @@ export const FunnelFlowPage: React.FC = () => {
             </div>
 
             {/* Footer */}
-            <div className="px-5 py-3 border-t border-indigo-50 bg-indigo-50/25 flex items-center justify-between shrink-0">
+            <div className="px-5 py-3 border-t border-indigo-100/80 bg-gradient-to-r from-white via-indigo-50/20 to-fuchsia-50/25 flex items-center justify-between shrink-0">
               <div>
                 {isDirty && (
                   <button
                     type="button"
                     onClick={handleResetForm}
-                    className="flex items-center space-x-1.5 text-xs font-medium text-slate-500 hover:text-indigo-700 px-3 py-1.5 rounded-xl hover:bg-indigo-50 transition-colors cursor-pointer"
+                    className="flex items-center space-x-1.5 text-xs font-semibold text-slate-600 hover:text-indigo-700 px-3 py-1.5 rounded-xl border border-slate-200/80 bg-white hover:border-indigo-200 hover:bg-indigo-50/50 transition-colors cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>Reset</span>
@@ -1308,32 +1322,35 @@ export const FunnelFlowPage: React.FC = () => {
 
         {/* TAB 2: Open Leads by Customer Phone (GET /api/integrations/leads?phone=...) */}
         {activeTab === 'open' && (
-          <div className="flex-1 min-h-0 flex flex-col overflow-hidden relative">
-            <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+          <div className="flex-1 min-h-0 flex flex-col overflow-hidden relative bg-slate-50/40">
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3.5">
+              <div className="bg-white border border-indigo-100/90 rounded-2xl px-4 py-3 shadow-[0_2px_12px_rgba(99,102,241,0.04)] flex flex-wrap items-center justify-between gap-2.5">
                 <div className="flex items-center space-x-2">
+                  <div className="w-7 h-7 rounded-xl bg-sky-50 border border-sky-100 text-sky-600 flex items-center justify-center shrink-0">
+                    <ListTodo className="w-3.5 h-3.5" />
+                  </div>
                   <h3 className="text-xs font-bold text-slate-800">Open Leads by Phone</h3>
                   {searchedPhone && (
-                    <span className="text-[11px] font-mono text-slate-500 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md">
+                    <span className="text-[11px] font-mono font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200/80 px-2.5 py-0.5 rounded-full">
                       {searchedPhone}
                     </span>
                   )}
                 </div>
-                <form onSubmit={handleOpenPhoneSearch} className="flex items-center space-x-1.5">
+                <form onSubmit={handleOpenPhoneSearch} className="flex items-center space-x-2">
                   <div className="relative">
-                    <Phone className="w-3 h-3 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Phone className="w-3.5 h-3.5 text-indigo-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
                       value={openPhoneQuery}
                       onChange={(e) => setOpenPhoneQuery(e.target.value)}
                       placeholder="Customer phone"
-                      className="pl-7 pr-2.5 py-1.5 bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 rounded-lg text-xs font-mono w-44 focus:outline-hidden focus:ring-2 focus:ring-blue-100"
+                      className="pl-8 pr-3 py-1.5 bg-white border border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 rounded-xl text-xs font-mono text-slate-800 placeholder:text-slate-400 w-48 focus:outline-hidden focus:ring-2 focus:ring-indigo-100 transition-all"
                     />
                   </div>
                   <button
                     type="submit"
                     disabled={isLoadingOpenLeads}
-                    className="flex items-center space-x-1 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 px-3 py-1.5 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                    className="flex items-center space-x-1.5 text-xs font-semibold text-white soft-btn-primary px-3.5 py-1.5 rounded-xl transition-all cursor-pointer disabled:opacity-50"
                   >
                     <RefreshCw className={`w-3 h-3 ${isLoadingOpenLeads ? 'animate-spin' : ''}`} />
                     <span>{isLoadingOpenLeads ? 'Loading...' : 'Search'}</span>
@@ -1342,21 +1359,21 @@ export const FunnelFlowPage: React.FC = () => {
               </div>
 
               {!searchedPhone && !openLeadsError ? (
-                <div className="border border-slate-200 rounded-lg p-6 text-center text-xs text-slate-500">
+                <div className="bg-white border border-indigo-100/90 rounded-2xl p-6 text-center text-xs text-slate-500 shadow-[0_2px_12px_rgba(99,102,241,0.04)]">
                   Enter a customer phone number (at least 9 digits) to view open leads.
                 </div>
               ) : isLoadingOpenLeads ? (
-                <div className="border border-slate-200 rounded-lg p-6 text-center text-xs text-slate-500">
+                <div className="bg-white border border-indigo-100/90 rounded-2xl p-6 text-center text-xs text-slate-500 shadow-[0_2px_12px_rgba(99,102,241,0.04)]">
                   Loading...
                 </div>
               ) : openLeadsError ? (
-                <div className="text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3.5 py-2.5 flex items-center space-x-2">
+                <div className="text-xs text-rose-700 bg-rose-50 border border-rose-200/90 rounded-2xl px-4 py-3 flex items-center space-x-2">
                   <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
                   <span>{openLeadsError}</span>
                 </div>
               ) : openLeads.length === 0 ? (
-                <div className="border border-slate-200 rounded-lg p-6 text-center text-xs text-slate-500">
-                  No open leads found for <span className="font-mono font-semibold">{searchedPhone}</span>.
+                <div className="bg-white border border-indigo-100/90 rounded-2xl p-6 text-center text-xs text-slate-500 shadow-[0_2px_12px_rgba(99,102,241,0.04)]">
+                  No open leads found for <span className="font-mono font-semibold text-indigo-700">{searchedPhone}</span>.
                 </div>
               ) : (() => {
                 const hasStage = openLeads.some((l) => Boolean(l.stage?.trim() || l.outcome?.trim()));
@@ -1367,11 +1384,11 @@ export const FunnelFlowPage: React.FC = () => {
                 const hasUpdated = openLeads.some((l) => Boolean(l.updatedAt || l.createdAt));
 
                 return (
-                <div className="border border-slate-200 rounded-lg overflow-hidden">
+                <div className="bg-white border border-indigo-100/90 rounded-2xl shadow-[0_2px_12px_rgba(99,102,241,0.04)] overflow-hidden">
                   <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
-                        <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500">
+                        <tr className="bg-gradient-to-r from-indigo-50/60 via-slate-50/70 to-purple-50/40 border-b border-indigo-100/80 text-[11px] font-semibold text-indigo-900/60">
                           <th className="py-2.5 px-3.5 whitespace-nowrap">Reference / ID</th>
                           <th className="py-2.5 px-3.5 whitespace-nowrap">Contact</th>
                           {hasStage && <th className="py-2.5 px-3.5 whitespace-nowrap">Stage</th>}
@@ -1383,7 +1400,7 @@ export const FunnelFlowPage: React.FC = () => {
                           <th className="py-2.5 px-3.5 whitespace-nowrap text-right">Details</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100 bg-white">
+                      <tbody className="divide-y divide-indigo-50/90 bg-white">
                         {openLeads.map((lead) => {
                           const isSelected = drawerLeadId === lead.id;
                           return (
@@ -1391,12 +1408,12 @@ export const FunnelFlowPage: React.FC = () => {
                               key={lead.id}
                               onClick={() => openLeadDetailsDrawer(lead.id)}
                               className={`transition-colors cursor-pointer ${
-                                isSelected ? 'bg-blue-50/70' : 'hover:bg-slate-50'
+                                isSelected ? 'bg-indigo-50/60' : 'hover:bg-indigo-50/30'
                               }`}
                             >
                               <td className="py-2.5 px-3.5 whitespace-nowrap">
                                 <div className="flex items-center space-x-1.5">
-                                  <span className="font-mono font-bold text-blue-700">
+                                  <span className="font-mono font-bold text-indigo-600">
                                     {lead.referenceId || lead.id.slice(0, 8)}
                                   </span>
                                   <button
@@ -1405,7 +1422,7 @@ export const FunnelFlowPage: React.FC = () => {
                                       e.stopPropagation();
                                       handleCopy(lead.id, `ff-row-${lead.id}`);
                                     }}
-                                    className="p-0.5 text-slate-400 hover:text-blue-600 rounded transition-colors cursor-pointer"
+                                    className="p-0.5 text-slate-400 hover:text-indigo-600 rounded transition-colors cursor-pointer"
                                     title="Copy Lead ID"
                                   >
                                     {copiedKey === `ff-row-${lead.id}` ? (
@@ -1426,7 +1443,7 @@ export const FunnelFlowPage: React.FC = () => {
                                 <td className="py-2.5 px-3.5 whitespace-nowrap">
                                   {lead.stage || lead.outcome ? (
                                     <span
-                                      className={`inline-block font-semibold px-2 py-0.5 rounded border text-[11px] ${getStageBadgeClass(
+                                      className={`inline-block font-semibold px-2.5 py-0.5 rounded-full border text-[11px] ${getStageBadgeClass(
                                         lead.stage,
                                         lead.closed,
                                         lead.outcome
@@ -1450,7 +1467,7 @@ export const FunnelFlowPage: React.FC = () => {
                                 </td>
                               )}
                               {hasScore && (
-                                <td className="py-2.5 px-3.5 whitespace-nowrap font-mono font-semibold text-blue-700">
+                                <td className="py-2.5 px-3.5 whitespace-nowrap font-mono font-semibold text-indigo-600">
                                   {lead.score !== undefined ? lead.score : '—'}
                                 </td>
                               )}
@@ -1471,7 +1488,7 @@ export const FunnelFlowPage: React.FC = () => {
                                     e.stopPropagation();
                                     openLeadDetailsDrawer(lead.id);
                                   }}
-                                  className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:border-blue-300 hover:text-blue-700 text-slate-600 text-[11px] font-semibold transition-colors cursor-pointer"
+                                  className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-xl border border-indigo-200/80 bg-indigo-50/70 hover:bg-indigo-100 text-indigo-700 text-[11px] font-semibold transition-colors cursor-pointer"
                                 >
                                   <Eye className="w-3 h-3" />
                                   <span>View</span>
@@ -1492,20 +1509,20 @@ export const FunnelFlowPage: React.FC = () => {
             {drawerLeadId && (
               <div className="fixed inset-0 z-50 flex justify-end">
                 <div
-                  className="fixed inset-0 bg-slate-900/25 backdrop-blur-[1px]"
+                  className="fixed inset-0 bg-slate-900/30 backdrop-blur-[2px]"
                   onClick={() => setDrawerLeadId(null)}
                 />
-                <div className="relative w-full max-w-lg h-full bg-white shadow-2xl border-l border-slate-200 flex flex-col animate-fade-in">
-                  <div className="px-4 h-12 border-b border-slate-200 bg-slate-50/80 flex items-center justify-between shrink-0">
+                <div className="relative w-full max-w-lg h-full bg-white shadow-[0_20px_50px_rgba(79,70,229,0.16)] border-l border-indigo-100/90 flex flex-col animate-fade-in">
+                  <div className="px-4 py-3 border-b border-indigo-100/80 bg-gradient-to-r from-indigo-50/90 via-purple-50/35 to-fuchsia-50/55 flex items-center justify-between shrink-0">
                     <div className="flex items-center space-x-2 min-w-0">
                       <span className="text-xs font-bold text-slate-800 shrink-0">Lead Details</span>
-                      <span className="font-mono text-xs font-bold text-blue-700 truncate">
+                      <span className="font-mono text-xs font-bold text-indigo-600 bg-white/80 border border-indigo-100 px-2 py-0.5 rounded-full truncate">
                         {drawerResult?.data?.referenceId || drawerLeadId}
                       </span>
                       <button
                         type="button"
                         onClick={() => handleCopy(drawerLeadId, 'ff-drawer-id')}
-                        className="p-1 text-slate-400 hover:text-blue-600 rounded transition-colors cursor-pointer shrink-0"
+                        className="p-1 text-slate-400 hover:text-indigo-600 rounded-lg transition-colors cursor-pointer shrink-0"
                         title="Copy Lead ID"
                       >
                         {copiedKey === 'ff-drawer-id' ? (
@@ -1518,20 +1535,22 @@ export const FunnelFlowPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setDrawerLeadId(null)}
-                      className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 rounded-lg transition-colors cursor-pointer"
+                      className="w-8 h-8 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-100 text-slate-500 hover:text-indigo-700 flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
                       title="Close"
                     >
                       <X className="w-4 h-4" />
                     </button>
                   </div>
 
-                  <div className="flex-1 min-h-0 overflow-y-auto p-4">
+                  <div className="flex-1 min-h-0 overflow-y-auto p-4 bg-slate-50/40">
                     {isLoadingDrawer ? (
-                      <p className="text-xs text-slate-500">Loading...</p>
+                      <div className="bg-white border border-indigo-100/90 rounded-2xl p-6 text-center text-xs text-slate-500">
+                        Loading...
+                      </div>
                     ) : drawerResult?.success && drawerResult.data ? (
                       renderLeadDetails(drawerResult.data, true)
                     ) : (
-                      <div className="text-xs text-rose-600 font-medium flex items-center space-x-2 bg-rose-50 border border-rose-200 rounded-lg p-3">
+                      <div className="text-xs text-rose-700 font-medium flex items-center space-x-2 bg-rose-50 border border-rose-200/90 rounded-2xl p-3.5">
                         <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
                         <span>{drawerResult?.message || 'Unable to load lead details.'}</span>
                       </div>
@@ -1545,189 +1564,198 @@ export const FunnelFlowPage: React.FC = () => {
 
         {/* TAB 3: Track Lead (GET /by-id/{leadId} or GET /{referenceId}) */}
         {activeTab === 'lookup' && (
-          <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4">
+          <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3.5 bg-slate-50/40">
             <form
               onSubmit={handleLookupSubmit}
-              className="flex flex-col sm:flex-row sm:items-end gap-2.5 pb-4 border-b border-slate-100"
+              className="bg-white border border-indigo-100/90 rounded-2xl p-4 shadow-[0_2px_12px_rgba(99,102,241,0.04)] space-y-3"
             >
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                  Search By
-                </label>
-                <div className="relative">
-                  <select
-                    value={lookupMode}
-                    onChange={(e) => {
-                      const nextMode = e.target.value as 'id' | 'referenceId';
-                      const q = lookupQuery.trim().toLowerCase();
-                      const matched = openLeads.find(
-                        (l) =>
-                          l.id.toLowerCase() === q ||
-                          (l.referenceId && l.referenceId.toLowerCase() === q)
-                      );
-                      setLookupMode(nextMode);
-                      if (matched) {
-                        setLookupQuery(nextMode === 'id' ? matched.id : matched.referenceId || '');
-                      } else {
-                        setLookupQuery('');
-                      }
-                      if (lookupError) setLookupError(null);
-                    }}
-                    className="text-xs pl-3 pr-8 py-2 bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg text-slate-800 font-medium appearance-none cursor-pointer focus:outline-hidden h-[34px]"
-                  >
-                    <option value="id">FunnelFlow Lead ID</option>
-                    <option value="referenceId">Reference ID</option>
-                  </select>
-                  <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                </div>
+              <div className="flex items-center space-x-1.5 text-[10px] font-bold uppercase tracking-wider text-purple-600">
+                <Search className="w-3.5 h-3.5 text-purple-500 shrink-0" />
+                <span>Track Lead</span>
               </div>
 
-              <div className="flex-1 max-w-md" ref={leadDropdownRef}>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                  {lookupMode === 'id' ? 'Lead ID' : 'Reference ID'}{' '}
-                  <span className="text-rose-500">*</span>
-                </label>
-                {(() => {
-                  const selectableLeads =
-                    lookupMode === 'id'
-                      ? openLeads
-                      : openLeads.filter((l) => Boolean(l.referenceId));
-                  const q = lookupQuery.trim().toLowerCase();
-                  const isExactExisting = openLeads.some(
-                    (l) =>
-                      l.id.toLowerCase() === q ||
-                      (l.referenceId && l.referenceId.toLowerCase() === q)
-                  );
-                  const filteredLeads =
-                    !q || isExactExisting
-                      ? selectableLeads
-                      : selectableLeads.filter((l) => {
-                          return (
-                            l.id.toLowerCase().includes(q) ||
-                            (l.referenceId || '').toLowerCase().includes(q) ||
-                            (l.contactName || '').toLowerCase().includes(q) ||
-                            (l.stage || '').toLowerCase().includes(q)
-                          );
-                        });
-
-                  return (
-                    <div className="relative">
-                      <Tag className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        type="text"
-                        required
-                        value={lookupQuery}
-                        onFocus={() => selectableLeads.length > 0 && setIsLeadDropdownOpen(true)}
-                        onChange={(e) => {
-                          setLookupQuery(e.target.value);
-                          if (selectableLeads.length > 0) setIsLeadDropdownOpen(true);
-                          if (lookupError) setLookupError(null);
-                        }}
-                        placeholder={
-                          selectableLeads.length > 0
-                            ? lookupMode === 'id'
-                              ? 'Select or type Lead ID'
-                              : 'Select or type Reference ID'
-                            : lookupMode === 'id'
-                            ? 'Lead ID'
-                            : 'Reference ID'
+              <div className="flex flex-col sm:flex-row sm:items-end gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    Search By
+                  </label>
+                  <div className="relative">
+                    <select
+                      value={lookupMode}
+                      onChange={(e) => {
+                        const nextMode = e.target.value as 'id' | 'referenceId';
+                        const q = lookupQuery.trim().toLowerCase();
+                        const matched = openLeads.find(
+                          (l) =>
+                            l.id.toLowerCase() === q ||
+                            (l.referenceId && l.referenceId.toLowerCase() === q)
+                        );
+                        setLookupMode(nextMode);
+                        if (matched) {
+                          setLookupQuery(nextMode === 'id' ? matched.id : matched.referenceId || '');
+                        } else {
+                          setLookupQuery('');
                         }
-                        className={`w-full text-xs pl-9 ${selectableLeads.length > 0 ? 'pr-8' : 'pr-3'} py-2 bg-white border rounded-lg font-mono transition-all focus:outline-hidden ${
-                          lookupError
-                            ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
-                            : 'border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100'
-                        }`}
-                      />
-                      {selectableLeads.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setIsLeadDropdownOpen((v) => !v)}
-                          className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-600 cursor-pointer"
-                          title="Select from open leads"
-                        >
-                          <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isLeadDropdownOpen ? 'rotate-180' : ''}`} />
-                        </button>
-                      )}
+                        if (lookupError) setLookupError(null);
+                      }}
+                      className="text-xs pl-3 pr-8 py-2.5 bg-white border border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 rounded-xl text-slate-800 font-medium appearance-none cursor-pointer focus:outline-hidden transition-all"
+                    >
+                      <option value="id">FunnelFlow Lead ID</option>
+                      <option value="referenceId">Reference ID</option>
+                    </select>
+                    <ChevronDown className="w-3.5 h-3.5 text-indigo-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
+                </div>
 
-                      {isLeadDropdownOpen && filteredLeads.length > 0 && (
-                        <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg z-30 max-h-60 overflow-y-auto divide-y divide-slate-100">
-                          {filteredLeads.map((l) => {
-                            const targetVal = lookupMode === 'id' ? l.id : l.referenceId || l.id;
-                            const secondaryId =
-                              lookupMode === 'id'
-                                ? l.referenceId
-                                  ? `Ref: ${l.referenceId}`
-                                  : ''
-                                : `ID: ${l.id}`;
+                <div className="flex-1 max-w-md" ref={leadDropdownRef}>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    {lookupMode === 'id' ? 'Lead ID' : 'Reference ID'}{' '}
+                    <span className="text-rose-500">*</span>
+                  </label>
+                  {(() => {
+                    const selectableLeads =
+                      lookupMode === 'id'
+                        ? openLeads
+                        : openLeads.filter((l) => Boolean(l.referenceId));
+                    const q = lookupQuery.trim().toLowerCase();
+                    const isExactExisting = openLeads.some(
+                      (l) =>
+                        l.id.toLowerCase() === q ||
+                        (l.referenceId && l.referenceId.toLowerCase() === q)
+                    );
+                    const filteredLeads =
+                      !q || isExactExisting
+                        ? selectableLeads
+                        : selectableLeads.filter((l) => {
                             return (
-                              <button
-                                key={l.id}
-                                type="button"
-                                onClick={() => {
-                                  setLookupQuery(targetVal);
-                                  setIsLeadDropdownOpen(false);
-                                  fetchLeadDetails(targetVal, lookupMode);
-                                }}
-                                className="w-full text-left px-3 py-2 hover:bg-blue-50/70 transition-colors cursor-pointer flex items-center justify-between gap-2"
-                              >
-                                <div className="min-w-0">
-                                  <div className="font-mono font-bold text-blue-700 text-xs truncate">
-                                    {targetVal}
-                                  </div>
-                                  <div className="text-[10px] text-slate-500 truncate mt-0.5 font-mono">
-                                    {[secondaryId, l.contactName, l.pipeline || l.department]
-                                      .filter(Boolean)
-                                      .join(' • ')}
-                                  </div>
-                                </div>
-                                {(l.stage || l.outcome) && (
-                                  <span
-                                    className={`shrink-0 font-semibold px-1.5 py-0.5 rounded border text-[10px] ${getStageBadgeClass(
-                                      l.stage,
-                                      l.closed,
-                                      l.outcome
-                                    )}`}
-                                  >
-                                    {l.stage || l.outcome}
-                                  </span>
-                                )}
-                              </button>
+                              l.id.toLowerCase().includes(q) ||
+                              (l.referenceId || '').toLowerCase().includes(q) ||
+                              (l.contactName || '').toLowerCase().includes(q) ||
+                              (l.stage || '').toLowerCase().includes(q)
                             );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })()}
-              </div>
+                          });
 
-              <button
-                type="submit"
-                disabled={isFetchingLead}
-                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-lg text-xs font-semibold transition-all shadow-xs flex items-center justify-center space-x-1.5 cursor-pointer shrink-0 h-[34px]"
-              >
-                {isFetchingLead ? (
-                  <span>Loading...</span>
-                ) : (
-                  <>
-                    <Search className="w-3.5 h-3.5" />
-                    <span>Search</span>
-                  </>
-                )}
-              </button>
+                    return (
+                      <div className="relative">
+                        <Tag className="w-3.5 h-3.5 text-indigo-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type="text"
+                          required
+                          value={lookupQuery}
+                          onFocus={() => selectableLeads.length > 0 && setIsLeadDropdownOpen(true)}
+                          onChange={(e) => {
+                            setLookupQuery(e.target.value);
+                            if (selectableLeads.length > 0) setIsLeadDropdownOpen(true);
+                            if (lookupError) setLookupError(null);
+                          }}
+                          placeholder={
+                            selectableLeads.length > 0
+                              ? lookupMode === 'id'
+                                ? 'Select or type Lead ID'
+                                : 'Select or type Reference ID'
+                              : lookupMode === 'id'
+                              ? 'Lead ID'
+                              : 'Reference ID'
+                          }
+                          className={`w-full text-xs pl-9 ${selectableLeads.length > 0 ? 'pr-8' : 'pr-3'} py-2.5 bg-white border rounded-xl font-mono text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden ${
+                            lookupError
+                              ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
+                              : 'border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100'
+                          }`}
+                        />
+                        {selectableLeads.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setIsLeadDropdownOpen((v) => !v)}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-indigo-400 hover:text-indigo-600 cursor-pointer"
+                            title="Select from open leads"
+                          >
+                            <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isLeadDropdownOpen ? 'rotate-180' : ''}`} />
+                          </button>
+                        )}
+
+                        {isLeadDropdownOpen && filteredLeads.length > 0 && (
+                          <div className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-indigo-100/90 rounded-xl shadow-[0_12px_32px_rgba(79,70,229,0.14)] z-30 max-h-60 overflow-y-auto divide-y divide-indigo-50/80">
+                            {filteredLeads.map((l) => {
+                              const targetVal = lookupMode === 'id' ? l.id : l.referenceId || l.id;
+                              const secondaryId =
+                                lookupMode === 'id'
+                                  ? l.referenceId
+                                    ? `Ref: ${l.referenceId}`
+                                    : ''
+                                  : `ID: ${l.id}`;
+                              return (
+                                <button
+                                  key={l.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setLookupQuery(targetVal);
+                                    setIsLeadDropdownOpen(false);
+                                    fetchLeadDetails(targetVal, lookupMode);
+                                  }}
+                                  className="w-full text-left px-3.5 py-2.5 hover:bg-indigo-50/60 transition-colors cursor-pointer flex items-center justify-between gap-2"
+                                >
+                                  <div className="min-w-0">
+                                    <div className="font-mono font-bold text-indigo-600 text-xs truncate">
+                                      {targetVal}
+                                    </div>
+                                    <div className="text-[10px] text-slate-500 truncate mt-0.5 font-mono">
+                                      {[secondaryId, l.contactName, l.pipeline || l.department]
+                                        .filter(Boolean)
+                                        .join(' • ')}
+                                    </div>
+                                  </div>
+                                  {(l.stage || l.outcome) && (
+                                    <span
+                                      className={`shrink-0 font-semibold px-2 py-0.5 rounded-full border text-[10px] ${getStageBadgeClass(
+                                        l.stage,
+                                        l.closed,
+                                        l.outcome
+                                      )}`}
+                                    >
+                                      {l.stage || l.outcome}
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isFetchingLead}
+                  className="px-4 py-2.5 soft-btn-primary disabled:opacity-50 text-white rounded-xl text-xs font-semibold transition-all flex items-center justify-center space-x-1.5 cursor-pointer shrink-0"
+                >
+                  {isFetchingLead ? (
+                    <span>Loading...</span>
+                  ) : (
+                    <>
+                      <Search className="w-3.5 h-3.5" />
+                      <span>Search</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </form>
 
             {isFetchingLead ? (
-              <p className="text-xs text-slate-500">Loading...</p>
+              <div className="bg-white border border-indigo-100/90 rounded-2xl p-6 text-center text-xs text-slate-500 shadow-[0_2px_12px_rgba(99,102,241,0.04)]">
+                Loading...
+              </div>
             ) : leadResult ? (
               detailData ? (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between px-1">
                     <h3 className="text-xs font-bold text-slate-800">Lead Details</h3>
                     <button
                       type="button"
                       onClick={() => setLeadResult(null)}
-                      className="text-xs text-slate-400 hover:text-slate-700 px-2 py-0.5 rounded hover:bg-slate-100 transition-colors cursor-pointer"
+                      className="text-xs font-semibold text-slate-500 hover:text-indigo-700 px-2.5 py-1 rounded-xl hover:bg-indigo-50 transition-colors cursor-pointer"
                     >
                       Clear
                     </button>
@@ -1735,15 +1763,15 @@ export const FunnelFlowPage: React.FC = () => {
                   {renderLeadDetails(detailData, false)}
                 </div>
               ) : (
-                <div className="text-xs text-rose-600 font-medium flex items-center space-x-2 bg-rose-50 border border-rose-200 rounded-lg p-3">
+                <div className="text-xs text-rose-700 font-medium flex items-center space-x-2 bg-rose-50 border border-rose-200/90 rounded-2xl p-3.5">
                   <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
                   <span>{leadResult.message}</span>
                 </div>
               )
             ) : (
-              <p className="text-xs text-slate-400">
+              <div className="bg-white border border-indigo-100/90 rounded-2xl p-6 text-center text-xs text-slate-400 shadow-[0_2px_12px_rgba(99,102,241,0.04)]">
                 Search any open or closed lead by FunnelFlow Lead ID or Reference ID to view full details and stage history.
-              </p>
+              </div>
             )}
           </div>
         )}

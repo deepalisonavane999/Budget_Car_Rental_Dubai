@@ -36,6 +36,7 @@ import {
   RateTypeId,
   VehicleItem,
 } from '../../services/apiService';
+import { generateTimestampId } from '../../utils/idGenerator';
 
 const getRateTypeMeta = (id: number) =>
   RATE_TYPES_ENUM.find((r) => r.id === id) || RATE_TYPES_ENUM[0];
@@ -275,11 +276,9 @@ export const CreateBookingModal: React.FC = () => {
 
   // Booking Type & Background Auto-generated References
   const [bookingType] = useState<number>(3); // 3 = Corporate / Web Portal
-  const [bookingRefNo, setBookingRefNo] = useState<string>(
-    () => `REF-${Math.floor(100000 + Math.random() * 900000)}`
-  );
-  const [bookingConfirmationNumber, setBookingConfirmationNumber] = useState<string>(
-    () => `CONF-${Math.floor(100000 + Math.random() * 900000)}`
+  const [bookingRefNo, setBookingRefNo] = useState<string>(() => generateTimestampId('REF'));
+  const [bookingConfirmationNumber, setBookingConfirmationNumber] = useState<string>(() =>
+    generateTimestampId('CONF')
   );
   const [skipGatewayPayment] = useState<boolean>(true);
   const [notes, setNotes] = useState<string>('');
@@ -590,11 +589,11 @@ export const CreateBookingModal: React.FC = () => {
       setCreatedSummary(null);
       setPendingBookingNo('');
       setPendingConfirmationNo('');
-      setBookingRefNo(`REF-${Math.floor(100000 + Math.random() * 900000)}`);
+      setBookingRefNo(generateTimestampId('REF'));
       setBookingConfirmationNumber(
         isUpdateMode && (reservationQuote as any).bookingConfirmationNumber
           ? (reservationQuote as any).bookingConfirmationNumber
-          : `CONF-${Math.floor(100000 + Math.random() * 900000)}`
+          : generateTimestampId('CONF')
       );
       setIsConfirming(false);
       setIsCancelling(false);
@@ -1104,8 +1103,8 @@ export const CreateBookingModal: React.FC = () => {
     setTerminal('');
     setTariffStatusMsg(null);
     setScheduleStepError(null);
-    setBookingRefNo(`REF-${Math.floor(100000 + Math.random() * 900000)}`);
-    setBookingConfirmationNumber(`CONF-${Math.floor(100000 + Math.random() * 900000)}`);
+    setBookingRefNo(generateTimestampId('REF'));
+    setBookingConfirmationNumber(generateTimestampId('CONF'));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {

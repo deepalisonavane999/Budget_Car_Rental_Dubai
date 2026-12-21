@@ -27,17 +27,11 @@ import {
   CXPulseTicketSummary,
   CXPulseTicketDetails,
 } from '../services/apiService';
+import { generateTimestampId } from '../utils/idGenerator';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const generateExternalRef = (): string => {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  const rand = Math.random().toString(36).substring(2, 8).toUpperCase();
-  return `GEN-${y}${m}${d}-${rand}`;
-};
+const generateExternalRef = (): string => generateTimestampId('GEN');
 
 const sanitizeCustomerValue = (val?: string | null): string => {
   if (!val) return '';
@@ -373,28 +367,28 @@ export const CXPulsePage: React.FC = () => {
   const getPriorityBadgeClass = (p?: string) => {
     switch (p?.toLowerCase()) {
       case 'critical':
-        return 'bg-rose-50 text-rose-700 border-rose-200';
+        return 'bg-rose-50 text-rose-700 border-rose-200/90';
       case 'high':
-        return 'bg-orange-50 text-orange-700 border-orange-200';
+        return 'bg-orange-50 text-orange-700 border-orange-200/90';
       case 'medium':
-        return 'bg-amber-50 text-amber-700 border-amber-200';
+        return 'bg-amber-50 text-amber-700 border-amber-200/90';
       case 'low':
-        return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+        return 'bg-emerald-50 text-emerald-700 border-emerald-200/90';
       default:
-        return 'bg-slate-100 text-slate-700 border-slate-200';
+        return 'bg-slate-100 text-slate-700 border-slate-200/90';
     }
   };
 
   const getStatusBadgeClass = (status?: string) => {
     switch (status?.toLowerCase()) {
       case 'closed':
-        return 'bg-slate-100 text-slate-700 border-slate-200';
+        return 'bg-slate-100 text-slate-700 border-slate-200/90';
       case 'new':
-        return 'bg-blue-50 text-blue-700 border-blue-200';
+        return 'bg-indigo-50 text-indigo-700 border-indigo-200/90';
       case 'reopened':
-        return 'bg-amber-50 text-amber-700 border-amber-200';
+        return 'bg-amber-50 text-amber-700 border-amber-200/90';
       default:
-        return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+        return 'bg-emerald-50 text-emerald-700 border-emerald-200/90';
     }
   };
 
@@ -409,19 +403,19 @@ export const CXPulsePage: React.FC = () => {
   const detailData = statusResult?.success ? statusResult.data : undefined;
 
   const renderTicketDetailsTable = (data: CXPulseTicketDetails, compact = false) => (
-    <div className="border border-slate-200 rounded-lg overflow-hidden">
+    <div className="bg-white border border-indigo-100/90 rounded-2xl shadow-[0_2px_12px_rgba(99,102,241,0.04)] overflow-hidden">
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse text-xs">
-          <tbody className="divide-y divide-slate-100 bg-white">
+          <tbody className="divide-y divide-indigo-50/90 bg-white">
             {compact ? (
               <>
                 <tr>
-                  <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 w-36 whitespace-nowrap">
+                  <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 w-36 whitespace-nowrap">
                     Status
                   </th>
-                  <td className="py-2 px-3">
+                  <td className="py-2.5 px-3.5">
                     <span
-                      className={`inline-block font-semibold px-2 py-0.5 rounded border text-[11px] ${getStatusBadgeClass(
+                      className={`inline-block font-semibold px-2.5 py-0.5 rounded-full border text-[11px] ${getStatusBadgeClass(
                         data.status
                       )}`}
                     >
@@ -430,24 +424,24 @@ export const CXPulsePage: React.FC = () => {
                   </td>
                 </tr>
                 <tr>
-                  <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                  <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                     Subject
                   </th>
-                  <td className="py-2 px-3 font-semibold text-slate-800">{data.subject || '—'}</td>
+                  <td className="py-2.5 px-3.5 font-semibold text-slate-800">{data.subject || '—'}</td>
                 </tr>
                 <tr>
-                  <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                  <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                     Type
                   </th>
-                  <td className="py-2 px-3 text-slate-800">{data.type || '—'}</td>
+                  <td className="py-2.5 px-3.5 text-slate-800">{data.type || '—'}</td>
                 </tr>
                 <tr>
-                  <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                  <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                     Priority
                   </th>
-                  <td className="py-2 px-3">
+                  <td className="py-2.5 px-3.5">
                     <span
-                      className={`inline-block font-semibold px-2 py-0.5 rounded border text-[11px] capitalize ${getPriorityBadgeClass(
+                      className={`inline-block font-semibold px-2.5 py-0.5 rounded-full border text-[11px] capitalize ${getPriorityBadgeClass(
                         data.priority
                       )}`}
                     >
@@ -456,42 +450,42 @@ export const CXPulsePage: React.FC = () => {
                   </td>
                 </tr>
                 <tr>
-                  <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                  <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                     Department
                   </th>
-                  <td className="py-2 px-3 text-slate-800">{data.department || '—'}</td>
+                  <td className="py-2.5 px-3.5 text-slate-800">{data.department || '—'}</td>
                 </tr>
                 {data.category && (
                   <tr>
-                    <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                       Category
                     </th>
-                    <td className="py-2 px-3 text-slate-800">{data.category}</td>
+                    <td className="py-2.5 px-3.5 text-slate-800">{data.category}</td>
                   </tr>
                 )}
                 {data.direction && (
                   <tr>
-                    <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                       Direction
                     </th>
-                    <td className="py-2 px-3 text-slate-800">{data.direction}</td>
+                    <td className="py-2.5 px-3.5 text-slate-800">{data.direction}</td>
                   </tr>
                 )}
                 {data.escalationLevel !== undefined && (
                   <tr>
-                    <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                       Escalation Level
                     </th>
-                    <td className="py-2 px-3 font-semibold text-amber-700">
+                    <td className="py-2.5 px-3.5 font-semibold text-amber-700">
                       Level {data.escalationLevel}
                     </td>
                   </tr>
                 )}
                 <tr>
-                  <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                  <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                     SLA
                   </th>
-                  <td className="py-2 px-3">
+                  <td className="py-2.5 px-3.5">
                     <span
                       className={`font-semibold ${
                         data.slaBreached === undefined
@@ -516,26 +510,26 @@ export const CXPulsePage: React.FC = () => {
                 </tr>
                 {data.source && (
                   <tr>
-                    <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                       Source
                     </th>
-                    <td className="py-2 px-3 text-slate-800">{data.source}</td>
+                    <td className="py-2.5 px-3.5 text-slate-800">{data.source}</td>
                   </tr>
                 )}
                 {data.externalRef && (
                   <tr>
-                    <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                       External Ref
                     </th>
-                    <td className="py-2 px-3 font-mono text-slate-800">{data.externalRef}</td>
+                    <td className="py-2.5 px-3.5 font-mono text-slate-800">{data.externalRef}</td>
                   </tr>
                 )}
                 {(data.customerName || data.customerPhone || data.customerEmail) && (
                   <tr>
-                    <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 align-top whitespace-nowrap">
+                    <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 align-top whitespace-nowrap">
                       Customer
                     </th>
-                    <td className="py-2 px-3 text-slate-800 space-y-0.5">
+                    <td className="py-2.5 px-3.5 text-slate-800 space-y-0.5">
                       {data.customerName && <div className="font-medium">{data.customerName}</div>}
                       {data.customerPhone && (
                         <div className="font-mono text-slate-600">{data.customerPhone}</div>
@@ -547,45 +541,45 @@ export const CXPulsePage: React.FC = () => {
                   </tr>
                 )}
                 <tr>
-                  <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                  <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                     Created
                   </th>
-                  <td className="py-2 px-3 text-slate-700">{formatDateTime(data.createdAt)}</td>
+                  <td className="py-2.5 px-3.5 text-slate-700">{formatDateTime(data.createdAt)}</td>
                 </tr>
                 {data.closedAt && (
                   <tr>
-                    <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                       Closed
                     </th>
-                    <td className="py-2 px-3 text-slate-700">{formatDateTime(data.closedAt)}</td>
+                    <td className="py-2.5 px-3.5 text-slate-700">{formatDateTime(data.closedAt)}</td>
                   </tr>
                 )}
                 {data.description && (
                   <tr>
-                    <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 align-top whitespace-nowrap">
+                    <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 align-top whitespace-nowrap">
                       Description
                     </th>
-                    <td className="py-2 px-3 text-slate-700 whitespace-pre-wrap leading-relaxed">
+                    <td className="py-2.5 px-3.5 text-slate-700 whitespace-pre-wrap leading-relaxed">
                       {data.description}
                     </td>
                   </tr>
                 )}
                 {data.resolution && (
                   <tr>
-                    <th className="py-2 px-3 bg-emerald-50/70 font-semibold text-emerald-700 align-top whitespace-nowrap">
+                    <th className="py-2.5 px-3.5 bg-emerald-50/70 font-semibold text-emerald-700 align-top whitespace-nowrap">
                       Resolution
                     </th>
-                    <td className="py-2 px-3 bg-emerald-50/30 text-emerald-900 whitespace-pre-wrap leading-relaxed">
+                    <td className="py-2.5 px-3.5 bg-emerald-50/30 text-emerald-900 whitespace-pre-wrap leading-relaxed">
                       {data.resolution}
                     </td>
                   </tr>
                 )}
                 {data.satisfactionRating !== undefined && (
                   <tr>
-                    <th className="py-2 px-3 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                       Satisfaction
                     </th>
-                    <td className="py-2 px-3 text-slate-800">
+                    <td className="py-2.5 px-3.5 text-slate-800">
                       <span className="inline-flex items-center space-x-1 font-semibold">
                         <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
                         <span>{data.satisfactionRating}/5</span>
@@ -600,18 +594,18 @@ export const CXPulsePage: React.FC = () => {
             ) : (
               <>
                 <tr>
-                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 w-36 whitespace-nowrap">
+                  <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 w-36 whitespace-nowrap">
                     Ticket Number
                   </th>
                   <td className="py-2.5 px-3.5">
                     <div className="flex items-center space-x-1.5">
-                      <span className="font-mono font-bold text-blue-700">
+                      <span className="font-mono font-bold text-indigo-600">
                         {data.ticketNumber || lookupTicketId}
                       </span>
                       <button
                         type="button"
                         onClick={() => handleCopy(data.ticketNumber || lookupTicketId, 'cxp-detail-ticket')}
-                        className="p-0.5 text-slate-400 hover:text-blue-600 rounded transition-colors cursor-pointer"
+                        className="p-0.5 text-slate-400 hover:text-indigo-600 rounded transition-colors cursor-pointer"
                         title="Copy ticket number"
                       >
                         {copiedKey === 'cxp-detail-ticket' ? (
@@ -622,12 +616,12 @@ export const CXPulsePage: React.FC = () => {
                       </button>
                     </div>
                   </td>
-                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 w-36 whitespace-nowrap">
+                  <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 w-36 whitespace-nowrap">
                     Status
                   </th>
                   <td className="py-2.5 px-3.5">
                     <span
-                      className={`inline-block font-semibold px-2 py-0.5 rounded border text-[11px] ${getStatusBadgeClass(
+                      className={`inline-block font-semibold px-2.5 py-0.5 rounded-full border text-[11px] ${getStatusBadgeClass(
                         data.status
                       )}`}
                     >
@@ -638,7 +632,7 @@ export const CXPulsePage: React.FC = () => {
 
                 {data.subject && (
                   <tr>
-                    <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                       Subject
                     </th>
                     <td className="py-2.5 px-3.5 font-semibold text-slate-800" colSpan={3}>
@@ -648,16 +642,16 @@ export const CXPulsePage: React.FC = () => {
                 )}
 
                 <tr>
-                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                  <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                     Type
                   </th>
                   <td className="py-2.5 px-3.5 text-slate-800">{data.type || '—'}</td>
-                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                  <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                     Priority
                   </th>
                   <td className="py-2.5 px-3.5">
                     <span
-                      className={`inline-block font-semibold px-2 py-0.5 rounded border text-[11px] capitalize ${getPriorityBadgeClass(
+                      className={`inline-block font-semibold px-2.5 py-0.5 rounded-full border text-[11px] capitalize ${getPriorityBadgeClass(
                         data.priority
                       )}`}
                     >
@@ -667,11 +661,11 @@ export const CXPulsePage: React.FC = () => {
                 </tr>
 
                 <tr>
-                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                  <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                     Department
                   </th>
                   <td className="py-2.5 px-3.5 text-slate-800">{data.department || '—'}</td>
-                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                  <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                     Category
                   </th>
                   <td className="py-2.5 px-3.5 text-slate-800">{data.category || '—'}</td>
@@ -679,11 +673,11 @@ export const CXPulsePage: React.FC = () => {
 
                 {(data.direction || data.escalationLevel !== undefined) && (
                   <tr>
-                    <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                       Direction
                     </th>
                     <td className="py-2.5 px-3.5 text-slate-800">{data.direction || '—'}</td>
-                    <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                       Escalation Level
                     </th>
                     <td className="py-2.5 px-3.5 font-semibold text-amber-700">
@@ -693,7 +687,7 @@ export const CXPulsePage: React.FC = () => {
                 )}
 
                 <tr>
-                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                  <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                     SLA Status
                   </th>
                   <td className="py-2.5 px-3.5">
@@ -713,7 +707,7 @@ export const CXPulsePage: React.FC = () => {
                         : 'On Target'}
                     </span>
                   </td>
-                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                  <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                     SLA Due
                   </th>
                   <td className="py-2.5 px-3.5 text-slate-800">{formatDateTime(data.slaDueAt)}</td>
@@ -721,11 +715,11 @@ export const CXPulsePage: React.FC = () => {
 
                 {(data.source || data.externalRef) && (
                   <tr>
-                    <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                       Source
                     </th>
                     <td className="py-2.5 px-3.5 text-slate-800">{data.source || '—'}</td>
-                    <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                       External Ref
                     </th>
                     <td className="py-2.5 px-3.5 font-mono text-slate-800">
@@ -736,13 +730,13 @@ export const CXPulsePage: React.FC = () => {
 
                 {(data.customerName || data.customerPhone || data.customerEmail) && (
                   <tr>
-                    <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                       Customer
                     </th>
                     <td className="py-2.5 px-3.5 text-slate-800">
                       {[data.customerName, data.customerPhone].filter(Boolean).join(' • ') || '—'}
                     </td>
-                    <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                       Customer Email
                     </th>
                     <td className="py-2.5 px-3.5 text-slate-800">{data.customerEmail || '—'}</td>
@@ -750,11 +744,11 @@ export const CXPulsePage: React.FC = () => {
                 )}
 
                 <tr>
-                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                  <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                     Created
                   </th>
                   <td className="py-2.5 px-3.5 text-slate-700">{formatDateTime(data.createdAt)}</td>
-                  <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                  <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                     Closed
                   </th>
                   <td className="py-2.5 px-3.5 text-slate-700">{formatDateTime(data.closedAt)}</td>
@@ -762,7 +756,7 @@ export const CXPulsePage: React.FC = () => {
 
                 {data.description && (
                   <tr>
-                    <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 align-top whitespace-nowrap">
+                    <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 align-top whitespace-nowrap">
                       Description
                     </th>
                     <td
@@ -790,7 +784,7 @@ export const CXPulsePage: React.FC = () => {
 
                 {data.satisfactionRating !== undefined && (
                   <tr>
-                    <th className="py-2.5 px-3.5 bg-slate-50 font-semibold text-slate-500 whitespace-nowrap">
+                    <th className="py-2.5 px-3.5 bg-indigo-50/35 font-semibold text-slate-600 whitespace-nowrap">
                       Satisfaction
                     </th>
                     <td className="py-2.5 px-3.5 text-slate-800" colSpan={3}>
@@ -813,190 +807,205 @@ export const CXPulsePage: React.FC = () => {
   );
 
   return (
-    <div className="flex-1 w-full h-full bg-transparent p-2 flex flex-col overflow-hidden select-text">
-      <div className="flex-1 min-h-0 soft-glass-card rounded-2xl flex flex-col overflow-hidden animate-fade-in">
-        {/* Top Tab Header Bar */}
-        <div className="px-4 h-12 border-b border-indigo-50 bg-indigo-50/30 flex items-center justify-between gap-2 shrink-0">
-          <div className="inline-flex bg-indigo-100/60 border border-indigo-100/80 p-0.5 rounded-xl space-x-0.5">
-            <button
-              type="button"
-              onClick={() => setActiveTab('create')}
-              className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                activeTab === 'create'
-                  ? 'bg-white text-indigo-700 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <UserPlus className="w-3.5 h-3.5" />
-              <span>Raise Ticket</span>
-            </button>
+    <div className="flex-1 w-full h-full bg-transparent p-2 flex flex-col space-y-2 overflow-hidden select-text animate-fade-in">
+      {/* Floating Sub-Navigation Bar (matches Operations) */}
+      <div className="flex items-center justify-between gap-2 soft-glass-card p-1 rounded-2xl text-[11px] font-semibold shrink-0">
+        <div className="flex items-center space-x-1">
+          <button
+            type="button"
+            onClick={() => setActiveTab('create')}
+            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-all cursor-pointer ${
+              activeTab === 'create'
+                ? 'bg-indigo-50/90 text-indigo-700 font-bold border border-indigo-200/80 shadow-2xs'
+                : 'text-slate-600 border border-transparent hover:text-slate-900 hover:bg-indigo-50/40'
+            }`}
+          >
+            <UserPlus className="w-3.5 h-3.5" />
+            <span>Raise Ticket</span>
+          </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveTab('open')}
-              className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                activeTab === 'open'
-                  ? 'bg-white text-indigo-700 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <ListTodo className="w-3.5 h-3.5" />
-              <span>Open Tickets</span>
-              {searchedPhone && (
-                <span className="ml-0.5 px-1.5 py-0.2 bg-indigo-100 text-indigo-700 rounded-full text-[10px] font-bold">
-                  {openTickets.length}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('lookup')}
-              className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                activeTab === 'lookup'
-                  ? 'bg-white text-indigo-700 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Search className="w-3.5 h-3.5" />
-              <span>Track Ticket</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('portal')}
-              className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                activeTab === 'portal'
-                  ? 'bg-white text-indigo-700 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Globe className="w-3.5 h-3.5" />
-              <span>CXPulse Portal</span>
-            </button>
-          </div>
-
-          <div className="flex items-center space-x-2 shrink-0">
-            {activeTab === 'portal' && (
-              <span className="inline-flex items-center space-x-1.5 text-[11px] font-medium text-slate-500">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                <span>Live</span>
+          <button
+            type="button"
+            onClick={() => setActiveTab('open')}
+            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-all cursor-pointer ${
+              activeTab === 'open'
+                ? 'bg-indigo-50/90 text-indigo-700 font-bold border border-indigo-200/80 shadow-2xs'
+                : 'text-slate-600 border border-transparent hover:text-slate-900 hover:bg-indigo-50/40'
+            }`}
+          >
+            <ListTodo className="w-3.5 h-3.5" />
+            <span>Open Tickets</span>
+            {searchedPhone && (
+              <span className="ml-0.5 px-1.5 py-0.2 bg-indigo-100 text-indigo-700 rounded-full text-[10px] font-bold">
+                {openTickets.length}
               </span>
             )}
-          </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('lookup')}
+            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-all cursor-pointer ${
+              activeTab === 'lookup'
+                ? 'bg-indigo-50/90 text-indigo-700 font-bold border border-indigo-200/80 shadow-2xs'
+                : 'text-slate-600 border border-transparent hover:text-slate-900 hover:bg-indigo-50/40'
+            }`}
+          >
+            <Search className="w-3.5 h-3.5" />
+            <span>Track Ticket</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('portal')}
+            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-all cursor-pointer ${
+              activeTab === 'portal'
+                ? 'bg-indigo-50/90 text-indigo-700 font-bold border border-indigo-200/80 shadow-2xs'
+                : 'text-slate-600 border border-transparent hover:text-slate-900 hover:bg-indigo-50/40'
+            }`}
+          >
+            <Globe className="w-3.5 h-3.5" />
+            <span>CXPulse Portal</span>
+          </button>
         </div>
+
+        <div className="flex items-center space-x-2 pr-2 shrink-0">
+          {activeTab === 'portal' && (
+            <span className="inline-flex items-center space-x-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 rounded-full">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              <span>Live</span>
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Main Content Card */}
+      <div className="flex-1 min-h-0 soft-glass-card rounded-2xl flex flex-col overflow-hidden">
 
         {/* TAB 1: Raise a Ticket (POST /api/integration/v1/tickets) */}
         {activeTab === 'create' && (
           <form onSubmit={handleCreateSubmit} noValidate className="flex-1 min-h-0 flex flex-col">
-            <div className="flex-1 min-h-0 overflow-y-auto p-5 flex flex-col space-y-4">
-              {/* Subject */}
-              <div className="shrink-0">
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-[11px] font-semibold text-slate-700">
-                    Subject <span className="text-rose-500">*</span>
-                  </label>
-                  {subject.length > 0 && (
-                    <span className="text-[10px] text-slate-400">{subject.length}/255</span>
-                  )}
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3.5 bg-slate-50/40">
+              {/* Section 1: Ticket Details */}
+              <div className="bg-white border border-indigo-100/90 rounded-2xl p-4 shadow-[0_2px_12px_rgba(99,102,241,0.04)] space-y-3.5">
+                <div className="flex items-center space-x-1.5 text-[10px] font-bold uppercase tracking-wider text-indigo-600">
+                  <Tag className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                  <span>Ticket Details</span>
                 </div>
-                <div className="relative">
-                  <Tag className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="text"
-                    required
-                    maxLength={255}
-                    value={subject}
-                    onChange={(e) => {
-                      setSubject(e.target.value);
-                      if (formErrors.subject) setFormErrors((p) => ({ ...p, subject: '' }));
-                    }}
-                    placeholder="Subject"
-                    className={`w-full text-xs pl-9 pr-3 py-2.5 bg-white border rounded-lg transition-all focus:outline-hidden ${
-                      formErrors.subject
-                        ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
-                        : 'border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100'
-                    }`}
-                  />
-                </div>
-                {formErrors.subject && (
-                  <p className="text-[11px] text-rose-600 mt-1">{formErrors.subject}</p>
-                )}
-              </div>
 
-              {/* Type + Priority Dropdowns */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 shrink-0">
+                {/* Subject */}
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    Type
-                  </label>
-                  <div className="relative">
-                    <select
-                      value={type}
-                      onChange={(e) => setType(e.target.value as CXPulseTicketType)}
-                      className="w-full text-xs pl-3 pr-9 py-2.5 bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg text-slate-800 font-medium transition-all appearance-none cursor-pointer focus:outline-hidden"
-                    >
-                      {typeOptions.map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-[11px] font-semibold text-slate-700">
+                      Subject <span className="text-rose-500">*</span>
+                    </label>
+                    {subject.length > 0 && (
+                      <span className="text-[10px] font-medium text-indigo-500 bg-indigo-50 px-1.5 py-0.5 rounded-full">
+                        {subject.length}/255
+                      </span>
+                    )}
                   </div>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    Priority
-                  </label>
                   <div className="relative">
-                    <span
-                      className={`w-2 h-2 rounded-full absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${selectedPriorityDot}`}
+                    <Tag className="w-3.5 h-3.5 text-indigo-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      required
+                      maxLength={255}
+                      value={subject}
+                      onChange={(e) => {
+                        setSubject(e.target.value);
+                        if (formErrors.subject) setFormErrors((p) => ({ ...p, subject: '' }));
+                      }}
+                      placeholder="Subject"
+                      className={`w-full text-xs pl-9 pr-3 py-2.5 bg-white border rounded-xl text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden ${
+                        formErrors.subject
+                          ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
+                          : 'border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100'
+                      }`}
                     />
-                    <select
-                      value={priority}
-                      onChange={(e) => setPriority(e.target.value as CXPulseTicketPriority)}
-                      className="w-full text-xs pl-7 pr-9 py-2.5 bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg text-slate-800 font-medium transition-all appearance-none cursor-pointer focus:outline-hidden"
-                    >
-                      {priorityOptions.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
+                  {formErrors.subject && (
+                    <p className="text-[11px] text-rose-600 mt-1">{formErrors.subject}</p>
+                  )}
+                </div>
+
+                {/* Type + Priority Dropdowns */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Type
+                    </label>
+                    <div className="relative">
+                      <select
+                        value={type}
+                        onChange={(e) => setType(e.target.value as CXPulseTicketType)}
+                        className="w-full text-xs pl-3.5 pr-9 py-2.5 bg-white border border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 rounded-xl text-slate-800 font-medium transition-all appearance-none cursor-pointer focus:outline-hidden"
+                      >
+                        {typeOptions.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown className="w-4 h-4 text-indigo-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Priority
+                    </label>
+                    <div className="relative">
+                      <span
+                        className={`w-2 h-2 rounded-full absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none ${selectedPriorityDot}`}
+                      />
+                      <select
+                        value={priority}
+                        onChange={(e) => setPriority(e.target.value as CXPulseTicketPriority)}
+                        className="w-full text-xs pl-8 pr-9 py-2.5 bg-white border border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 rounded-xl text-slate-800 font-medium transition-all appearance-none cursor-pointer focus:outline-hidden"
+                      >
+                        {priorityOptions.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown className="w-4 h-4 text-indigo-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    </div>
                   </div>
                 </div>
               </div>
 
-              {/* Description */}
-              <div className="flex-1 flex flex-col min-h-[160px]">
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-[11px] font-semibold text-slate-700">Description</label>
+              {/* Section 2: Description */}
+              <div className="bg-white border border-indigo-100/90 rounded-2xl p-4 shadow-[0_2px_12px_rgba(99,102,241,0.04)] space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center space-x-1.5 text-[10px] font-bold uppercase tracking-wider text-sky-600">
+                    <FileText className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                    <span>Description</span>
+                  </div>
                   {description.length > 0 && (
-                    <span className="text-[10px] text-slate-400">{description.length}/2000</span>
+                    <span className="text-[10px] font-medium text-sky-600 bg-sky-50 px-1.5 py-0.5 rounded-full">
+                      {description.length}/2000
+                    </span>
                   )}
                 </div>
-                <div className="relative flex-1 flex flex-col">
-                  <FileText className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-3 pointer-events-none" />
-                  <textarea
-                    maxLength={2000}
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    placeholder="Description"
-                    className="w-full flex-1 min-h-[140px] text-xs pl-9 pr-3 py-2.5 bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg transition-all focus:outline-hidden resize-none leading-relaxed"
-                  />
-                </div>
+                <textarea
+                  rows={7}
+                  maxLength={2000}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Description"
+                  className="w-full min-h-[160px] text-xs px-3.5 py-2.5 bg-white border border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 rounded-xl text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden resize-y leading-relaxed"
+                />
               </div>
 
               {/* Result Banner */}
               {createResult && (
                 <div
-                  className={`flex items-center justify-between gap-2 text-xs font-medium px-3.5 py-2.5 rounded-lg shrink-0 ${
+                  className={`flex items-center justify-between gap-2 text-xs font-medium px-4 py-3 rounded-2xl shadow-2xs shrink-0 ${
                     createResult.success
-                      ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                      : 'bg-rose-50 text-rose-700 border border-rose-200'
+                      ? 'bg-emerald-50 text-emerald-800 border border-emerald-200/90'
+                      : 'bg-rose-50 text-rose-700 border border-rose-200/90'
                   }`}
                 >
                   <div className="flex items-center space-x-2 min-w-0">
@@ -1015,14 +1024,14 @@ export const CXPulsePage: React.FC = () => {
                           setActiveTab('lookup');
                           fetchTicketDetails(createResult.ticketNumber!);
                         }}
-                        className="px-2.5 py-1 rounded-md bg-white hover:bg-emerald-100 text-emerald-700 border border-emerald-300 text-xs font-semibold transition-all cursor-pointer"
+                        className="px-3 py-1 rounded-xl bg-white hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-semibold transition-all cursor-pointer"
                       >
                         View Details
                       </button>
                       <button
                         type="button"
                         onClick={() => handleCopy(createResult.ticketNumber!, 'cxp-created-ticket')}
-                        className="p-1.5 rounded-md bg-white hover:bg-emerald-100 text-emerald-700 border border-emerald-300 transition-all cursor-pointer"
+                        className="p-1.5 rounded-xl bg-white hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition-all cursor-pointer"
                         title="Copy ticket number"
                       >
                         {copiedKey === 'cxp-created-ticket' ? (
@@ -1038,13 +1047,13 @@ export const CXPulsePage: React.FC = () => {
             </div>
 
             {/* Footer */}
-            <div className="px-5 py-3 border-t border-indigo-50 bg-indigo-50/25 flex items-center justify-between shrink-0">
+            <div className="px-5 py-3 border-t border-indigo-100/80 bg-gradient-to-r from-white via-indigo-50/20 to-purple-50/25 flex items-center justify-between shrink-0">
               <div>
                 {isDirty && (
                   <button
                     type="button"
                     onClick={handleResetForm}
-                    className="flex items-center space-x-1.5 text-xs font-medium text-slate-500 hover:text-indigo-700 px-3 py-1.5 rounded-xl hover:bg-indigo-50 transition-colors cursor-pointer"
+                    className="flex items-center space-x-1.5 text-xs font-semibold text-slate-600 hover:text-indigo-700 px-3 py-1.5 rounded-xl border border-slate-200/80 bg-white hover:border-indigo-200 hover:bg-indigo-50/50 transition-colors cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>Reset</span>
@@ -1072,32 +1081,35 @@ export const CXPulsePage: React.FC = () => {
 
         {/* TAB 2: Open Tickets by Customer Phone (GET /api/integration/v1/tickets?customerPhone=...) */}
         {activeTab === 'open' && (
-          <div className="flex-1 min-h-0 flex flex-col overflow-hidden relative">
-            <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+          <div className="flex-1 min-h-0 flex flex-col overflow-hidden relative bg-slate-50/40">
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3.5">
+              <div className="bg-white border border-indigo-100/90 rounded-2xl px-4 py-3 shadow-[0_2px_12px_rgba(99,102,241,0.04)] flex flex-wrap items-center justify-between gap-2.5">
                 <div className="flex items-center space-x-2">
+                  <div className="w-7 h-7 rounded-xl bg-sky-50 border border-sky-100 text-sky-600 flex items-center justify-center shrink-0">
+                    <ListTodo className="w-3.5 h-3.5" />
+                  </div>
                   <h3 className="text-xs font-bold text-slate-800">Customer Open Tickets</h3>
                   {searchedPhone && (
-                    <span className="text-[11px] font-mono text-slate-500 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md">
+                    <span className="text-[11px] font-mono font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200/80 px-2.5 py-0.5 rounded-full">
                       {searchedPhone}
                     </span>
                   )}
                 </div>
-                <form onSubmit={handleOpenPhoneSearch} className="flex items-center space-x-1.5">
+                <form onSubmit={handleOpenPhoneSearch} className="flex items-center space-x-2">
                   <div className="relative">
-                    <Phone className="w-3 h-3 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Phone className="w-3.5 h-3.5 text-indigo-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
                       value={openPhoneQuery}
                       onChange={(e) => setOpenPhoneQuery(e.target.value)}
                       placeholder="Customer phone"
-                      className="pl-7 pr-2.5 py-1.5 bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 rounded-lg text-xs font-mono w-44 focus:outline-hidden focus:ring-2 focus:ring-blue-100"
+                      className="pl-8 pr-3 py-1.5 bg-white border border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 rounded-xl text-xs font-mono text-slate-800 placeholder:text-slate-400 w-48 focus:outline-hidden focus:ring-2 focus:ring-indigo-100 transition-all"
                     />
                   </div>
                   <button
                     type="submit"
                     disabled={isLoadingOpenTickets}
-                    className="flex items-center space-x-1 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 px-3 py-1.5 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                    className="flex items-center space-x-1.5 text-xs font-semibold text-white soft-btn-primary px-3.5 py-1.5 rounded-xl transition-all cursor-pointer disabled:opacity-50"
                   >
                     <RefreshCw className={`w-3 h-3 ${isLoadingOpenTickets ? 'animate-spin' : ''}`} />
                     <span>{isLoadingOpenTickets ? 'Loading...' : 'Search'}</span>
@@ -1106,28 +1118,28 @@ export const CXPulsePage: React.FC = () => {
               </div>
 
               {!searchedPhone && !openTicketsError ? (
-                <div className="border border-slate-200 rounded-lg p-6 text-center text-xs text-slate-500">
+                <div className="bg-white border border-indigo-100/90 rounded-2xl p-6 text-center text-xs text-slate-500 shadow-[0_2px_12px_rgba(99,102,241,0.04)]">
                   Enter a customer phone number (at least 7 digits) to view open tickets.
                 </div>
               ) : isLoadingOpenTickets ? (
-                <div className="border border-slate-200 rounded-lg p-6 text-center text-xs text-slate-500">
+                <div className="bg-white border border-indigo-100/90 rounded-2xl p-6 text-center text-xs text-slate-500 shadow-[0_2px_12px_rgba(99,102,241,0.04)]">
                   Loading...
                 </div>
               ) : openTicketsError ? (
-                <div className="text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3.5 py-2.5 flex items-center space-x-2">
+                <div className="text-xs text-rose-700 bg-rose-50 border border-rose-200/90 rounded-2xl px-4 py-3 flex items-center space-x-2">
                   <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
                   <span>{openTicketsError}</span>
                 </div>
               ) : openTickets.length === 0 ? (
-                <div className="border border-slate-200 rounded-lg p-6 text-center text-xs text-slate-500">
-                  No open tickets found for <span className="font-mono font-semibold">{searchedPhone}</span>.
+                <div className="bg-white border border-indigo-100/90 rounded-2xl p-6 text-center text-xs text-slate-500 shadow-[0_2px_12px_rgba(99,102,241,0.04)]">
+                  No open tickets found for <span className="font-mono font-semibold text-indigo-700">{searchedPhone}</span>.
                 </div>
               ) : (
-                <div className="border border-slate-200 rounded-lg overflow-hidden">
+                <div className="bg-white border border-indigo-100/90 rounded-2xl shadow-[0_2px_12px_rgba(99,102,241,0.04)] overflow-hidden">
                   <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
-                        <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500">
+                        <tr className="bg-gradient-to-r from-indigo-50/60 via-slate-50/70 to-purple-50/40 border-b border-indigo-100/80 text-[11px] font-semibold text-indigo-900/60">
                           <th className="py-2.5 px-3.5 whitespace-nowrap">Ticket No.</th>
                           <th className="py-2.5 px-3.5">Subject</th>
                           <th className="py-2.5 px-3.5 whitespace-nowrap">Type</th>
@@ -1139,7 +1151,7 @@ export const CXPulsePage: React.FC = () => {
                           <th className="py-2.5 px-3.5 whitespace-nowrap text-right">Details</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100 bg-white">
+                      <tbody className="divide-y divide-indigo-50/90 bg-white">
                         {openTickets.map((t) => {
                           const isSelected = drawerTicketNo === t.ticketNumber;
                           return (
@@ -1147,12 +1159,12 @@ export const CXPulsePage: React.FC = () => {
                               key={t.ticketNumber}
                               onClick={() => openTicketDetailsDrawer(t.ticketNumber)}
                               className={`transition-colors cursor-pointer ${
-                                isSelected ? 'bg-blue-50/70' : 'hover:bg-slate-50'
+                                isSelected ? 'bg-indigo-50/60' : 'hover:bg-indigo-50/30'
                               }`}
                             >
                               <td className="py-2.5 px-3.5 whitespace-nowrap">
                                 <div className="flex items-center space-x-1.5">
-                                  <span className="font-mono font-bold text-blue-700">
+                                  <span className="font-mono font-bold text-indigo-600">
                                     {t.ticketNumber}
                                   </span>
                                   <button
@@ -1161,7 +1173,7 @@ export const CXPulsePage: React.FC = () => {
                                       e.stopPropagation();
                                       handleCopy(t.ticketNumber, `cxp-row-${t.ticketNumber}`);
                                     }}
-                                    className="p-0.5 text-slate-400 hover:text-blue-600 rounded transition-colors cursor-pointer"
+                                    className="p-0.5 text-slate-400 hover:text-indigo-600 rounded transition-colors cursor-pointer"
                                     title="Copy ticket number"
                                   >
                                     {copiedKey === `cxp-row-${t.ticketNumber}` ? (
@@ -1180,7 +1192,7 @@ export const CXPulsePage: React.FC = () => {
                               </td>
                               <td className="py-2.5 px-3.5 whitespace-nowrap">
                                 <span
-                                  className={`inline-block font-semibold px-2 py-0.5 rounded border text-[11px] ${getStatusBadgeClass(
+                                  className={`inline-block font-semibold px-2.5 py-0.5 rounded-full border text-[11px] ${getStatusBadgeClass(
                                     t.status
                                   )}`}
                                 >
@@ -1189,7 +1201,7 @@ export const CXPulsePage: React.FC = () => {
                               </td>
                               <td className="py-2.5 px-3.5 whitespace-nowrap">
                                 <span
-                                  className={`inline-block font-semibold px-2 py-0.5 rounded border text-[11px] capitalize ${getPriorityBadgeClass(
+                                  className={`inline-block font-semibold px-2.5 py-0.5 rounded-full border text-[11px] capitalize ${getPriorityBadgeClass(
                                     t.priority
                                   )}`}
                                 >
@@ -1226,7 +1238,7 @@ export const CXPulsePage: React.FC = () => {
                                     e.stopPropagation();
                                     openTicketDetailsDrawer(t.ticketNumber);
                                   }}
-                                  className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:border-blue-300 hover:text-blue-700 text-slate-600 text-[11px] font-semibold transition-colors cursor-pointer"
+                                  className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-xl border border-indigo-200/80 bg-indigo-50/70 hover:bg-indigo-100 text-indigo-700 text-[11px] font-semibold transition-colors cursor-pointer"
                                 >
                                   <Eye className="w-3 h-3" />
                                   <span>View</span>
@@ -1246,20 +1258,20 @@ export const CXPulsePage: React.FC = () => {
             {drawerTicketNo && (
               <div className="fixed inset-0 z-50 flex justify-end">
                 <div
-                  className="fixed inset-0 bg-slate-900/25 backdrop-blur-[1px]"
+                  className="fixed inset-0 bg-slate-900/30 backdrop-blur-[2px]"
                   onClick={() => setDrawerTicketNo(null)}
                 />
-                <div className="relative w-full max-w-lg h-full bg-white shadow-2xl border-l border-slate-200 flex flex-col animate-fade-in">
-                  <div className="px-4 h-12 border-b border-slate-200 bg-slate-50/80 flex items-center justify-between shrink-0">
+                <div className="relative w-full max-w-lg h-full bg-white shadow-[0_20px_50px_rgba(79,70,229,0.16)] border-l border-indigo-100/90 flex flex-col animate-fade-in">
+                  <div className="px-4 py-3 border-b border-indigo-100/80 bg-gradient-to-r from-indigo-50/90 via-purple-50/35 to-sky-50/75 flex items-center justify-between shrink-0">
                     <div className="flex items-center space-x-2 min-w-0">
                       <span className="text-xs font-bold text-slate-800">Ticket Details</span>
-                      <span className="font-mono text-xs font-bold text-blue-700 truncate">
+                      <span className="font-mono text-xs font-bold text-indigo-600 bg-white/80 border border-indigo-100 px-2 py-0.5 rounded-full truncate">
                         {drawerTicketNo}
                       </span>
                       <button
                         type="button"
                         onClick={() => handleCopy(drawerTicketNo, 'cxp-drawer-ticket')}
-                        className="p-1 text-slate-400 hover:text-blue-600 rounded transition-colors cursor-pointer"
+                        className="p-1 text-slate-400 hover:text-indigo-600 rounded-lg transition-colors cursor-pointer"
                         title="Copy ticket number"
                       >
                         {copiedKey === 'cxp-drawer-ticket' ? (
@@ -1272,20 +1284,22 @@ export const CXPulsePage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setDrawerTicketNo(null)}
-                      className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 rounded-lg transition-colors cursor-pointer"
+                      className="w-8 h-8 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-100 text-slate-500 hover:text-indigo-700 flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
                       title="Close"
                     >
                       <X className="w-4 h-4" />
                     </button>
                   </div>
 
-                  <div className="flex-1 min-h-0 overflow-y-auto p-4">
+                  <div className="flex-1 min-h-0 overflow-y-auto p-4 bg-slate-50/40">
                     {isLoadingDrawer ? (
-                      <p className="text-xs text-slate-500">Loading...</p>
+                      <div className="bg-white border border-indigo-100/90 rounded-2xl p-6 text-center text-xs text-slate-500">
+                        Loading...
+                      </div>
                     ) : drawerResult?.success && drawerResult.data ? (
                       renderTicketDetailsTable(drawerResult.data, true)
                     ) : (
-                      <div className="text-xs text-rose-600 font-medium flex items-center space-x-2 bg-rose-50 border border-rose-200 rounded-lg p-3">
+                      <div className="text-xs text-rose-700 font-medium flex items-center space-x-2 bg-rose-50 border border-rose-200/90 rounded-2xl p-3.5">
                         <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
                         <span>{drawerResult?.message || 'Unable to load ticket details.'}</span>
                       </div>
@@ -1299,120 +1313,129 @@ export const CXPulsePage: React.FC = () => {
 
         {/* TAB 3: Track Ticket (GET /tickets/{ticketNumber}/details + GET /tickets/{ticketNumber}) */}
         {activeTab === 'lookup' && (
-          <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4">
+          <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3.5 bg-slate-50/40">
             <form
               onSubmit={handleStatusLookup}
-              className="flex flex-col sm:flex-row sm:items-end gap-2.5 pb-4 border-b border-slate-100"
+              className="bg-white border border-indigo-100/90 rounded-2xl p-4 shadow-[0_2px_12px_rgba(99,102,241,0.04)] space-y-3"
             >
-              <div className="flex-1 max-w-md" ref={lookupDropdownRef}>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                  Ticket Number <span className="text-rose-500">*</span>
-                </label>
-                <div className="relative">
-                  <Tag className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="text"
-                    required
-                    value={lookupTicketId}
-                    onFocus={() => openTickets.length > 0 && setIsLookupDropdownOpen(true)}
-                    onChange={(e) => {
-                      setLookupTicketId(e.target.value);
-                      if (openTickets.length > 0) setIsLookupDropdownOpen(true);
-                      if (lookupError) setLookupError(null);
-                    }}
-                    placeholder={openTickets.length > 0 ? 'Select or type ticket number' : 'Ticket number'}
-                    className={`w-full text-xs pl-9 ${openTickets.length > 0 ? 'pr-8' : 'pr-3'} py-2 bg-white border rounded-lg font-mono transition-all focus:outline-hidden ${
-                      lookupError
-                        ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
-                        : 'border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100'
-                    }`}
-                  />
-                  {openTickets.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setIsLookupDropdownOpen((v) => !v)}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-600 cursor-pointer"
-                      title="Select from open tickets"
-                    >
-                      <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isLookupDropdownOpen ? 'rotate-180' : ''}`} />
-                    </button>
-                  )}
-
-                  {isLookupDropdownOpen && openTickets.length > 0 && (() => {
-                    const q = lookupTicketId.trim().toLowerCase();
-                    const isExactExisting = openTickets.some((t) => t.ticketNumber.toLowerCase() === q);
-                    const filtered = !q || isExactExisting
-                      ? openTickets
-                      : openTickets.filter(
-                          (t) =>
-                            t.ticketNumber.toLowerCase().includes(q) ||
-                            (t.subject || '').toLowerCase().includes(q)
-                        );
-                    if (filtered.length === 0) return null;
-                    return (
-                      <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg z-30 max-h-60 overflow-y-auto divide-y divide-slate-100">
-                        {filtered.map((t) => (
-                          <button
-                            key={t.ticketNumber}
-                            type="button"
-                            onClick={() => {
-                              setLookupTicketId(t.ticketNumber);
-                              setIsLookupDropdownOpen(false);
-                              fetchTicketDetails(t.ticketNumber);
-                            }}
-                            className="w-full text-left px-3 py-2 hover:bg-blue-50/70 transition-colors cursor-pointer flex items-center justify-between gap-2"
-                          >
-                            <div className="min-w-0">
-                              <div className="font-mono font-bold text-blue-700 text-xs">
-                                {t.ticketNumber}
-                              </div>
-                              {t.subject && (
-                                <div className="text-[10px] text-slate-500 truncate mt-0.5">
-                                  {t.subject}
-                                </div>
-                              )}
-                            </div>
-                            <span
-                              className={`shrink-0 font-semibold px-1.5 py-0.5 rounded border text-[10px] ${getStatusBadgeClass(
-                                t.status
-                              )}`}
-                            >
-                              {t.status || 'Open'}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    );
-                  })()}
-                </div>
+              <div className="flex items-center space-x-1.5 text-[10px] font-bold uppercase tracking-wider text-purple-600">
+                <Search className="w-3.5 h-3.5 text-purple-500 shrink-0" />
+                <span>Track Ticket</span>
               </div>
-              <button
-                type="submit"
-                disabled={isFetchingStatus}
-                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-lg text-xs font-semibold transition-all shadow-xs flex items-center justify-center space-x-1.5 cursor-pointer shrink-0 h-[34px]"
-              >
-                {isFetchingStatus ? (
-                  <span>Loading...</span>
-                ) : (
-                  <>
-                    <Search className="w-3.5 h-3.5" />
-                    <span>Search</span>
-                  </>
-                )}
-              </button>
+
+              <div className="flex flex-col sm:flex-row sm:items-end gap-2.5">
+                <div className="flex-1 max-w-md" ref={lookupDropdownRef}>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    Ticket Number <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <Tag className="w-3.5 h-3.5 text-indigo-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      required
+                      value={lookupTicketId}
+                      onFocus={() => openTickets.length > 0 && setIsLookupDropdownOpen(true)}
+                      onChange={(e) => {
+                        setLookupTicketId(e.target.value);
+                        if (openTickets.length > 0) setIsLookupDropdownOpen(true);
+                        if (lookupError) setLookupError(null);
+                      }}
+                      placeholder={openTickets.length > 0 ? 'Select or type ticket number' : 'Ticket number'}
+                      className={`w-full text-xs pl-9 ${openTickets.length > 0 ? 'pr-8' : 'pr-3'} py-2.5 bg-white border rounded-xl font-mono text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden ${
+                        lookupError
+                          ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
+                          : 'border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100'
+                      }`}
+                    />
+                    {openTickets.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setIsLookupDropdownOpen((v) => !v)}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-indigo-400 hover:text-indigo-600 cursor-pointer"
+                        title="Select from open tickets"
+                      >
+                        <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isLookupDropdownOpen ? 'rotate-180' : ''}`} />
+                      </button>
+                    )}
+
+                    {isLookupDropdownOpen && openTickets.length > 0 && (() => {
+                      const q = lookupTicketId.trim().toLowerCase();
+                      const isExactExisting = openTickets.some((t) => t.ticketNumber.toLowerCase() === q);
+                      const filtered = !q || isExactExisting
+                        ? openTickets
+                        : openTickets.filter(
+                            (t) =>
+                              t.ticketNumber.toLowerCase().includes(q) ||
+                              (t.subject || '').toLowerCase().includes(q)
+                          );
+                      if (filtered.length === 0) return null;
+                      return (
+                        <div className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-indigo-100/90 rounded-xl shadow-[0_12px_32px_rgba(79,70,229,0.14)] z-30 max-h-60 overflow-y-auto divide-y divide-indigo-50/80">
+                          {filtered.map((t) => (
+                            <button
+                              key={t.ticketNumber}
+                              type="button"
+                              onClick={() => {
+                                setLookupTicketId(t.ticketNumber);
+                                setIsLookupDropdownOpen(false);
+                                fetchTicketDetails(t.ticketNumber);
+                              }}
+                              className="w-full text-left px-3.5 py-2.5 hover:bg-indigo-50/60 transition-colors cursor-pointer flex items-center justify-between gap-2"
+                            >
+                              <div className="min-w-0">
+                                <div className="font-mono font-bold text-indigo-600 text-xs">
+                                  {t.ticketNumber}
+                                </div>
+                                {t.subject && (
+                                  <div className="text-[10px] text-slate-500 truncate mt-0.5">
+                                    {t.subject}
+                                  </div>
+                                )}
+                              </div>
+                              <span
+                                className={`shrink-0 font-semibold px-2 py-0.5 rounded-full border text-[10px] ${getStatusBadgeClass(
+                                  t.status
+                                )}`}
+                              >
+                                {t.status || 'Open'}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      );
+                    })()}
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  disabled={isFetchingStatus}
+                  className="px-4 py-2.5 soft-btn-primary disabled:opacity-50 text-white rounded-xl text-xs font-semibold transition-all flex items-center justify-center space-x-1.5 cursor-pointer shrink-0"
+                >
+                  {isFetchingStatus ? (
+                    <span>Loading...</span>
+                  ) : (
+                    <>
+                      <Search className="w-3.5 h-3.5" />
+                      <span>Search</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </form>
 
             {isFetchingStatus ? (
-              <p className="text-xs text-slate-500">Loading...</p>
+              <div className="bg-white border border-indigo-100/90 rounded-2xl p-6 text-center text-xs text-slate-500 shadow-[0_2px_12px_rgba(99,102,241,0.04)]">
+                Loading...
+              </div>
             ) : statusResult ? (
               detailData ? (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between px-1">
                     <h3 className="text-xs font-bold text-slate-800">Ticket Details</h3>
                     <button
                       type="button"
                       onClick={() => setStatusResult(null)}
-                      className="text-xs text-slate-400 hover:text-slate-700 px-2 py-0.5 rounded hover:bg-slate-100 transition-colors cursor-pointer"
+                      className="text-xs font-semibold text-slate-500 hover:text-indigo-700 px-2.5 py-1 rounded-xl hover:bg-indigo-50 transition-colors cursor-pointer"
                     >
                       Clear
                     </button>
@@ -1420,15 +1443,15 @@ export const CXPulsePage: React.FC = () => {
                   {renderTicketDetailsTable(detailData, false)}
                 </div>
               ) : (
-                <div className="text-xs text-rose-600 font-medium flex items-center space-x-2 bg-rose-50 border border-rose-200 rounded-lg p-3">
+                <div className="text-xs text-rose-700 font-medium flex items-center space-x-2 bg-rose-50 border border-rose-200/90 rounded-2xl p-3.5">
                   <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
                   <span>{statusResult.message}</span>
                 </div>
               )
             ) : (
-              <p className="text-xs text-slate-400">
+              <div className="bg-white border border-indigo-100/90 rounded-2xl p-6 text-center text-xs text-slate-400 shadow-[0_2px_12px_rgba(99,102,241,0.04)]">
                 Search any open or closed ticket by ticket number to view full details.
-              </p>
+              </div>
             )}
           </div>
         )}
