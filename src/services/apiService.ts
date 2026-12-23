@@ -651,34 +651,18 @@ export interface FunnelFlowLead {
   history?: FunnelFlowLeadHistoryItem[];
 }
 
-const DEFAULT_BASE_URL = 'https://speedapi-budgetgensys-grgacxg8grhvh2cs.uaenorth-01.azurewebsites.net/api/';
-const DEFAULT_CODE = 'Q0v3wAs_N1IY-j9J_N-v3vGOT637kyC698U0zuUlssrqAzFuNubk5A==';
-const DEFAULT_API_KEY = 'hLlMiyHLx89ZktLpSMXg7HcjobK8gmuWuKwNhQokTsY%3D';
-
 export class BudgetApiService {
   private baseUrl: string;
-  private code: string;
-  private apiKey: string;
 
   constructor() {
-    this.baseUrl =
-      import.meta.env.VITE_API_BASE_URL ||
-      (typeof window !== 'undefined' ? '/speed-api/' : DEFAULT_BASE_URL);
-    this.code = import.meta.env.VITE_API_CODE || DEFAULT_CODE;
-    this.apiKey = import.meta.env.VITE_API_KEY || DEFAULT_API_KEY;
-  }
-
-  public setApiKey(key: string) {
-    this.apiKey = key;
-  }
-
-  public getApiKey(): string {
-    return this.apiKey;
+    // All API requests route through same-origin server-side proxies (/api/*.js on Vercel, vite proxy locally).
+    // Secrets (SPEED_API_KEY, SPEED_API_CODE, CXPULSE_API_KEY, FUNNELFLOW_API_KEY) are injected strictly on the server.
+    this.baseUrl = '/speed-api/';
   }
 
   private buildUrl(endpoint: string): string {
     const cleanBase = this.baseUrl.endsWith('/') ? this.baseUrl : `${this.baseUrl}/`;
-    return `${cleanBase}${endpoint}?code=${encodeURIComponent(this.code)}`;
+    return `${cleanBase}${endpoint}`;
   }
 
   private async request<T>(endpoint: string, body: Record<string, any> = {}): Promise<ApiResponse<T>> {
@@ -688,7 +672,6 @@ export class BudgetApiService {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'ApiKey': this.apiKey,
         },
         body: JSON.stringify(body),
       });
@@ -1060,16 +1043,10 @@ export class BudgetApiService {
   }
 
   /**
-   * CXPulse Integration APIs
+   * CXPulse Integration APIs (key injected server-side by /api/cxpulse-proxy)
    */
-  private getCXPulseConfig() {
-    const apiKey =
-      import.meta.env.VITE_CXPULSE_API_KEY || 'cxp_JMvbX3fu2kPQyKHxeVyM8Hb09XJaDCvq0CjQTqgaJKY';
-    const baseUrl =
-      typeof window !== 'undefined'
-        ? '/cxpulse-api/api/integration/v1'
-        : 'https://cxpulse.agmcgroup.ae/api/integration/v1';
-    return { apiKey, baseUrl };
+  private getCXPulseBaseUrl(): string {
+    return '/cxpulse-api/api/integration/v1';
   }
 
   private extractCXPulseError(data: any, fallback: string): string {
@@ -1085,8 +1062,7 @@ export class BudgetApiService {
   public async createCXPulseTicket(
     payload: CXPulseCreateTicketPayload
   ): Promise<{ success: boolean; data?: CXPulseTicketSummary; error?: string }> {
-    const { apiKey, baseUrl } = this.getCXPulseConfig();
-    const endpoint = `${baseUrl}/tickets`;
+    const endpoint = `${this.getCXPulseBaseUrl()}/tickets`;
 
     // Build request body preserving exact required parameter names & casing
     const body: Record<string, string> = {
@@ -1120,7 +1096,6 @@ export class BudgetApiService {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-API-Key': apiKey,
         },
         body: JSON.stringify(body),
       });
@@ -1158,15 +1133,11 @@ export class BudgetApiService {
       };
     }
 
-    const { apiKey, baseUrl } = this.getCXPulseConfig();
-    const endpoint = `${baseUrl}/tickets?customerPhone=${encodeURIComponent(customerPhone.trim())}`;
+    const endpoint = `${this.getCXPulseBaseUrl()}/tickets?customerPhone=${encodeURIComponent(customerPhone.trim())}`;
 
     try {
       const res = await fetch(endpoint, {
         method: 'GET',
-        headers: {
-          'X-API-Key': apiKey,
-        },
       });
 
       const data = await res.json().catch(() => null);
@@ -1193,15 +1164,11 @@ export class BudgetApiService {
   public async getCXPulseTicketStatus(
     ticketId: string
   ): Promise<{ success: boolean; data?: CXPulseTicketSummary; error?: string }> {
-    const { apiKey, baseUrl } = this.getCXPulseConfig();
-    const endpoint = `${baseUrl}/tickets/${encodeURIComponent(ticketId.trim())}`;
+    const endpoint = `${this.getCXPulseBaseUrl()}/tickets/${encodeURIComponent(ticketId.trim())}`;
 
     try {
       const res = await fetch(endpoint, {
         method: 'GET',
-        headers: {
-          'X-API-Key': apiKey,
-        },
       });
 
       const data = await res.json().catch(() => null);
@@ -1229,15 +1196,11 @@ export class BudgetApiService {
   public async getCXPulseTicketDetails(
     ticketNumber: string
   ): Promise<{ success: boolean; data?: CXPulseTicketDetails; error?: string }> {
-    const { apiKey, baseUrl } = this.getCXPulseConfig();
-    const endpoint = `${baseUrl}/tickets/${encodeURIComponent(ticketNumber.trim())}/details`;
+    const endpoint = `${this.getCXPulseBaseUrl()}/tickets/${encodeURIComponent(ticketNumber.trim())}/details`;
 
     try {
       const res = await fetch(endpoint, {
         method: 'GET',
-        headers: {
-          'X-API-Key': apiKey,
-        },
       });
 
       const data = await res.json().catch(() => null);
@@ -1263,55 +1226,16 @@ export class BudgetApiService {
   }
 
   /**
-   * FunnelFlow Lead Integration APIs (FunnelFlow-Lead-API.postman_collection.json)
+   * FunnelFlow Lead Integration APIs (key injected server-side by /api/funnelflow-proxy)
    */
-  private getFunnelFlowConfig() {
-    let storedKey = '';
-    if (typeof window !== 'undefined') {
-      try {
-        storedKey = localStorage.getItem('funnelflow_api_key') || '';
-      } catch {
-        storedKey = '';
-      }
-    }
-    const apiKey = (
-      storedKey ||
-      import.meta.env.VITE_FUNNELFLOW_API_KEY ||
-      'ffk_062d0cdd4e3fa5e906a9cc185671d0402233f563b9dfe08d8d8f748f5857251c'
-    ).trim();
-    const baseUrl =
-      typeof window !== 'undefined'
-        ? '/funnelflow-api/api/integrations/leads'
-        : 'https://funnelflow.agmcgroup.ae/api/integrations/leads';
-    return { apiKey, baseUrl };
-  }
-
-  public getFunnelFlowApiKey(): string {
-    return this.getFunnelFlowConfig().apiKey;
-  }
-
-  public setFunnelFlowApiKey(key: string): void {
-    if (typeof window !== 'undefined') {
-      try {
-        const trimmed = key.trim();
-        if (trimmed) localStorage.setItem('funnelflow_api_key', trimmed);
-        else localStorage.removeItem('funnelflow_api_key');
-      } catch {
-        // ignore storage errors
-      }
-    }
+  private getFunnelFlowBaseUrl(): string {
+    return '/funnelflow-api/api/integrations/leads';
   }
 
   public async createFunnelFlowLead(
     payload: FunnelFlowCreateLeadPayload
   ): Promise<{ success: boolean; data?: FunnelFlowCreateLeadResponse; statusCode?: number; error?: string }> {
-    const { apiKey, baseUrl } = this.getFunnelFlowConfig();
-    if (!apiKey) {
-      return {
-        success: false,
-        error: 'FunnelFlow API key is not configured. Set VITE_FUNNELFLOW_API_KEY or click "API Key" to enter it.',
-      };
-    }
+    const baseUrl = this.getFunnelFlowBaseUrl();
 
     const body: Record<string, any> = {
       referenceId: payload.referenceId.trim().slice(0, 128),
@@ -1346,7 +1270,6 @@ export class BudgetApiService {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-API-Key': apiKey,
         },
         body: JSON.stringify(body),
       });
@@ -1386,21 +1309,10 @@ export class BudgetApiService {
       };
     }
 
-    const { apiKey, baseUrl } = this.getFunnelFlowConfig();
-    if (!apiKey) {
-      return {
-        success: false,
-        error: 'FunnelFlow API key is not configured. Set VITE_FUNNELFLOW_API_KEY or click "API Key" to enter it.',
-      };
-    }
-
-    const endpoint = `${baseUrl}?phone=${encodeURIComponent(phone.trim())}`;
+    const endpoint = `${this.getFunnelFlowBaseUrl()}?phone=${encodeURIComponent(phone.trim())}`;
     try {
       const res = await fetch(endpoint, {
         method: 'GET',
-        headers: {
-          'X-API-Key': apiKey,
-        },
       });
 
       const data = await res.json().catch(() => null);
@@ -1432,21 +1344,10 @@ export class BudgetApiService {
       return { success: false, error: 'Lead ID is required.' };
     }
 
-    const { apiKey, baseUrl } = this.getFunnelFlowConfig();
-    if (!apiKey) {
-      return {
-        success: false,
-        error: 'FunnelFlow API key is not configured. Set VITE_FUNNELFLOW_API_KEY or click "API Key" to enter it.',
-      };
-    }
-
-    const endpoint = `${baseUrl}/by-id/${encodeURIComponent(trimmed)}`;
+    const endpoint = `${this.getFunnelFlowBaseUrl()}/by-id/${encodeURIComponent(trimmed)}`;
     try {
       const res = await fetch(endpoint, {
         method: 'GET',
-        headers: {
-          'X-API-Key': apiKey,
-        },
       });
 
       const data = await res.json().catch(() => null);
@@ -1479,21 +1380,10 @@ export class BudgetApiService {
       return { success: false, error: 'Reference ID is required.' };
     }
 
-    const { apiKey, baseUrl } = this.getFunnelFlowConfig();
-    if (!apiKey) {
-      return {
-        success: false,
-        error: 'FunnelFlow API key is not configured. Set VITE_FUNNELFLOW_API_KEY or click "API Key" to enter it.',
-      };
-    }
-
-    const endpoint = `${baseUrl}/${encodeURIComponent(trimmed)}`;
+    const endpoint = `${this.getFunnelFlowBaseUrl()}/${encodeURIComponent(trimmed)}`;
     try {
       const res = await fetch(endpoint, {
         method: 'GET',
-        headers: {
-          'X-API-Key': apiKey,
-        },
       });
 
       const data = await res.json().catch(() => null);

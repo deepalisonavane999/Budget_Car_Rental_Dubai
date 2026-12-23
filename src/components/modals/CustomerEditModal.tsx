@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { X, Check, CreditCard, UserPlus, AlertCircle, User, CheckCircle2, Building2, MapPin } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 
@@ -40,11 +40,29 @@ export const CustomerEditModal: React.FC = () => {
   const [cardExpiry, setCardExpiry] = useState('');
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  const firstNameRef = useRef<HTMLInputElement>(null);
+  const lastNameRef = useRef<HTMLInputElement>(null);
+  const mobileRef = useRef<HTMLInputElement>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const locationRef = useRef<HTMLSelectElement>(null);
+  const nationalityRef = useRef<HTMLInputElement>(null);
+  const cityRef = useRef<HTMLInputElement>(null);
+
+  const focusField = (ref: React.RefObject<HTMLElement | null>) => {
+    const el = ref.current;
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.focus();
+    }
+  };
 
   useEffect(() => {
     if (!isCustomerEditOpen) return;
 
     setErrorMsg(null);
+    setFieldErrors({});
     if (locations.length === 0) {
       fetchLocations();
     }
@@ -83,23 +101,52 @@ export const CustomerEditModal: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    setFieldErrors({});
+
+    const errors: Record<string, string> = {};
+    let firstInvalidRef: React.RefObject<HTMLElement | null> | null = null;
+    const setErr = (key: string, msg: string, ref: React.RefObject<HTMLElement | null>) => {
+      errors[key] = msg;
+      if (!firstInvalidRef) firstInvalidRef = ref;
+    };
+
+    if (!firstName.trim()) {
+      setErr('firstName', 'First name is required.', firstNameRef);
+    }
+    if (!lastName.trim()) {
+      setErr('lastName', 'Last name is required.', lastNameRef);
+    }
 
     const cleanMobile = mobile.trim();
     const mobileDigits = cleanMobile.replace(/\D/g, '');
     if (!cleanMobile || !/^\+?[\d\s()-]+$/.test(cleanMobile) || mobileDigits.length < 9 || mobileDigits.length > 15) {
-      setErrorMsg('Mobile number must contain between 9 and 15 digits.');
-      return;
+      setErr('mobile', 'Mobile number must contain between 9 and 15 digits.', mobileRef);
     }
 
     const cleanEmail = email.trim();
-    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      setErrorMsg('Please enter a valid email address.');
-      return;
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setErr('email', 'Please enter a valid email address.', emailRef);
     }
 
     const parsedLocationId = Number(locationId);
     if (!parsedLocationId || parsedLocationId <= 0) {
-      setErrorMsg('Please select a branch / location.');
+      setErr('locationId', 'Please select a branch / location.', locationRef);
+    }
+
+    if (!nationality.trim()) {
+      setErr('nationality', 'Nationality is required.', nationalityRef);
+    }
+
+    if (!city.trim()) {
+      setErr('city', 'City is required.', cityRef);
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      setErrorMsg(Object.values(errors)[0]);
+      if (firstInvalidRef) {
+        focusField(firstInvalidRef);
+      }
       return;
     }
 
@@ -169,8 +216,13 @@ export const CustomerEditModal: React.FC = () => {
     }
   };
 
-  const inputCls =
-    'w-full px-3 py-2 bg-white border border-slate-200/90 hover:border-indigo-200 rounded-xl text-xs text-slate-800 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-indigo-100 focus:border-indigo-400 transition-all';
+  const baseInputCls =
+    'w-full px-3 py-2 bg-white border rounded-xl text-xs text-slate-800 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 transition-all';
+  const getInputCls = (field?: string) =>
+    field && fieldErrors[field]
+      ? `${baseInputCls} border-rose-400 bg-rose-50/20 focus:ring-rose-100 focus:border-rose-400`
+      : `${baseInputCls} border-slate-200/90 hover:border-indigo-200 focus:ring-indigo-100 focus:border-indigo-400`;
+  const inputCls = getInputCls();
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4 select-none">
@@ -212,14 +264,7 @@ export const CustomerEditModal: React.FC = () => {
         </div>
 
         {/* Form Body */}
-        <form id="customer-edit-form" onSubmit={handleSubmit} className="p-4 space-y-3.5 text-xs overflow-y-auto flex-1 bg-slate-50/40">
-          {errorMsg && (
-            <div className="p-2.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl flex items-start space-x-2 text-[11px]">
-              <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
-              <span>{errorMsg}</span>
-            </div>
-          )}
-
+        <form id="customer-edit-form" onSubmit={handleSubmit} noValidate className="p-4 space-y-3.5 text-xs overflow-y-auto flex-1 bg-slate-50/40">
           {/* Section 1: Personal Identity */}
           <div className="bg-white border border-indigo-100/90 rounded-2xl p-4 shadow-[0_2px_12px_rgba(99,102,241,0.04)] space-y-3">
             <div className="flex items-center space-x-1.5 text-[10px] font-bold uppercase tracking-wider text-indigo-600">
@@ -233,13 +278,23 @@ export const CustomerEditModal: React.FC = () => {
                   First Name <span className="text-rose-500">*</span>
                 </label>
                 <input
+                  ref={firstNameRef}
                   type="text"
                   value={firstName}
-                  onChange={(e) => setFirstName(e.target.value)}
+                  onChange={(e) => {
+                    setFirstName(e.target.value);
+                    if (fieldErrors.firstName) {
+                      setFieldErrors((prev) => ({ ...prev, firstName: '' }));
+                      setErrorMsg(null);
+                    }
+                  }}
                   placeholder="First name"
-                  className={inputCls}
+                  className={getInputCls('firstName')}
                   required
                 />
+                {fieldErrors.firstName && (
+                  <p className="text-[11px] text-rose-600 mt-1">{fieldErrors.firstName}</p>
+                )}
               </div>
 
               <div>
@@ -247,13 +302,23 @@ export const CustomerEditModal: React.FC = () => {
                   Last Name <span className="text-rose-500">*</span>
                 </label>
                 <input
+                  ref={lastNameRef}
                   type="text"
                   value={lastName}
-                  onChange={(e) => setLastName(e.target.value)}
+                  onChange={(e) => {
+                    setLastName(e.target.value);
+                    if (fieldErrors.lastName) {
+                      setFieldErrors((prev) => ({ ...prev, lastName: '' }));
+                      setErrorMsg(null);
+                    }
+                  }}
                   placeholder="Last name"
-                  className={inputCls}
+                  className={getInputCls('lastName')}
                   required
                 />
+                {fieldErrors.lastName && (
+                  <p className="text-[11px] text-rose-600 mt-1">{fieldErrors.lastName}</p>
+                )}
               </div>
 
               <div>
@@ -293,13 +358,23 @@ export const CustomerEditModal: React.FC = () => {
                   Mobile Number <span className="text-rose-500">*</span>
                 </label>
                 <input
+                  ref={mobileRef}
                   type="text"
                   value={mobile}
-                  onChange={(e) => setMobile(e.target.value)}
+                  onChange={(e) => {
+                    setMobile(e.target.value);
+                    if (fieldErrors.mobile) {
+                      setFieldErrors((prev) => ({ ...prev, mobile: '' }));
+                      setErrorMsg(null);
+                    }
+                  }}
                   placeholder="Mobile number"
-                  className={`${inputCls} font-mono`}
+                  className={`${getInputCls('mobile')} font-mono`}
                   required
                 />
+                {fieldErrors.mobile && (
+                  <p className="text-[11px] text-rose-600 mt-1">{fieldErrors.mobile}</p>
+                )}
               </div>
 
               <div>
@@ -307,13 +382,23 @@ export const CustomerEditModal: React.FC = () => {
                   Email Address <span className="text-rose-500">*</span>
                 </label>
                 <input
+                  ref={emailRef}
                   type="email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (fieldErrors.email) {
+                      setFieldErrors((prev) => ({ ...prev, email: '' }));
+                      setErrorMsg(null);
+                    }
+                  }}
                   placeholder="Email address"
-                  className={inputCls}
+                  className={getInputCls('email')}
                   required
                 />
+                {fieldErrors.email && (
+                  <p className="text-[11px] text-rose-600 mt-1">{fieldErrors.email}</p>
+                )}
               </div>
 
               <div>
@@ -321,9 +406,16 @@ export const CustomerEditModal: React.FC = () => {
                   Branch / Location <span className="text-rose-500">*</span>
                 </label>
                 <select
+                  ref={locationRef}
                   value={locationId}
-                  onChange={(e) => setLocationId(e.target.value)}
-                  className={`${inputCls} cursor-pointer`}
+                  onChange={(e) => {
+                    setLocationId(e.target.value);
+                    if (fieldErrors.locationId) {
+                      setFieldErrors((prev) => ({ ...prev, locationId: '' }));
+                      setErrorMsg(null);
+                    }
+                  }}
+                  className={`${getInputCls('locationId')} cursor-pointer`}
                   required
                 >
                   <option value="">Select branch</option>
@@ -333,17 +425,33 @@ export const CustomerEditModal: React.FC = () => {
                     </option>
                   ))}
                 </select>
+                {fieldErrors.locationId && (
+                  <p className="text-[11px] text-rose-600 mt-1">{fieldErrors.locationId}</p>
+                )}
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">Nationality</label>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  Nationality <span className="text-rose-500">*</span>
+                </label>
                 <input
+                  ref={nationalityRef}
                   type="text"
                   value={nationality}
-                  onChange={(e) => setNationality(e.target.value)}
+                  onChange={(e) => {
+                    setNationality(e.target.value);
+                    if (fieldErrors.nationality) {
+                      setFieldErrors((prev) => ({ ...prev, nationality: '' }));
+                      setErrorMsg(null);
+                    }
+                  }}
                   placeholder="Nationality"
-                  className={inputCls}
+                  className={getInputCls('nationality')}
+                  required
                 />
+                {fieldErrors.nationality && (
+                  <p className="text-[11px] text-rose-600 mt-1">{fieldErrors.nationality}</p>
+                )}
               </div>
             </div>
           </div>
@@ -368,14 +476,27 @@ export const CustomerEditModal: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">City</label>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  City <span className="text-rose-500">*</span>
+                </label>
                 <input
+                  ref={cityRef}
                   type="text"
                   value={city}
-                  onChange={(e) => setCity(e.target.value)}
+                  onChange={(e) => {
+                    setCity(e.target.value);
+                    if (fieldErrors.city) {
+                      setFieldErrors((prev) => ({ ...prev, city: '' }));
+                      setErrorMsg(null);
+                    }
+                  }}
                   placeholder="City"
-                  className={inputCls}
+                  className={getInputCls('city')}
+                  required
                 />
+                {fieldErrors.city && (
+                  <p className="text-[11px] text-rose-600 mt-1">{fieldErrors.city}</p>
+                )}
               </div>
               <div>
                 <label className="block text-[11px] font-semibold text-slate-700 mb-1">State / Emirate</label>
@@ -414,30 +535,40 @@ export const CustomerEditModal: React.FC = () => {
           </div>
         </form>
 
-        {/* Pinned Frosted Footer */}
-        <div className="px-5 py-3 bg-white border-t border-indigo-100/80 flex items-center justify-end space-x-2 shrink-0 text-xs">
-          <button
-            type="button"
-            onClick={() => setIsCustomerEditOpen(false)}
-            className="px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl text-slate-700 font-semibold transition-colors cursor-pointer"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            form="customer-edit-form"
-            disabled={saving}
-            className="px-5 py-2 soft-btn-primary disabled:opacity-60 text-white rounded-xl font-semibold flex items-center space-x-1.5 transition-all cursor-pointer"
-          >
-            <Check className="w-3.5 h-3.5" />
-            <span>
-              {saving
-                ? 'Loading...'
-                : isNewCustomerMode
-                ? 'Add Customer'
-                : 'Save Changes'}
-            </span>
-          </button>
+        {/* Pinned Frosted Footer (with always-visible error banner) */}
+        <div className="px-5 py-3 bg-white border-t border-indigo-100/80 flex items-center justify-between gap-3 shrink-0 text-xs">
+          <div className="flex-1 min-w-0">
+            {errorMsg && (
+              <div className="px-3 py-1.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl flex items-center space-x-2 text-[11px] font-medium">
+                <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                <span className="truncate">{errorMsg}</span>
+              </div>
+            )}
+          </div>
+          <div className="flex items-center space-x-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsCustomerEditOpen(false)}
+              className="px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl text-slate-700 font-semibold transition-colors cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="customer-edit-form"
+              disabled={saving}
+              className="px-5 py-2 soft-btn-primary disabled:opacity-60 text-white rounded-xl font-semibold flex items-center space-x-1.5 transition-all cursor-pointer"
+            >
+              <Check className="w-3.5 h-3.5" />
+              <span>
+                {saving
+                  ? 'Loading...'
+                  : isNewCustomerMode
+                  ? 'Add Customer'
+                  : 'Save Changes'}
+              </span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

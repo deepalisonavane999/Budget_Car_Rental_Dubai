@@ -1,23 +1,72 @@
-// Vercel Serverless Function Proxy for CXPulse API
-// Solves HTTP 403 Forbidden caused by WAF/Cloudflare blocking browser Origin & Referer headers
+// Vercel Serverless Function Proxy for CXPulse Integration API
+// Keeps CXPULSE_API_KEY strictly server-side, enforces path allowlist & CORS, and strips browser Origin/Referer.
+
+function applyStrictCors(req, res) {
+  const origin = req.headers.origin;
+  res.setHeader('Vary', 'Origin');
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, Authorization');
+
+  if (!origin) {
+    return true;
+  }
+
+  const reqHost = (req.headers['x-forwarded-host'] || req.headers.host || '').toLowerCase();
+  const extraOrigins = (process.env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((o) => o.trim().toLowerCase())
+    .filter(Boolean);
+
+  try {
+    const parsedOrigin = new URL(origin);
+    const isSameHost = reqHost && parsedOrigin.host.toLowerCase() === reqHost;
+    const isExplicitlyAllowed = extraOrigins.includes(origin.toLowerCase());
+    if (isSameHost || isExplicitlyAllowed) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      return true;
+    }
+  } catch {
+    // malformed origin
+  }
+
+  return false;
+}
+
+function isAllowedCXPulsePath(method, cleanPath) {
+  if (!cleanPath || cleanPath.includes('..')) return false;
+  if (method === 'POST') {
+    return cleanPath === 'api/integration/v1/tickets';
+  }
+  if (method === 'GET') {
+    return (
+      cleanPath === 'api/integration/v1/tickets' ||
+      /^api\/integration\/v1\/tickets\/[^/]+$/.test(cleanPath) ||
+      /^api\/integration\/v1\/tickets\/[^/]+\/details$/.test(cleanPath)
+    );
+  }
+  return false;
+}
 
 export default async function handler(req, res) {
-  // CORS configuration
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,PATCH,DELETE,POST,PUT');
-  res.setHeader(
-    'Access-Control-Allow-Headers',
-    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, X-API-Key, Authorization'
-  );
+  const corsAllowed = applyStrictCors(req, res);
+  if (!corsAllowed) {
+    return res.status(403).json({ error: 'Origin not allowed' });
+  }
 
-  // Handle browser preflight OPTIONS request
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
   }
 
+  const apiKey = (process.env.CXPULSE_API_KEY || '').trim();
+  const baseUrl = (process.env.CXPULSE_API_BASE_URL || 'https://cxpulse.agmcgroup.ae').replace(/\/+$/, '');
+
+  if (!apiKey) {
+    return res.status(500).json({
+      error: 'Server configuration error: CXPULSE_API_KEY is not configured.',
+    });
+  }
+
   try {
-    // Extract target API path (e.g., api/integration/v1/tickets)
     let targetPath = '';
     if (req.query && req.query.path) {
       targetPath = Array.isArray(req.query.path) ? req.query.path.join('/') : req.query.path;
@@ -25,9 +74,11 @@ export default async function handler(req, res) {
       targetPath = (req.url || '').replace(/^\/(api\/cxpulse-proxy|cxpulse-api)\/?/, '').split('?')[0];
     }
 
-    const cleanPath = targetPath.replace(/^\/+/, '');
+    const cleanPath = targetPath.replace(/^\/+|\/+$/g, '');
+    if (!isAllowedCXPulsePath(req.method, cleanPath)) {
+      return res.status(403).json({ error: 'Endpoint or method not allowed' });
+    }
 
-    // Forward all query parameters except internal rewrite 'path' (e.g. ?customerPhone=...)
     const forwardParams = new URLSearchParams();
     if (req.query && Object.keys(req.query).length > 0) {
       for (const [key, val] of Object.entries(req.query)) {
@@ -46,18 +97,15 @@ export default async function handler(req, res) {
     }
 
     const qs = forwardParams.toString();
-    const targetUrl = `https://cxpulse.agmcgroup.ae/${cleanPath}${qs ? `?${qs}` : ''}`;
+    const targetUrl = `${baseUrl}/${cleanPath}${qs ? `?${qs}` : ''}`;
+    const targetHost = new URL(baseUrl).host;
 
-    // Clean headers: remove Origin & Referer, spoof Host & User-Agent (matches vite.config.ts local proxy)
     const headers = {
       'Content-Type': req.headers['content-type'] || 'application/json',
-      'Host': 'cxpulse.agmcgroup.ae',
+      'Host': targetHost,
       'User-Agent': 'PostmanRuntime/7.39.0',
+      'X-API-Key': apiKey,
     };
-
-    if (req.headers['x-api-key']) {
-      headers['X-API-Key'] = req.headers['x-api-key'];
-    }
 
     const fetchOptions = {
       method: req.method,
@@ -76,10 +124,10 @@ export default async function handler(req, res) {
     if (contentType.includes('application/json')) {
       const json = await upstreamResponse.json().catch(() => null);
       return res.json(json);
-    } else {
-      const text = await upstreamResponse.text();
-      return res.send(text);
     }
+
+    const text = await upstreamResponse.text();
+    return res.send(text);
   } catch (err) {
     console.error('CXPulse proxy error:', err);
     return res.status(500).json({ error: err.message || 'CXPulse proxy server error' });

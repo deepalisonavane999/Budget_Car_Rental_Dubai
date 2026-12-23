@@ -3,7 +3,7 @@
   "rewrites": [
     {
       "source": "/speed-api/:path*",
-      "destination": "https://speedapi-budgetgensys-grgacxg8grhvh2cs.uaenorth-01.azurewebsites.net/api/:path*"
+      "destination": "/api/speed-proxy?path=:path*"
     },
     {
       "source": "/cxpulse-api/:path*",
@@ -23,12 +23,24 @@
       "source": "/(.*)",
       "headers": [
         {
+          "key": "Strict-Transport-Security",
+          "value": "max-age=63072000; includeSubDomains; preload"
+        },
+        {
           "key": "X-Content-Type-Options",
           "value": "nosniff"
         },
         {
-          "key": "X-XSS-Protection",
-          "value": "1; mode=block"
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(), geolocation=()"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self'; frame-src 'self' https://cxpulse.agmcgroup.ae https://funnelflow.agmcgroup.ae; frame-ancestors 'self' https://*.pure.cloud https://*.mypurecloud.com https://*.mypurecloud.de https://*.mypurecloud.ie https://*.mypurecloud.jp https://*.mypurecloud.com.au;"
         }
       ]
     }

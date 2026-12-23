@@ -1,8 +1,12 @@
 node_modules
 dist
 dist-ssr
+.env
+.env.*
+!.env.example
 *.local
 .vscode
 .idea
 *.log
 *.zip
+Budget_UAE_Postman_Keys_and_Enums.docx

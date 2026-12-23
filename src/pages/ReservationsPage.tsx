@@ -9,6 +9,9 @@ import {
   XCircle,
   MapPin,
   X,
+  UserPlus,
+  Lock,
+  ArrowRight,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { apiService } from '../services/apiService';
@@ -17,6 +20,8 @@ import { CommunicationDock } from '../components/communication/CommunicationDock
 
 export const ReservationsPage: React.FC = () => {
   const {
+    customer,
+    customerMode,
     reservationQuote,
     bookingResults,
     hasSelectedVehicle,
@@ -24,6 +29,7 @@ export const ReservationsPage: React.FC = () => {
     confirmReservationBooking,
     cancelReservationBooking,
     setIsFleetPickerOpen,
+    setIsCustomerEditOpen,
     openCreateBookingModal,
     openUpdateBookingModal,
     setVehicleGroups,
@@ -33,6 +39,12 @@ export const ReservationsPage: React.FC = () => {
   const [cancellingBookingNo, setCancellingBookingNo] = useState<string | null>(null);
   const [confirmCancelBookingNo, setConfirmCancelBookingNo] = useState<string | null>(null);
   const hasExistingBooking = bookingResults.length > 0;
+  const hasRegisteredCustomer =
+    customerMode === 'existing' && Boolean(customer.id && customer.id !== '—');
+  const isNewCaller = customerMode === 'new';
+  const callerContact =
+    (customer.mobile && customer.mobile !== '—' ? customer.mobile : '') ||
+    (customer.email && customer.email !== '—' ? customer.email : '');
 
   const renderVehicleGroup = (vg: any): string => {
     if (!vg) return '—';
@@ -93,6 +105,15 @@ export const ReservationsPage: React.FC = () => {
   };
 
   const handleCreateBooking = () => {
+    if (!hasRegisteredCustomer) {
+      if (isNewCaller) {
+        triggerNotice('Please register the customer profile first to create a booking.');
+        setIsCustomerEditOpen(true);
+      } else {
+        triggerNotice('Search and load a customer profile first to create a booking.');
+      }
+      return;
+    }
     openCreateBookingModal();
   };
 
@@ -128,8 +149,9 @@ export const ReservationsPage: React.FC = () => {
 
   return (
     <div className="flex-1 flex flex-col justify-start overflow-y-auto p-2 space-y-2 animate-fade-in select-text">
-      {/* Upper Area: Availability & Quote Engine */}
+      {/* Upper Area: Availability & Quote Engine (hidden for unregistered new callers; shown once registered) */}
       <div className="space-y-2 shrink-0">
+        {!isNewCaller && (
         <div className="soft-glass-card rounded-2xl px-3.5 py-2.5 space-y-2.5">
           {/* Header + Action Bar in one clean modern row */}
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -164,10 +186,27 @@ export const ReservationsPage: React.FC = () => {
               <button
                 type="button"
                 onClick={handleCreateBooking}
-                className="h-8 px-4 soft-btn-violet text-white rounded-xl text-[11px] font-semibold flex items-center space-x-1.5 transition-all cursor-pointer"
-                title="Open Create Booking drawer"
+                disabled={!hasRegisteredCustomer && !isNewCaller}
+                className={`h-8 px-4 rounded-xl text-[11px] font-semibold flex items-center space-x-1.5 transition-all ${
+                  hasRegisteredCustomer
+                    ? 'soft-btn-violet text-white cursor-pointer'
+                    : isNewCaller
+                    ? 'bg-slate-100 hover:bg-indigo-50 text-slate-500 hover:text-indigo-700 border border-slate-200/90 hover:border-indigo-200 cursor-pointer'
+                    : 'bg-slate-100 text-slate-400 border border-slate-200/80 cursor-not-allowed'
+                }`}
+                title={
+                  hasRegisteredCustomer
+                    ? 'Open Create Booking drawer'
+                    : isNewCaller
+                    ? 'Register customer profile first to create a booking'
+                    : 'Search a customer first to create a booking'
+                }
               >
-                <CalendarPlus className="w-3.5 h-3.5 text-white" />
+                {hasRegisteredCustomer ? (
+                  <CalendarPlus className="w-3.5 h-3.5 text-white" />
+                ) : (
+                  <Lock className="w-3.5 h-3.5" />
+                )}
                 <span>Create Booking</span>
               </button>
             </div>
@@ -273,6 +312,168 @@ export const ReservationsPage: React.FC = () => {
             </div>
           )}
         </div>
+        )}
+
+        {/* Guided 3-Step Onboarding Card for New Customers */}
+        {isNewCaller && bookingResults.length === 0 && (
+          <div className="soft-glass-card rounded-2xl overflow-hidden animate-fade-in">
+            {/* Top pastel gradient accent bar */}
+            <div className="h-1 w-full bg-gradient-to-r from-indigo-500 via-purple-400 to-sky-400" />
+
+            {/* Card Header */}
+            <div className="px-4 py-3 bg-gradient-to-r from-indigo-50/85 via-purple-50/30 to-sky-50/65 border-b border-indigo-100/80 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center space-x-2.5">
+                <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-white flex items-center justify-center shadow-[0_4px_12px_rgba(79,70,229,0.28)] shrink-0">
+                  <UserPlus className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-xs font-bold text-slate-900 tracking-tight">
+                    New Customer Booking Flow
+                  </h3>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    {callerContact ? (
+                      <>
+                        No CRM profile found for{' '}
+                        <span className="font-mono font-semibold text-indigo-700">{callerContact}</span>
+                        {' — '}register the customer first to unlock bookings.
+                      </>
+                    ) : (
+                      'No CRM profile found yet — complete Step 1 to unlock bookings.'
+                    )}
+                  </p>
+                </div>
+              </div>
+
+              <Badge variant="amber" dot className="text-[10px] py-0.5 px-2.5 shrink-0">
+                Profile Required
+              </Badge>
+            </div>
+
+            {/* 3-Step Horizontal Grid */}
+            <div className="p-4 bg-slate-50/40 grid grid-cols-1 md:grid-cols-3 gap-3">
+              {/* STEP 1: Register Customer Profile (Active) */}
+              <div className="bg-white border border-indigo-300/90 ring-2 ring-indigo-100/70 rounded-2xl p-4 shadow-[0_6px_20px_rgba(99,102,241,0.08)] flex flex-col justify-between space-y-3.5">
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center space-x-1.5 text-[10px] font-bold uppercase tracking-wider text-indigo-700 bg-indigo-50 border border-indigo-200/80 px-2 py-0.5 rounded-full">
+                      <span>Step 1</span>
+                    </span>
+                    <span className="text-[10px] font-semibold text-indigo-600">Required First</span>
+                  </div>
+
+                  <div className="flex items-start space-x-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center shrink-0 mt-0.5">
+                      <UserPlus className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h4 className="text-xs font-bold text-slate-900">Register Customer Profile</h4>
+                      <p className="text-[11px] text-slate-500 leading-relaxed mt-1">
+                        Save the caller&apos;s name, email, and branch in Speed CRM to generate a Customer ID.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setIsCustomerEditOpen(true)}
+                  className="w-full py-2 px-3 soft-btn-primary text-white rounded-xl text-xs font-semibold flex items-center justify-center space-x-1.5 transition-all cursor-pointer"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  <span>Add New Customer</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              {/* STEP 2: Check Vehicle Availability (Available Anytime) */}
+              <div className="bg-white border border-sky-200/80 hover:border-sky-300/90 rounded-2xl p-4 shadow-[0_2px_12px_rgba(14,165,233,0.05)] flex flex-col justify-between space-y-3.5 transition-colors">
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center space-x-1.5 text-[10px] font-bold uppercase tracking-wider text-sky-700 bg-sky-50 border border-sky-200/80 px-2 py-0.5 rounded-full">
+                      <span>Step 2</span>
+                    </span>
+                    {hasSelectedVehicle && selectedVehicle ? (
+                      <Badge variant="green" dot className="text-[10px] py-0 px-2">
+                        Vehicle Selected
+                      </Badge>
+                    ) : (
+                      <span className="text-[10px] font-semibold text-sky-600">Available Now</span>
+                    )}
+                  </div>
+
+                  <div className="flex items-start space-x-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-sky-50 border border-sky-100 text-sky-600 flex items-center justify-center shrink-0 mt-0.5">
+                      <Car className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <h4 className="text-xs font-bold text-slate-900">Check Vehicle Availability</h4>
+                      {hasSelectedVehicle && selectedVehicle ? (
+                        <p className="text-[11px] text-slate-600 leading-relaxed mt-1">
+                          Selected:{' '}
+                          <span className="font-semibold text-slate-800">
+                            {selectedVehicle.tariffGroupTitle ||
+                              [selectedVehicle.make, selectedVehicle.model].filter(Boolean).join(' ')}
+                          </span>
+                          {selectedVehicle.plateNo && (
+                            <span className="ml-1 font-mono text-[10px] text-indigo-600">
+                              ({selectedVehicle.plateNo})
+                            </span>
+                          )}
+                        </p>
+                      ) : (
+                        <p className="text-[11px] text-slate-500 leading-relaxed mt-1">
+                          Search live fleet across branches, groups, and models to quote the caller while on the call.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleCheckAvailability}
+                  disabled={isBusy}
+                  className="w-full py-2 px-3 bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200/90 rounded-xl text-xs font-semibold flex items-center justify-center space-x-1.5 transition-all cursor-pointer disabled:opacity-60"
+                >
+                  <Search className="w-3.5 h-3.5" />
+                  <span>{hasSelectedVehicle ? 'Change Vehicle' : 'Check Vehicle Availability'}</span>
+                </button>
+              </div>
+
+              {/* STEP 3: Create Booking (Locked until Step 1 done) */}
+              <div className="bg-white/75 border border-dashed border-slate-200/95 rounded-2xl p-4 flex flex-col justify-between space-y-3.5">
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center space-x-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 bg-slate-100 border border-slate-200/80 px-2 py-0.5 rounded-full">
+                      <span>Step 3</span>
+                    </span>
+                    <span className="inline-flex items-center space-x-1 text-[10px] font-semibold text-slate-400">
+                      <Lock className="w-3 h-3" />
+                      <span>Locked</span>
+                    </span>
+                  </div>
+
+                  <div className="flex items-start space-x-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-slate-100 border border-slate-200/80 text-slate-400 flex items-center justify-center shrink-0 mt-0.5">
+                      <CalendarPlus className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h4 className="text-xs font-bold text-slate-600">Create Booking</h4>
+                      <p className="text-[11px] text-slate-400 leading-relaxed mt-1">
+                        Unlocks automatically as soon as the customer profile is saved in Step 1. Any selected vehicle carries over.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="w-full py-2 px-3 bg-slate-100/80 text-slate-400 border border-slate-200/80 rounded-xl text-xs font-semibold flex items-center justify-center space-x-1.5 select-none">
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>Complete Step 1 First</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Booking History Card (Real API data from GetBookingByDifferentFilters — shown only when bookings exist) */}
         {bookingResults.length > 0 && (

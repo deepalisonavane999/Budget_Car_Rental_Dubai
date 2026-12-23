@@ -1048,6 +1048,10 @@ export const CreateBookingModal: React.FC = () => {
   };
 
   const validateScheduleStep = (): boolean => {
+    if (needsCustomerDetails || resolvedCustomerId <= 0) {
+      setScheduleStepError('Please register the customer profile first using Add New Customer.');
+      return false;
+    }
     if (!vehicleGroupId && !attachedVehicle?.vehicleGroupId) {
       setScheduleStepError('Please select a Vehicle Group.');
       return false;

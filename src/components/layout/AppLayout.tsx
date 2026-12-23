@@ -28,8 +28,8 @@ export const AppLayout: React.FC = () => {
 
       {/* 2. Main Flex Workspace (Fits Window 100% with Clean Rails) */}
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
-        {/* Left Customer 360 Column (Full or Mini-Rail) */}
-        <CustomerSidebar />
+        {/* Left Customer 360 Column (hidden until new customer is registered) */}
+        {customerMode !== 'new' && <CustomerSidebar />}
 
         {/* Center Workspace (Page Content + Communication Dock) */}
         <main className="flex-1 min-w-0 flex flex-col overflow-hidden bg-transparent relative">
