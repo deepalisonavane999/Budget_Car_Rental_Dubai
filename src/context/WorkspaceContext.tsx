@@ -387,7 +387,56 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [roadsideAssistance, setRoadsideAssistance] =
     useState<RoadsideAssistanceRequest>(mockRoadsideAssistance);
 
-  const [locations, setLocations] = useState<LocationItem[]>([]);
+  const LOCATIONS_CACHE_KEY = 'budget_locations_cache_v1';
+  const [locations, setLocations] = useState<LocationItem[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const cached = sessionStorage.getItem(LOCATIONS_CACHE_KEY);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return [];
+  });
+  const locationsPromiseRef = useRef<Promise<LocationItem[]> | null>(null);
+
+  const fetchLocations = useCallback(async (): Promise<LocationItem[]> => {
+    if (locations.length > 0) return locations;
+    if (locationsPromiseRef.current) return locationsPromiseRef.current;
+
+    const req = (async () => {
+      try {
+        const res = await apiService.getLocations(1, 100);
+        if (res.success && res.result?.items) {
+          setLocations(res.result.items);
+          try {
+            sessionStorage.setItem(LOCATIONS_CACHE_KEY, JSON.stringify(res.result.items));
+          } catch {
+            // ignore storage errors
+          }
+          return res.result.items;
+        }
+      } catch (e) {
+        console.warn('Failed to fetch locations', e);
+      } finally {
+        locationsPromiseRef.current = null;
+      }
+      return [];
+    })();
+
+    locationsPromiseRef.current = req;
+    return req;
+  }, [locations]);
+
+  // Prefetch locations once on mount in parallel with initial customer lookup
+  useEffect(() => {
+    if (locations.length === 0) {
+      fetchLocations();
+    }
+  }, [locations.length, fetchLocations]);
   const [vehicleGroups, setVehicleGroups] = useState<VehicleGroupItem[]>([]);
   const [chargesSettings, setChargesSettings] = useState<ChargeSettingItem[]>([]);
   const [isLoadingCustomer, setIsLoadingCustomer] = useState(hasUrlSearch);
@@ -613,11 +662,12 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   }, [currentPath, searchParams, setSearchParams]);
 
-  // Route guard: New customers cannot view Rentals/Billing/Operations; idle or existing customers with no agreements redirect from Rentals to Reservations
+  // Route guard: New/idle customers cannot view Rentals/Billing/Operations; existing customers with no agreements redirect from Rentals to Reservations
   useEffect(() => {
-    if (customerMode === 'new' && ['rentals', 'billing', 'operations'].includes(currentPath)) {
-      navigate(`/reservations${location.search}`, { replace: true });
-    } else if (customerMode === 'idle' && !isLoadingCustomer && currentPath === 'rentals') {
+    if (
+      (customerMode === 'new' || (customerMode === 'idle' && !isLoadingCustomer)) &&
+      ['rentals', 'billing', 'operations'].includes(currentPath)
+    ) {
       navigate(`/reservations${location.search}`, { replace: true });
     } else if (
       customerMode === 'existing' &&
@@ -643,21 +693,21 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   }, [locations, customer.locationId, customer.locationName]);
 
   const applyCustomerResultToState = useCallback(
-    async (c: CustomerDetailResult, fallbackMobile?: string, fallbackEmail?: string) => {
+    async (
+      c: CustomerDetailResult,
+      fallbackMobile?: string,
+      fallbackEmail?: string,
+      options?: { preserveSelectedVehicle?: boolean }
+    ) => {
       const fullName = [c.firstName, c.lastName].filter(Boolean).join(' ').trim();
       const fallbackCardName = c.contactCards?.find((card) => card.nameOnCard)?.nameOnCard?.trim();
       const displayName = fullName || c.name || fallbackCardName || c.email || '—';
 
-      let currentLocations = locations;
-      if (c.locationId && currentLocations.length === 0) {
-        const locRes = await apiService.getLocations(1, 50);
-        if (locRes.success && locRes.result?.items) {
-          currentLocations = locRes.result.items;
-          setLocations(currentLocations);
-        }
+      const matchedLoc = c.locationId ? locations.find((l) => l.id === c.locationId) : undefined;
+      if (c.locationId && locations.length === 0) {
+        // Non-blocking background load — useEffect resolves customer.locationName automatically
+        fetchLocations();
       }
-
-      const matchedLoc = c.locationId ? currentLocations.find((l) => l.id === c.locationId) : undefined;
       const docs = Array.isArray(c.identityDocuments) ? c.identityDocuments : [];
       const cards = Array.isArray(c.contactCards) ? c.contactCards : [];
 
@@ -701,8 +751,10 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         activeRentalNo: undefined,
         previousRentalNo: undefined,
       });
-      setHasSelectedVehicle(false);
-      setSelectedVehicle(null);
+      if (!options?.preserveSelectedVehicle) {
+        setHasSelectedVehicle(false);
+        setSelectedVehicle(null);
+      }
       setBillingSummary(emptyBillingSummary);
       setSelectedAgreementVouchers([]);
       setSelectedInvoiceLines([]);
@@ -855,7 +907,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
       return { agreementCount };
     },
-    [locations]
+    [locations, fetchLocations]
   );
 
   const applyNewCustomerState = useCallback(
@@ -949,6 +1001,35 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     []
   );
 
+  const isApiSystemError = (res: { success: boolean; error?: string | null }): boolean => {
+    if (res.success) return false;
+    const err = (res.error || '').toLowerCase();
+    if (!err) return false;
+    return (
+      err.startsWith('http 5') ||
+      err.includes('network') ||
+      err.includes('failed to fetch') ||
+      err.includes('timeout') ||
+      err.includes('server configuration')
+    );
+  };
+
+  const buildPreservedSearchUrl = useCallback(
+    (targetPath: string, paramKey: 'mobile' | 'email', paramVal: string): string => {
+      const nextParams = new URLSearchParams(location.search);
+      nextParams.delete('mobile');
+      nextParams.delete('mobileno');
+      nextParams.delete('mobileNo');
+      nextParams.delete('email');
+      if (paramVal) {
+        nextParams.set(paramKey, paramVal);
+      }
+      const qs = nextParams.toString();
+      return qs ? `${targetPath}?${qs}` : targetPath;
+    },
+    [location.search]
+  );
+
   const fetchCustomerData = useCallback(async () => {
     if (!urlMobile && !urlEmail) {
       return;
@@ -968,6 +1049,12 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         email: urlEmail || undefined,
       });
 
+      if (isApiSystemError(custRes)) {
+        // Do NOT treat a Speed 5xx / network outage as a "New Customer" (prevents duplicate profiles)
+        lastFetchedUrlKeyRef.current = null;
+        return;
+      }
+
       if (
         custRes.success &&
         custRes.result &&
@@ -979,11 +1066,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         applyNewCustomerState(urlMobile || undefined, urlEmail || undefined);
       }
     } catch {
-      setCustomer((prev) => ({
-        ...prev,
-        mobile: urlMobile || prev.mobile,
-        email: urlEmail || prev.email,
-      }));
+      lastFetchedUrlKeyRef.current = null;
     } finally {
       setIsLoadingCustomer(false);
     }
@@ -1473,20 +1556,24 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             address: created.address || payload.address || null,
           },
           payload.mobileNo || undefined,
-          payload.email || undefined
+          payload.email || undefined,
+          { preserveSelectedVehicle: true }
         );
 
         const paramKey = payload.mobileNo ? 'mobile' : 'email';
         const paramVal = payload.mobileNo || payload.email;
         if (paramVal) {
-          navigate(`${location.pathname}?${paramKey}=${encodeURIComponent(paramVal)}`, {
+          navigate(buildPreservedSearchUrl(location.pathname, paramKey, paramVal), {
             replace: true,
           });
         }
 
+        const successMsg = `Customer ${fullName || created.name || ''} created (ID: ${created.id})`;
+        window.dispatchEvent(new CustomEvent('customer:registered', { detail: { message: successMsg } }));
+
         return {
           success: true,
-          message: `Customer ${fullName || created.name || ''} created (ID: ${created.id})`,
+          message: successMsg,
           customerId: created.id,
         };
       }
@@ -1635,10 +1722,19 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (!trimmed) return { success: false, message: 'Please enter an email or phone number' };
 
     const isEmail = trimmed.includes('@');
-    if (!isEmail) {
+    if (isEmail) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+        return { success: false, message: 'Enter a valid email address' };
+      }
+    } else {
       if (trimmed.startsWith(' ')) trimmed = '+' + trimmed.trim();
       if (/^971\d+$/.test(trimmed)) trimmed = '+' + trimmed;
+      const digitsOnly = trimmed.replace(/\D/g, '');
+      if (!/^\+?[\d\s()-]+$/.test(trimmed) || digitsOnly.length < 7 || digitsOnly.length > 15) {
+        return { success: false, message: 'Enter a valid phone (7–15 digits) or email' };
+      }
     }
+
     const searchParam = isEmail ? { email: trimmed } : { mobileNo: trimmed };
     const queryKey = isEmail ? `|${trimmed}` : `${trimmed}|`;
     lastFetchedUrlKeyRef.current = queryKey;
@@ -1646,6 +1742,15 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setIsLoadingCustomer(true);
     try {
       const custRes = await apiService.getCustomerDetail(searchParam);
+
+      if (isApiSystemError(custRes)) {
+        lastFetchedUrlKeyRef.current = null;
+        return {
+          success: false,
+          message: 'CRM service temporarily unavailable — please retry',
+        };
+      }
+
       if (
         custRes.success &&
         custRes.result &&
@@ -1668,7 +1773,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
         const paramKey = isEmail ? 'email' : 'mobile';
         const targetPath = agreementCount > 0 ? '/rentals' : '/reservations';
-        navigate(`${targetPath}?${paramKey}=${encodeURIComponent(trimmed)}`, { replace: true });
+        navigate(buildPreservedSearchUrl(targetPath, paramKey, trimmed), { replace: true });
 
         return { success: true, message: `Loaded customer ${displayName}` };
       }
@@ -1683,10 +1788,11 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const targetPath = ['rentals', 'billing', 'operations'].includes(currentPath)
         ? '/reservations'
         : location.pathname;
-      navigate(`${targetPath}?${paramKey}=${encodeURIComponent(trimmed)}`, { replace: true });
+      navigate(buildPreservedSearchUrl(targetPath, paramKey, trimmed), { replace: true });
 
       return { success: false, message: `New customer — no Speed record for "${trimmed}"` };
     } catch {
+      lastFetchedUrlKeyRef.current = null;
       return { success: false, message: 'Network or lookup error' };
     } finally {
       setIsLoadingCustomer(false);
@@ -1795,20 +1901,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }));
 
     return { success: true, message: `Agreement ${activeRental.agreementNo} check-in recorded at ${returnLocName}` };
-  };
-
-  const fetchLocations = async (): Promise<LocationItem[]> => {
-    if (locations.length > 0) return locations;
-    try {
-      const res = await apiService.getLocations(1, 100);
-      if (res.success && res.result?.items) {
-        setLocations(res.result.items);
-        return res.result.items;
-      }
-    } catch (e) {
-      console.warn('Failed to fetch locations', e);
-    }
-    return locations;
   };
 
   const fetchChargesSettings = async (): Promise<ChargeSettingItem[]> => {

@@ -18,7 +18,8 @@ export const AppLayout: React.FC = () => {
   const { isLoadingCustomer, customerMode, agreementResults, activeNavTab } = useWorkspace();
 
   const isPendingRedirect =
-    (customerMode === 'new' && ['rentals', 'billing', 'operations'].includes(activeNavTab)) ||
+    ((customerMode === 'new' || (customerMode === 'idle' && !isLoadingCustomer)) &&
+      ['rentals', 'billing', 'operations'].includes(activeNavTab)) ||
     (customerMode === 'existing' && agreementResults.length === 0 && activeNavTab === 'rentals');
 
   return (
@@ -28,8 +29,8 @@ export const AppLayout: React.FC = () => {
 
       {/* 2. Main Flex Workspace (Fits Window 100% with Clean Rails) */}
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
-        {/* Left Customer 360 Column (hidden until new customer is registered) */}
-        {customerMode !== 'new' && <CustomerSidebar />}
+        {/* Left Customer 360 Column (shown only when a registered customer profile is loaded) */}
+        {customerMode === 'existing' && <CustomerSidebar />}
 
         {/* Center Workspace (Page Content + Communication Dock) */}
         <main className="flex-1 min-w-0 flex flex-col overflow-hidden bg-transparent relative">

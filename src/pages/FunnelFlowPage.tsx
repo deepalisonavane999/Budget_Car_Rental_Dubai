@@ -57,7 +57,7 @@ const formatDateTime = (iso?: string): string => {
 };
 
 export const FunnelFlowPage: React.FC = () => {
-  const { customer, locations, fetchLocations } = useWorkspace();
+  const { customer, customerMode, locations, fetchLocations } = useWorkspace();
   const [searchParams] = useSearchParams();
 
   const urlRefId = (
@@ -206,7 +206,10 @@ export const FunnelFlowPage: React.FC = () => {
     }
   }, [locations.length, fetchLocations]);
 
-  // Sync active customer profile fields
+  // Sync active customer profile fields & clear stale cross-customer state when caller switches
+  const customerIdentityKey = `${customerMode}|${customer.id}|${customer.mobile}|${customer.email}`;
+  const prevCustomerKeyRef = useRef<string>(customerIdentityKey);
+
   useEffect(() => {
     const cleanFirst = sanitizeCustomerValue(customer.firstName);
     const cleanLast = sanitizeCustomerValue(customer.lastName);
@@ -224,7 +227,33 @@ export const FunnelFlowPage: React.FC = () => {
     setPhone(cleanPhone);
     setOpenPhoneQuery(cleanPhone);
     setBranch(sanitizeCustomerValue(customer.locationName));
-  }, [customer.firstName, customer.lastName, customer.name, customer.email, customer.mobile, customer.locationName]);
+
+    if (prevCustomerKeyRef.current !== customerIdentityKey) {
+      prevCustomerKeyRef.current = customerIdentityKey;
+      setModel('');
+      setNewUsed('');
+      setDealValue('');
+      setRemarks('');
+      setFormErrors({});
+      setCreateResult(null);
+      setLookupQuery('');
+      setLookupError(null);
+      setLeadResult(null);
+      setIsLeadDropdownOpen(false);
+      setDrawerLeadId(null);
+      setDrawerResult(null);
+      setReferenceId(urlRefId || generateReferenceId());
+    }
+  }, [
+    customerIdentityKey,
+    customer.firstName,
+    customer.lastName,
+    customer.name,
+    customer.email,
+    customer.mobile,
+    customer.locationName,
+    urlRefId,
+  ]);
 
   useEffect(() => {
     if (urlRefId) {

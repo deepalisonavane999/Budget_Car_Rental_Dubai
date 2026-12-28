@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Search,
   Send,
@@ -42,9 +42,22 @@ export const ReservationsPage: React.FC = () => {
   const hasRegisteredCustomer =
     customerMode === 'existing' && Boolean(customer.id && customer.id !== '—');
   const isNewCaller = customerMode === 'new';
+  const isIdleMode = customerMode === 'idle';
   const callerContact =
     (customer.mobile && customer.mobile !== '—' ? customer.mobile : '') ||
     (customer.email && customer.email !== '—' ? customer.email : '');
+
+  useEffect(() => {
+    const onRegistered = (e: Event) => {
+      const msg = (e as CustomEvent<{ message?: string }>).detail?.message;
+      if (msg) {
+        setActionNotice(msg);
+        setTimeout(() => setActionNotice(null), 5000);
+      }
+    };
+    window.addEventListener('customer:registered', onRegistered);
+    return () => window.removeEventListener('customer:registered', onRegistered);
+  }, []);
 
   const renderVehicleGroup = (vg: any): string => {
     if (!vg) return '—';
@@ -471,6 +484,48 @@ export const ReservationsPage: React.FC = () => {
                   <span>Complete Step 1 First</span>
                 </div>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* Idle State Card (No customer searched yet) */}
+        {isIdleMode && bookingResults.length === 0 && (
+          <div className="soft-glass-card rounded-2xl p-6 text-center space-y-2.5 animate-fade-in">
+            <div className="w-10 h-10 mx-auto rounded-2xl bg-indigo-50 border border-indigo-100 text-indigo-500 flex items-center justify-center">
+              <Search className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-xs font-bold text-slate-900">Search a Customer to Get Started</h3>
+              <p className="text-[11px] text-slate-500 mt-1 max-w-md mx-auto">
+                Enter a customer&apos;s phone number or email in the top bar to load their profile, bookings, and rentals — or check live vehicle availability above anytime.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Zero Bookings Empty State (Registered existing customer with no reservations yet) */}
+        {hasRegisteredCustomer && bookingResults.length === 0 && (
+          <div className="soft-glass-card rounded-2xl p-6 text-center space-y-3 animate-fade-in">
+            <div className="w-10 h-10 mx-auto rounded-2xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center">
+              <CalendarPlus className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-xs font-bold text-slate-900">No Bookings Yet</h3>
+              <p className="text-[11px] text-slate-500 mt-1 max-w-md mx-auto">
+                {customer.name && customer.name !== '—'
+                  ? `No reservations on file for ${customer.name} yet. Select a vehicle or create their first booking below.`
+                  : 'No reservations on file for this customer yet. Create their first booking below.'}
+              </p>
+            </div>
+            <div className="flex items-center justify-center gap-2 pt-0.5">
+              <button
+                type="button"
+                onClick={handleCreateBooking}
+                className="h-8 px-4 soft-btn-violet text-white rounded-xl text-[11px] font-semibold inline-flex items-center space-x-1.5 transition-all cursor-pointer"
+              >
+                <CalendarPlus className="w-3.5 h-3.5" />
+                <span>Create First Booking</span>
+              </button>
             </div>
           </div>
         )}

@@ -57,7 +57,6 @@ export const CustomerSidebar: React.FC = () => {
     toggleLeftSidebar,
     setIsDocDrawerOpen,
     setIsCustomerEditOpen,
-    setActiveNavTab,
   } = useWorkspace();
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [isDesktop, setIsDesktop] = useState<boolean>(() =>
@@ -249,7 +248,7 @@ export const CustomerSidebar: React.FC = () => {
             </div>
           </div>
 
-          {isLoadingCustomer ? (
+          {isLoadingCustomer && (!customer.id || customer.id === '—') ? (
             <div className="py-10 text-center text-xs text-slate-400">
               Loading...
             </div>
@@ -693,25 +692,19 @@ export const CustomerSidebar: React.FC = () => {
             {customer.activeRentalNo && (
               <div className="flex justify-between items-center gap-2 py-1.5 border-b border-indigo-50/90 min-w-0">
                 <span className="text-slate-400 shrink-0 text-[10px]">Active Rental</span>
-                <button
-                  onClick={() => setActiveNavTab('rentals')}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 hover:bg-emerald-100/80 border border-emerald-200/90 font-mono font-semibold text-[10px] text-emerald-700 truncate cursor-pointer transition-colors"
-                >
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/90 font-mono font-semibold text-[10px] text-emerald-700 truncate">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
                   <span>{customer.activeRentalNo}</span>
-                </button>
+                </span>
               </div>
             )}
 
             {customer.previousRentalNo && (
               <div className="flex justify-between items-center gap-2 py-1.5 border-b border-indigo-50/90 min-w-0">
                 <span className="text-slate-400 shrink-0 text-[10px]">Previous Rental</span>
-                <button
-                  onClick={() => setActiveNavTab('billing')}
-                  className="px-2.5 py-0.5 rounded-full bg-slate-100/90 hover:bg-indigo-50 border border-slate-200/80 hover:border-indigo-200 font-mono font-semibold text-[10px] text-slate-700 hover:text-indigo-700 truncate cursor-pointer transition-colors"
-                >
+                <span className="px-2.5 py-0.5 rounded-full bg-slate-100/90 border border-slate-200/80 font-mono font-semibold text-[10px] text-slate-700 truncate">
                   {customer.previousRentalNo}
-                </button>
+                </span>
               </div>
             )}
           </div>

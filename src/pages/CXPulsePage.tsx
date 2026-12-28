@@ -56,8 +56,9 @@ const formatDateTime = (iso?: string): string => {
 };
 
 export const CXPulsePage: React.FC = () => {
-  const { customer } = useWorkspace();
+  const { customer, customerMode } = useWorkspace();
   const [searchParams] = useSearchParams();
+  const isUnregisteredCaller = customerMode !== 'existing';
 
   const urlExternalRef = (
     searchParams.get('externalRef') ||
@@ -145,14 +146,34 @@ export const CXPulsePage: React.FC = () => {
 
   const iframeUrl = 'https://cxpulse.agmcgroup.ae/login';
 
-  // Sync active customer profile fields
+  // Sync active customer profile fields & clear stale cross-customer state when caller switches
+  const customerIdentityKey = `${customerMode}|${customer.id}|${customer.mobile}|${customer.email}`;
+  const prevCustomerKeyRef = useRef<string>(customerIdentityKey);
+
   useEffect(() => {
     setCustomerName(sanitizeCustomerValue(customer.name));
     setCustomerEmail(sanitizeCustomerValue(customer.email));
     const cleanPhone = sanitizeCustomerValue(customer.mobile);
     setCustomerPhone(cleanPhone);
     setOpenPhoneQuery(cleanPhone);
-  }, [customer.name, customer.email, customer.mobile]);
+
+    if (prevCustomerKeyRef.current !== customerIdentityKey) {
+      prevCustomerKeyRef.current = customerIdentityKey;
+      setSubject('');
+      setDescription('');
+      setType('Complaint');
+      setPriority('medium');
+      setFormErrors({});
+      setCreateResult(null);
+      setLookupTicketId('');
+      setLookupError(null);
+      setStatusResult(null);
+      setIsLookupDropdownOpen(false);
+      setDrawerTicketNo(null);
+      setDrawerResult(null);
+      setExternalRef(urlExternalRef || generateExternalRef());
+    }
+  }, [customerIdentityKey, customer.name, customer.email, customer.mobile, urlExternalRef]);
 
   useEffect(() => {
     if (urlExternalRef) {
@@ -274,6 +295,14 @@ export const CXPulsePage: React.FC = () => {
 
     if (cleanEmail && !EMAIL_REGEX.test(cleanEmail)) {
       errors.customerEmail = 'Enter a valid email address.';
+    }
+
+    const cleanPhoneVal = customerPhone.trim();
+    if (cleanPhoneVal) {
+      const digits = cleanPhoneVal.replace(/\D/g, '');
+      if (!/^\+?[\d\s()-]+$/.test(cleanPhoneVal) || digits.length < 7 || digits.length > 15) {
+        errors.customerPhone = 'Phone number must contain 7–15 digits.';
+      }
     }
 
     if (Object.keys(errors).length > 0) {
@@ -886,6 +915,77 @@ export const CXPulsePage: React.FC = () => {
         {activeTab === 'create' && (
           <form onSubmit={handleCreateSubmit} noValidate className="flex-1 min-h-0 flex flex-col">
             <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3.5 bg-slate-50/40">
+              {/* Caller Details (shown for unregistered new/idle callers so tickets always carry name & phone) */}
+              {isUnregisteredCaller && (
+                <div className="bg-white border border-indigo-100/90 rounded-2xl p-4 shadow-[0_2px_12px_rgba(99,102,241,0.04)] space-y-3">
+                  <div className="flex items-center space-x-1.5 text-[10px] font-bold uppercase tracking-wider text-purple-600">
+                    <Phone className="w-3.5 h-3.5 text-purple-500 shrink-0" />
+                    <span>Caller Details</span>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                        Customer Name
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={255}
+                        value={customerName}
+                        onChange={(e) => setCustomerName(e.target.value)}
+                        placeholder="Caller full name"
+                        className="w-full text-xs px-3 py-2 bg-white border border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 rounded-xl text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                        Customer Phone
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={40}
+                        value={customerPhone}
+                        onChange={(e) => {
+                          setCustomerPhone(e.target.value);
+                          if (formErrors.customerPhone) setFormErrors((p) => ({ ...p, customerPhone: '' }));
+                        }}
+                        placeholder="Phone number"
+                        className={`w-full text-xs px-3 py-2 bg-white border rounded-xl font-mono text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden ${
+                          formErrors.customerPhone
+                            ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
+                            : 'border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100'
+                        }`}
+                      />
+                      {formErrors.customerPhone && (
+                        <p className="text-[11px] text-rose-600 mt-1">{formErrors.customerPhone}</p>
+                      )}
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                        Customer Email
+                      </label>
+                      <input
+                        type="email"
+                        maxLength={255}
+                        value={customerEmail}
+                        onChange={(e) => {
+                          setCustomerEmail(e.target.value);
+                          if (formErrors.customerEmail) setFormErrors((p) => ({ ...p, customerEmail: '' }));
+                        }}
+                        placeholder="Email address"
+                        className={`w-full text-xs px-3 py-2 bg-white border rounded-xl text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden ${
+                          formErrors.customerEmail
+                            ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
+                            : 'border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100'
+                        }`}
+                      />
+                      {formErrors.customerEmail && (
+                        <p className="text-[11px] text-rose-600 mt-1">{formErrors.customerEmail}</p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* Section 1: Ticket Details */}
               <div className="bg-white border border-indigo-100/90 rounded-2xl p-4 shadow-[0_2px_12px_rgba(99,102,241,0.04)] space-y-3.5">
                 <div className="flex items-center space-x-1.5 text-[10px] font-bold uppercase tracking-wider text-indigo-600">

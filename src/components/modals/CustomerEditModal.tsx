@@ -44,11 +44,14 @@ export const CustomerEditModal: React.FC = () => {
 
   const firstNameRef = useRef<HTMLInputElement>(null);
   const lastNameRef = useRef<HTMLInputElement>(null);
+  const dobRef = useRef<HTMLInputElement>(null);
   const mobileRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
   const locationRef = useRef<HTMLSelectElement>(null);
   const nationalityRef = useRef<HTMLInputElement>(null);
   const cityRef = useRef<HTMLInputElement>(null);
+
+  const todayIso = new Date().toISOString().split('T')[0];
 
   const focusField = (ref: React.RefObject<HTMLElement | null>) => {
     const el = ref.current;
@@ -115,6 +118,18 @@ export const CustomerEditModal: React.FC = () => {
     }
     if (!lastName.trim()) {
       setErr('lastName', 'Last name is required.', lastNameRef);
+    }
+
+    if (dateOfBirth.trim()) {
+      const dobDate = new Date(`${dateOfBirth.trim()}T00:00:00`);
+      const now = new Date();
+      const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const minAdultDate = new Date(now.getFullYear() - 18, now.getMonth(), now.getDate());
+      if (Number.isNaN(dobDate.getTime()) || dobDate > todayStart) {
+        setErr('dateOfBirth', 'Date of birth cannot be in the future.', dobRef);
+      } else if (dobDate > minAdultDate) {
+        setErr('dateOfBirth', 'Customer must be at least 18 years old.', dobRef);
+      }
     }
 
     const cleanMobile = mobile.trim();
@@ -324,11 +339,22 @@ export const CustomerEditModal: React.FC = () => {
               <div>
                 <label className="block text-[11px] font-semibold text-slate-700 mb-1">Date of Birth</label>
                 <input
+                  ref={dobRef}
                   type="date"
+                  max={todayIso}
                   value={dateOfBirth}
-                  onChange={(e) => setDateOfBirth(e.target.value)}
-                  className={inputCls}
+                  onChange={(e) => {
+                    setDateOfBirth(e.target.value);
+                    if (fieldErrors.dateOfBirth) {
+                      setFieldErrors((prev) => ({ ...prev, dateOfBirth: '' }));
+                      setErrorMsg(null);
+                    }
+                  }}
+                  className={getInputCls('dateOfBirth')}
                 />
+                {fieldErrors.dateOfBirth && (
+                  <p className="text-[11px] text-rose-600 mt-1">{fieldErrors.dateOfBirth}</p>
+                )}
               </div>
 
               <div>

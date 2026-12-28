@@ -37,6 +37,21 @@ export const NavigationTabs: React.FC = () => {
   // General Customer Search State
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFeedback, setSearchFeedback] = useState<string | null>(null);
+  const [searchFeedbackIsError, setSearchFeedbackIsError] = useState(false);
+
+  // Keep navbar search box synced with URL / newly registered customer contact
+  useEffect(() => {
+    if (customerMode === 'idle') {
+      setSearchQuery('');
+      return;
+    }
+    const activeContact =
+      (customer.mobile && customer.mobile !== '—' ? customer.mobile : '') ||
+      (customer.email && customer.email !== '—' ? customer.email : '');
+    if (activeContact) {
+      setSearchQuery(activeContact);
+    }
+  }, [customerMode, customer.mobile, customer.email]);
 
   // Billing Booking Filter & Search State
   const [bookingQuery, setBookingQuery] = useState('');
@@ -75,16 +90,17 @@ export const NavigationTabs: React.FC = () => {
     { id: 'cx-pulse', label: 'CX Pulse', icon: Activity, iconColor: 'text-rose-500', existingOnly: false },
     { id: 'funnel-flow', label: 'Funnel Flow', icon: GitFork, iconColor: 'text-fuchsia-500', existingOnly: false },
   ];
+  const hideExistingOnlyTabs = customerMode === 'new' || customerMode === 'idle';
   const hideRentals =
-    customerMode === 'idle' ||
+    hideExistingOnlyTabs ||
     (customerMode === 'existing' && !isLoadingCustomer && agreementResults.length === 0);
   const isPendingRedirect =
-    (customerMode === 'new' && ['rentals', 'billing', 'operations'].includes(activeNavTab)) ||
-    (hideRentals && activeNavTab === 'rentals');
+    (hideExistingOnlyTabs && !isLoadingCustomer && ['rentals', 'billing', 'operations'].includes(activeNavTab)) ||
+    (hideRentals && !isLoadingCustomer && activeNavTab === 'rentals');
   const tabs = isLoadingCustomer || isPendingRedirect
     ? []
     : allTabs.filter((t) => {
-        if (customerMode === 'new' && t.existingOnly) return false;
+        if (hideExistingOnlyTabs && t.existingOnly) return false;
         if (hideRentals && t.id === 'rentals') return false;
         return true;
       });
@@ -94,6 +110,7 @@ export const NavigationTabs: React.FC = () => {
     e.preventDefault();
     if (!searchQuery.trim()) return;
     const res = await searchCustomer(searchQuery);
+    setSearchFeedbackIsError(!res.success);
     setSearchFeedback(res.message);
     setTimeout(() => setSearchFeedback(null), 4000);
   };
@@ -101,6 +118,7 @@ export const NavigationTabs: React.FC = () => {
   const handleClear = () => {
     setSearchQuery('');
     setSearchFeedback(null);
+    setSearchFeedbackIsError(false);
     resetCustomer();
   };
 
@@ -405,7 +423,14 @@ export const NavigationTabs: React.FC = () => {
               )}
             </button>
             {searchFeedback && (
-              <span className="ml-1.5 text-[10px] font-semibold text-indigo-700 animate-fade-in bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200/80 truncate max-w-[150px]">
+              <span
+                className={`ml-1.5 text-[10px] font-semibold animate-fade-in px-2 py-0.5 rounded-full border truncate max-w-[200px] ${
+                  searchFeedbackIsError
+                    ? 'text-amber-800 bg-amber-50 border-amber-200/90'
+                    : 'text-indigo-700 bg-indigo-50 border-indigo-200/80'
+                }`}
+                title={searchFeedback}
+              >
                 {searchFeedback}
               </span>
             )}
