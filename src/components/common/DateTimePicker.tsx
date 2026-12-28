@@ -6,6 +6,7 @@ interface DateTimePickerProps {
   time: string; // HH:mm or ''
   placeholder: string;
   minDate?: string; // YYYY-MM-DD
+  minTime?: string; // HH:mm — disables slots <= minTime when selected date === minDate
   align?: 'left' | 'right';
   onChange: (date: string, time: string) => void;
 }
@@ -39,6 +40,7 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
   time,
   placeholder,
   minDate,
+  minTime,
   align = 'left',
   onChange,
 }) => {
@@ -100,14 +102,30 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
     setView((v) => (v.month === 11 ? { year: v.year + 1, month: 0 } : { year: v.year, month: v.month + 1 }));
   };
 
+  const isSlotDisabled = (slot: string, targetDate: string): boolean => {
+    if (!minDate || !minTime) return false;
+    if (targetDate < minDate) return true;
+    if (targetDate === minDate) return slot <= minTime;
+    return false;
+  };
+
+  const getFirstValidTimeForDate = (targetDate: string, preferredTime: string): string => {
+    const candidate = preferredTime || '10:00';
+    if (!isSlotDisabled(candidate, targetDate)) return candidate;
+    const nextSlot = TIME_SLOTS.find((s) => !isSlotDisabled(s, targetDate));
+    return nextSlot || candidate;
+  };
+
   const handleSelectDay = (day: number) => {
     const ymd = toYMD(view.year, view.month, day);
     if (minDate && ymd < minDate) return;
-    onChange(ymd, time || '10:00');
+    const safeTime = getFirstValidTimeForDate(ymd, time || '10:00');
+    onChange(ymd, safeTime);
   };
 
   const handleSelectTime = (slot: string) => {
     const activeDate = date || minDate || todayStr;
+    if (isSlotDisabled(slot, activeDate)) return;
     onChange(activeDate, slot);
     setOpen(false);
   };
@@ -115,6 +133,7 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
   const displayText = formatDisplay(date, time);
   const timeOptions =
     time && !TIME_SLOTS.includes(time) ? [time, ...TIME_SLOTS].sort() : TIME_SLOTS;
+  const activeTimeDate = date || minDate || todayStr;
 
   return (
     <div ref={containerRef} className="relative">
@@ -241,15 +260,19 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
             <div className="max-h-[232px] overflow-y-auto p-1.5 space-y-0.5">
               {timeOptions.map((slot) => {
                 const isSelected = time === slot;
+                const slotDisabled = isSlotDisabled(slot, activeTimeDate);
                 return (
                   <button
                     key={slot}
                     type="button"
+                    disabled={slotDisabled}
                     onClick={() => handleSelectTime(slot)}
-                    className={`w-full py-1.5 px-2 rounded-md text-xs font-mono text-center transition-colors cursor-pointer ${
-                      isSelected
-                        ? 'bg-blue-600 text-white font-bold'
-                        : 'text-slate-700 hover:bg-blue-50 hover:text-blue-700'
+                    className={`w-full py-1.5 px-2 rounded-md text-xs font-mono text-center transition-colors ${
+                      slotDisabled
+                        ? 'text-slate-300 cursor-not-allowed'
+                        : isSelected
+                        ? 'bg-blue-600 text-white font-bold cursor-pointer'
+                        : 'text-slate-700 hover:bg-blue-50 hover:text-blue-700 cursor-pointer'
                     }`}
                   >
                     {slot}

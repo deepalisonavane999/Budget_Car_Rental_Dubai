@@ -154,8 +154,18 @@ export const NavigationTabs: React.FC = () => {
     setFilterDateError(null);
     setBookingFeedback(null);
     const parsedId = parseInt(filterCustomerId.trim(), 10);
-    // Only pass customerId if explicitly specified; otherwise send 0 (do not auto-inject current customer)
-    const validCustomerId = !isNaN(parsedId) && parsedId > 0 ? parsedId : 0;
+    const activeCustId =
+      customer.id && customer.id !== '—'
+        ? parseInt(String(customer.id).replace(/\D/g, ''), 10) || 0
+        : 0;
+    const hasSpecificRef = Boolean(bookingQuery.trim() || filterConfirmationNo.trim());
+    // Scope to active customer unless an explicit Customer ID or specific booking/confirmation reference is provided
+    const validCustomerId =
+      !isNaN(parsedId) && parsedId > 0
+        ? parsedId
+        : hasSpecificRef
+        ? 0
+        : activeCustId;
 
     window.dispatchEvent(new CustomEvent('billing:show-bookings'));
     const res = await executeBookingFilter({

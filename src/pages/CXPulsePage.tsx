@@ -28,6 +28,7 @@ import {
   CXPulseTicketDetails,
 } from '../services/apiService';
 import { generateTimestampId } from '../utils/idGenerator';
+import { validatePhoneNumber } from '../utils/phoneValidation';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -58,7 +59,6 @@ const formatDateTime = (iso?: string): string => {
 export const CXPulsePage: React.FC = () => {
   const { customer, customerMode } = useWorkspace();
   const [searchParams] = useSearchParams();
-  const isUnregisteredCaller = customerMode !== 'existing';
 
   const urlExternalRef = (
     searchParams.get('externalRef') ||
@@ -297,12 +297,9 @@ export const CXPulsePage: React.FC = () => {
       errors.customerEmail = 'Enter a valid email address.';
     }
 
-    const cleanPhoneVal = customerPhone.trim();
-    if (cleanPhoneVal) {
-      const digits = cleanPhoneVal.replace(/\D/g, '');
-      if (!/^\+?[\d\s()-]+$/.test(cleanPhoneVal) || digits.length < 7 || digits.length > 15) {
-        errors.customerPhone = 'Phone number must contain 7–15 digits.';
-      }
+    const phoneError = validatePhoneNumber(customerPhone, { required: false });
+    if (phoneError) {
+      errors.customerPhone = phoneError;
     }
 
     if (Object.keys(errors).length > 0) {
@@ -914,82 +911,80 @@ export const CXPulsePage: React.FC = () => {
         {/* TAB 1: Raise a Ticket (POST /api/integration/v1/tickets) */}
         {activeTab === 'create' && (
           <form onSubmit={handleCreateSubmit} noValidate className="flex-1 min-h-0 flex flex-col">
-            <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3.5 bg-slate-50/40">
-              {/* Caller Details (shown for unregistered new/idle callers so tickets always carry name & phone) */}
-              {isUnregisteredCaller && (
-                <div className="bg-white border border-indigo-100/90 rounded-2xl p-4 shadow-[0_2px_12px_rgba(99,102,241,0.04)] space-y-3">
-                  <div className="flex items-center space-x-1.5 text-[10px] font-bold uppercase tracking-wider text-purple-600">
-                    <Phone className="w-3.5 h-3.5 text-purple-500 shrink-0" />
-                    <span>Caller Details</span>
+            <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3 bg-slate-50/40">
+              {/* Section 1: Contact Details (always visible, pre-filled from active customer like FunnelFlow) */}
+              <div className="bg-white border border-indigo-100/90 rounded-2xl p-3.5 shadow-[0_2px_12px_rgba(99,102,241,0.04)] space-y-2.5">
+                <div className="flex items-center space-x-1.5 text-[10px] font-bold uppercase tracking-wider text-indigo-600">
+                  <UserPlus className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                  <span>Contact Details</span>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Customer Name
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={255}
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      placeholder="Customer name"
+                      className="w-full text-xs px-3 py-2 bg-white border border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 rounded-xl text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden"
+                    />
                   </div>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                        Customer Name
-                      </label>
-                      <input
-                        type="text"
-                        maxLength={255}
-                        value={customerName}
-                        onChange={(e) => setCustomerName(e.target.value)}
-                        placeholder="Caller full name"
-                        className="w-full text-xs px-3 py-2 bg-white border border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 rounded-xl text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                        Customer Phone
-                      </label>
-                      <input
-                        type="text"
-                        maxLength={40}
-                        value={customerPhone}
-                        onChange={(e) => {
-                          setCustomerPhone(e.target.value);
-                          if (formErrors.customerPhone) setFormErrors((p) => ({ ...p, customerPhone: '' }));
-                        }}
-                        placeholder="Phone number"
-                        className={`w-full text-xs px-3 py-2 bg-white border rounded-xl font-mono text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden ${
-                          formErrors.customerPhone
-                            ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
-                            : 'border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100'
-                        }`}
-                      />
-                      {formErrors.customerPhone && (
-                        <p className="text-[11px] text-rose-600 mt-1">{formErrors.customerPhone}</p>
-                      )}
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                        Customer Email
-                      </label>
-                      <input
-                        type="email"
-                        maxLength={255}
-                        value={customerEmail}
-                        onChange={(e) => {
-                          setCustomerEmail(e.target.value);
-                          if (formErrors.customerEmail) setFormErrors((p) => ({ ...p, customerEmail: '' }));
-                        }}
-                        placeholder="Email address"
-                        className={`w-full text-xs px-3 py-2 bg-white border rounded-xl text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden ${
-                          formErrors.customerEmail
-                            ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
-                            : 'border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100'
-                        }`}
-                      />
-                      {formErrors.customerEmail && (
-                        <p className="text-[11px] text-rose-600 mt-1">{formErrors.customerEmail}</p>
-                      )}
-                    </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Phone
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={40}
+                      value={customerPhone}
+                      onChange={(e) => {
+                        setCustomerPhone(e.target.value);
+                        if (formErrors.customerPhone) setFormErrors((p) => ({ ...p, customerPhone: '' }));
+                      }}
+                      placeholder="Phone number"
+                      className={`w-full text-xs px-3 py-2 bg-white border rounded-xl font-mono text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden ${
+                        formErrors.customerPhone
+                          ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
+                          : 'border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100'
+                      }`}
+                    />
+                    {formErrors.customerPhone && (
+                      <p className="text-[11px] text-rose-600 mt-1">{formErrors.customerPhone}</p>
+                    )}
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Email
+                    </label>
+                    <input
+                      type="email"
+                      maxLength={255}
+                      value={customerEmail}
+                      onChange={(e) => {
+                        setCustomerEmail(e.target.value);
+                        if (formErrors.customerEmail) setFormErrors((p) => ({ ...p, customerEmail: '' }));
+                      }}
+                      placeholder="Email address"
+                      className={`w-full text-xs px-3 py-2 bg-white border rounded-xl text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden ${
+                        formErrors.customerEmail
+                          ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
+                          : 'border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100'
+                      }`}
+                    />
+                    {formErrors.customerEmail && (
+                      <p className="text-[11px] text-rose-600 mt-1">{formErrors.customerEmail}</p>
+                    )}
                   </div>
                 </div>
-              )}
+              </div>
 
-              {/* Section 1: Ticket Details */}
-              <div className="bg-white border border-indigo-100/90 rounded-2xl p-4 shadow-[0_2px_12px_rgba(99,102,241,0.04)] space-y-3.5">
-                <div className="flex items-center space-x-1.5 text-[10px] font-bold uppercase tracking-wider text-indigo-600">
-                  <Tag className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+              {/* Section 2: Ticket Details */}
+              <div className="bg-white border border-indigo-100/90 rounded-2xl p-3.5 shadow-[0_2px_12px_rgba(99,102,241,0.04)] space-y-3">
+                <div className="flex items-center space-x-1.5 text-[10px] font-bold uppercase tracking-wider text-purple-600">
+                  <Tag className="w-3.5 h-3.5 text-purple-500 shrink-0" />
                   <span>Ticket Details</span>
                 </div>
 
@@ -1076,8 +1071,8 @@ export const CXPulsePage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Section 2: Description */}
-              <div className="bg-white border border-indigo-100/90 rounded-2xl p-4 shadow-[0_2px_12px_rgba(99,102,241,0.04)] space-y-2.5">
+              {/* Section 3: Description */}
+              <div className="bg-white border border-indigo-100/90 rounded-2xl p-3.5 shadow-[0_2px_12px_rgba(99,102,241,0.04)] space-y-2.5">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center space-x-1.5 text-[10px] font-bold uppercase tracking-wider text-sky-600">
                     <FileText className="w-3.5 h-3.5 text-sky-500 shrink-0" />
@@ -1090,12 +1085,12 @@ export const CXPulsePage: React.FC = () => {
                   )}
                 </div>
                 <textarea
-                  rows={7}
+                  rows={5}
                   maxLength={2000}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Description"
-                  className="w-full min-h-[160px] text-xs px-3.5 py-2.5 bg-white border border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 rounded-xl text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden resize-y leading-relaxed"
+                  className="w-full min-h-[120px] text-xs px-3.5 py-2.5 bg-white border border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 rounded-xl text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden resize-y leading-relaxed"
                 />
               </div>
 

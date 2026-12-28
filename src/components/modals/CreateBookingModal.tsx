@@ -1068,6 +1068,10 @@ export const CreateBookingModal: React.FC = () => {
       setScheduleStepError('Please select Pickup Date & Time and Return Date & Time.');
       return false;
     }
+    if (startDate < todayDateStr) {
+      setScheduleStepError('Pickup Date cannot be in the past.');
+      return false;
+    }
     if (new Date(endDateTime) <= new Date(startDateTime)) {
       setScheduleStepError('Return Date & Time must be after Pickup Date & Time.');
       return false;
@@ -1783,40 +1787,73 @@ export const CreateBookingModal: React.FC = () => {
                 {/* Date & Time Grid + Total Days / Hours (Matches Speed Auto) */}
                 <div className="p-3 bg-slate-50/80 rounded-xl border border-slate-200 space-y-2.5">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1">
-                        Pickup Date &amp; Time <span className="text-rose-500">*</span>
-                      </label>
-                      <DateTimePicker
-                        date={startDate}
-                        time={startTime}
-                        placeholder="Select pickup date & time"
-                        minDate={todayDateStr}
-                        align="left"
-                        onChange={(d, t) => {
-                          setStartDate(d);
-                          setStartTime(t);
-                          if (scheduleStepError) setScheduleStepError(null);
-                        }}
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1">
-                        Return Date &amp; Time <span className="text-rose-500">*</span>
-                      </label>
-                      <DateTimePicker
-                        date={endDate}
-                        time={endTime}
-                        placeholder="Select return date & time"
-                        minDate={startDate || todayDateStr}
-                        align="right"
-                        onChange={(d, t) => {
-                          setEndDate(d);
-                          setEndTime(t);
-                          if (scheduleStepError) setScheduleStepError(null);
-                        }}
-                      />
-                    </div>
+                    {(() => {
+                      const now = new Date();
+                      const currentHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+                      const addOneDay = (ymd: string) => {
+                        const dt = new Date(`${ymd}T00:00:00`);
+                        if (Number.isNaN(dt.getTime())) return ymd;
+                        dt.setDate(dt.getDate() + 1);
+                        return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+                      };
+                      const effectiveStartTime = startTime || '10:00';
+                      const returnMinDate = startDate
+                        ? effectiveStartTime >= '23:30'
+                          ? addOneDay(startDate)
+                          : startDate
+                        : todayDateStr;
+                      const returnMinTime =
+                        startDate && returnMinDate === startDate ? effectiveStartTime : undefined;
+
+                      return (
+                        <>
+                          <div>
+                            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1">
+                              Pickup Date &amp; Time <span className="text-rose-500">*</span>
+                            </label>
+                            <DateTimePicker
+                              date={startDate}
+                              time={startTime}
+                              placeholder="Select pickup date & time"
+                              minDate={todayDateStr}
+                              minTime={currentHHMM}
+                              align="left"
+                              onChange={(d, t) => {
+                                setStartDate(d);
+                                setStartTime(t);
+                                if (d && endDate) {
+                                  const nextStartMs = new Date(`${d}T${t || '10:00'}:00`).getTime();
+                                  const curEndMs = new Date(`${endDate}T${endTime || '10:00'}:00`).getTime();
+                                  if (!Number.isNaN(nextStartMs) && !Number.isNaN(curEndMs) && curEndMs <= nextStartMs) {
+                                    setEndDate(addOneDay(d));
+                                    setEndTime(t || endTime || '10:00');
+                                  }
+                                }
+                                if (scheduleStepError) setScheduleStepError(null);
+                              }}
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1">
+                              Return Date &amp; Time <span className="text-rose-500">*</span>
+                            </label>
+                            <DateTimePicker
+                              date={endDate}
+                              time={endTime}
+                              placeholder="Select return date & time"
+                              minDate={returnMinDate}
+                              minTime={returnMinTime}
+                              align="right"
+                              onChange={(d, t) => {
+                                setEndDate(d);
+                                setEndTime(t);
+                                if (scheduleStepError) setScheduleStepError(null);
+                              }}
+                            />
+                          </div>
+                        </>
+                      );
+                    })()}
                   </div>
                   <div className="pt-2 border-t border-slate-200/80 text-[11px]">
                     <div className="flex items-center justify-between bg-white px-2.5 py-1.5 rounded border border-slate-200">

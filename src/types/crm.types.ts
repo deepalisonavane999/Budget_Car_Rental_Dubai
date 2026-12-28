@@ -80,6 +80,9 @@ export interface BillingSummary {
   amountPaid: number;
   balance: number;
   isPaid: boolean;
+  hasInvoice?: boolean;
+  hasPaid?: boolean;
+  hasBalance?: boolean;
   chargeBreakdown: Array<{
     item: string;
     amount: number;

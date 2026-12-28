@@ -341,7 +341,7 @@ export const ReservationsPage: React.FC = () => {
                 </div>
                 <div>
                   <h3 className="text-xs font-bold text-slate-900 tracking-tight">
-                    New Customer Booking Flow
+                    New Customer Registration
                   </h3>
                   <p className="text-[11px] text-slate-500 mt-0.5">
                     {callerContact ? (
@@ -381,7 +381,7 @@ export const ReservationsPage: React.FC = () => {
                     <div>
                       <h4 className="text-xs font-bold text-slate-900">Register Customer Profile</h4>
                       <p className="text-[11px] text-slate-500 leading-relaxed mt-1">
-                        Save the caller&apos;s name, email, and branch in Speed CRM to generate a Customer ID.
+                        Save the caller&apos;s profile details to generate a Customer ID and unlock bookings.
                       </p>
                     </div>
                   </div>

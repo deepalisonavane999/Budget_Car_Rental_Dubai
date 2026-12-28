@@ -113,14 +113,26 @@ export const BillingPage: React.FC = () => {
   useEffect(() => {
     const openIdx = agreementResults.findIndex((a) => isAgreementOpen(a));
     const initialIdx = openIdx >= 0 ? openIdx : 0;
-    setSelectedHeaderIdx(initialIdx);
     const initialAgr = agreementResults[initialIdx];
     if (initialAgr?.agreementNo && lastInitializedAgrRef.current !== initialAgr.agreementNo) {
       lastInitializedAgrRef.current = initialAgr.agreementNo;
+      setSelectedHeaderIdx(initialIdx);
       setSelectedAgreementNo(initialAgr.agreementNo);
+      setHasUserSelectedAgreement(true);
+      const workspaceCustId =
+        customer.id && customer.id !== '—'
+          ? parseInt(String(customer.id).replace(/\D/g, ''), 10) || undefined
+          : undefined;
+      const resolvedCustId = initialAgr.customer?.id || initialAgr.customerId || workspaceCustId;
+      loadBillingForAgreement(initialAgr.agreementNo, resolvedCustId);
+    } else if (!initialAgr) {
+      lastInitializedAgrRef.current = null;
+      setSelectedHeaderIdx(0);
+      setSelectedAgreementNo(null);
       setHasUserSelectedAgreement(false);
     }
-  }, [agreementResults]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [agreementResults, customer.id]);
 
   const handleSelectAgreement = async (
     bNo: string,
@@ -248,6 +260,9 @@ export const BillingPage: React.FC = () => {
       setHasLoadedDeposits(false);
       setDepositNotice(null);
       setDepositCurrentPage(1);
+      if (activeBillingSection === 'deposits' && nextId) {
+        fetchDeposits(nextId, '');
+      }
     } else {
       if (nextId && !agreementCustomerId) {
         setAgreementCustomerId(nextId);
@@ -511,14 +526,12 @@ export const BillingPage: React.FC = () => {
                         onClick={() => {
                           const params = new URLSearchParams(window.location.search);
                           params.set('op', 'accidents');
-                          params.set('searchBy', 'policeReportNo');
-                          params.delete('plate');
-                          const reportNo = (selectedHeaderAgreement as any)?.policeReportNo;
-                          if (reportNo) params.set('policeReportNo', String(reportNo));
-                          else params.delete('policeReportNo');
+                          params.set('plate', displayedRental.vehicle.plateNo);
+                          params.delete('searchBy');
+                          params.delete('policeReportNo');
                           navigate(`/operations?${params.toString()}`);
                         }}
-                        title="Check Accident & Police Reports by Police Report No"
+                        title={`Check Accident & Police Reports for plate ${displayedRental.vehicle.plateNo}`}
                         className="px-1.5 py-0.5 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 rounded text-[9px] font-semibold flex items-center space-x-0.5 transition-colors cursor-pointer"
                       >
                         <AlertTriangle className="w-2.5 h-2.5 text-amber-600 shrink-0" />
@@ -553,88 +566,51 @@ export const BillingPage: React.FC = () => {
         </div>
         )}
 
-        {/* 2. Compact Financial Summary Grid (shown only after selecting an agreement & when data exists) */}
+        {/* 2. Prominent Security Deposit & Traffic Fines Summary Cards (direct API data only) */}
         {hasUserSelectedAgreement && (isLoadingBillingAgreement ? (
-          <div className="bg-white border border-slate-200 rounded p-3 text-center text-slate-500 text-xs font-medium shadow-2xs">
-            Loading...
+          <div className="soft-glass-card rounded-2xl px-4 py-3 flex items-center justify-center space-x-2 text-slate-500 text-xs font-medium">
+            <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-500" />
+            <span>Loading...</span>
           </div>
         ) : (() => {
           const hasDeposit = Number(billingSummary.securityDeposit || 0) > 0;
-          const hasFinancialSummary =
-            Number(billingSummary.invoiceTotal || 0) !== 0 ||
-            Number(billingSummary.amountPaid || 0) !== 0 ||
-            (Boolean(selectedHeaderAgreement) && Number(billingSummary.balance || 0) !== 0) ||
-            hasDeposit;
-          const hasChargeBreakdown =
-            billingSummary.chargeBreakdown.length > 0 ||
-            Number(billingSummary.totalInclVat || 0) !== 0;
           const hasTrafficFines =
             Number(billingSummary.fines?.amount || 0) !== 0 ||
             Boolean(billingSummary.fines?.evidenceFile && billingSummary.fines.evidenceFile !== '—');
 
-          const visibleCardCount =
-            (hasFinancialSummary ? 1 : 0) +
-            (hasChargeBreakdown ? 1 : 0) +
-            (hasTrafficFines ? 1 : 0);
-
-          if (visibleCardCount === 0) return null;
-
-          const gridColsClass =
-            visibleCardCount === 3
-              ? 'grid-cols-1 md:grid-cols-3'
-              : visibleCardCount === 2
-              ? 'grid-cols-1 md:grid-cols-2'
-              : 'grid-cols-1';
+          if (!hasDeposit && !hasTrafficFines) return null;
 
           return (
-            <div className={`grid ${gridColsClass} gap-2 text-[10px]`}>
-              {/* Box 1: Financial Summary */}
-              {hasFinancialSummary && (
-              <div className="soft-glass-card rounded-2xl p-2.5 space-y-1.5">
-                <h3 className="font-bold text-slate-900 text-[11px] border-b border-indigo-50 pb-1">
-                  Financial Summary
-                </h3>
-
-                <div className={`grid ${hasDeposit ? 'grid-cols-4' : 'grid-cols-3'} gap-1 pt-0.5`}>
-                  <div>
-                    <span className="text-[9px] text-slate-400 block">Invoice Total</span>
-                    <span className="font-bold text-slate-900 text-[10px]">
-                      AED {billingSummary.invoiceTotal}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-[9px] text-slate-400 block">Amount Paid</span>
-                    <span className="font-bold text-slate-900 text-[10px]">
-                      AED {billingSummary.amountPaid}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-[9px] text-slate-400 block">Balance</span>
-                    <span
-                      className={`font-bold text-[10px] ${
-                        billingSummary.invoiceTotal === 0
-                          ? 'text-slate-900'
-                          : billingSummary.isPaid
-                          ? 'text-emerald-700'
-                          : 'text-amber-700'
-                      }`}
-                    >
-                      AED {billingSummary.balance}
-                      {billingSummary.invoiceTotal > 0
-                        ? billingSummary.isPaid
-                          ? ' (Paid)'
-                          : ' (Due)'
-                        : ''}
-                    </span>
-                  </div>
-                  {hasDeposit && (
-                    <div className="border-l border-slate-100 pl-2">
-                      <span className="text-[9px] text-slate-400 block">Security Deposit</span>
-                      <div className="flex items-center space-x-1 flex-wrap">
-                        <span className="font-bold text-blue-700 text-[10px]">
-                          AED {billingSummary.securityDeposit}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {hasDeposit && (
+                <button
+                  type="button"
+                  onClick={handleOpenDepositsTab}
+                  title="View deposit details"
+                  className="text-left bg-gradient-to-r from-white via-white to-indigo-50/50 border border-indigo-100/90 border-l-4 border-l-indigo-500 rounded-2xl px-4 py-3 shadow-[0_4px_16px_rgba(99,102,241,0.06)] hover:shadow-[0_6px_20px_rgba(99,102,241,0.12)] hover:border-indigo-200 transition-all flex items-center justify-between gap-4 cursor-pointer group"
+                >
+                  <div className="flex items-center space-x-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center shrink-0 group-hover:bg-indigo-100/70 transition-colors">
+                      <CreditCard className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-xs font-bold text-slate-800 block leading-tight">
+                        Security Deposit
+                      </span>
+                      {billingSummary.refundStatusSubtext && (
+                        <span className="inline-block mt-1 px-2 py-0.5 rounded-md bg-indigo-50/80 border border-indigo-100 text-[10px] font-mono font-semibold text-indigo-700">
+                          {billingSummary.refundStatusSubtext}
                         </span>
-                        {billingSummary.refundStatus && billingSummary.refundStatus !== '—' && (
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center space-x-3 shrink-0">
+                    <div className="text-right">
+                      <span className="font-mono font-extrabold text-base text-indigo-700 block leading-tight">
+                        AED {billingSummary.securityDeposit.toLocaleString()}
+                      </span>
+                      {billingSummary.refundStatus && billingSummary.refundStatus !== '—' && (
+                        <div className="mt-1 flex justify-end">
                           <Badge
                             variant={
                               ['settled', 'closed', 'refunded'].includes(
@@ -643,106 +619,65 @@ export const BillingPage: React.FC = () => {
                                 ? 'green'
                                 : 'amber'
                             }
-                            className="text-[8px] py-0 px-1"
+                            dot
+                            className="text-[10px] py-0.5 px-2"
                           >
                             {billingSummary.refundStatus}
                           </Badge>
-                        )}
-                      </div>
-                      {billingSummary.refundStatusSubtext && (
-                        <span className="text-[9px] text-slate-400 font-mono block">
-                          {billingSummary.refundStatusSubtext}
+                        </div>
+                      )}
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-indigo-500 group-hover:translate-x-0.5 transition-all shrink-0" />
+                  </div>
+                </button>
+              )}
+
+              {hasTrafficFines && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const params = new URLSearchParams(window.location.search);
+                    params.set('op', 'traffic_fines');
+                    navigate(`/operations?${params.toString()}`);
+                  }}
+                  title="View traffic fines in Operations"
+                  className="text-left bg-gradient-to-r from-white via-white to-rose-50/50 border border-rose-100/90 border-l-4 border-l-rose-500 rounded-2xl px-4 py-3 shadow-[0_4px_16px_rgba(244,63,94,0.06)] hover:shadow-[0_6px_20px_rgba(244,63,94,0.12)] hover:border-rose-200 transition-all flex items-center justify-between gap-4 cursor-pointer group"
+                >
+                  <div className="flex items-center space-x-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-100 text-rose-600 flex items-center justify-center shrink-0 group-hover:bg-rose-100/70 transition-colors">
+                      <AlertTriangle className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-xs font-bold text-slate-800 block leading-tight">
+                        Traffic Fines
+                      </span>
+                      {billingSummary.fines.evidenceFile && billingSummary.fines.evidenceFile !== '—' && (
+                        <span className="inline-block mt-1 px-2 py-0.5 rounded-md bg-rose-50/80 border border-rose-100 text-[10px] font-mono font-semibold text-rose-700">
+                          {billingSummary.fines.evidenceFile}
                         </span>
                       )}
                     </div>
-                  )}
-                </div>
-              </div>
-              )}
-
-              {/* Box 2: Charge Breakdown Table */}
-              {hasChargeBreakdown && (
-              <div className="soft-glass-card rounded-2xl p-2.5 space-y-1">
-                <h3 className="font-bold text-slate-900 text-[11px] border-b border-indigo-50 pb-1">
-                  Charge Breakdown (AED)
-                </h3>
-
-                <div className="space-y-1 text-[10px]">
-                  <div className="max-h-28 overflow-y-auto space-y-0.5 pr-0.5">
-                    {billingSummary.chargeBreakdown.map((row, idx) => (
-                      <div key={idx} className="flex justify-between text-slate-700 py-0.2">
-                        <span>{row.item}</span>
-                        <span className="font-mono font-medium">{row.amount}</span>
-                      </div>
-                    ))}
                   </div>
-                  <div className="flex justify-between text-[11px] font-bold text-indigo-600 pt-1 border-t border-indigo-50">
-                    <span>Total (Incl. VAT)</span>
-                    <span className="font-mono">{billingSummary.totalInclVat}</span>
+                  <div className="flex items-center space-x-3 shrink-0">
+                    <div className="text-right">
+                      <span className="font-mono font-extrabold text-base text-rose-700 block leading-tight">
+                        AED {billingSummary.fines.amount.toLocaleString()}
+                      </span>
+                      {billingSummary.fines.status && (
+                        <div className="mt-1 flex justify-end">
+                          <Badge
+                            variant={billingSummary.fines.status === 'Paid' ? 'green' : 'amber'}
+                            dot
+                            className="text-[10px] py-0.5 px-2"
+                          >
+                            {billingSummary.fines.status}
+                          </Badge>
+                        </div>
+                      )}
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-rose-500 group-hover:translate-x-0.5 transition-all shrink-0" />
                   </div>
-                </div>
-              </div>
-              )}
-
-              {/* Box 3: Traffic Fines (Salik Charges commented out until Speed Auto confirms Salik API/mapping) */}
-              {hasTrafficFines && (
-              <div className="soft-glass-card rounded-2xl p-2.5 space-y-1.5">
-                <h3 className="font-bold text-slate-900 text-[11px] border-b border-indigo-50 pb-1">
-                  Traffic Fines
-                </h3>
-
-                <div className="p-2 bg-rose-50/45 rounded-xl border border-rose-100/90 flex items-center justify-between text-[10px]">
-                  <div>
-                    <span className="font-bold text-slate-800">Traffic Fines</span>
-                    <span className="text-[9px] text-slate-400 block">
-                      {billingSummary.fines.evidenceFile || '—'}
-                    </span>
-                  </div>
-                  <div className="text-right">
-                    <span className="font-bold text-slate-900 block">
-                      AED {billingSummary.fines.amount.toLocaleString()}
-                    </span>
-                    {billingSummary.fines.status && (
-                      <Badge
-                        variant={billingSummary.fines.status === 'Paid' ? 'green' : 'amber'}
-                        className="text-[9px] py-0 px-1"
-                      >
-                        {billingSummary.fines.status}
-                      </Badge>
-                    )}
-                  </div>
-                </div>
-
-                {/* Salik Charges (Commented out — no dedicated Salik API/field confirmed by Speed Auto)
-                <div className="p-1 bg-slate-50 rounded border border-slate-200 flex items-center justify-between text-[10px]">
-                  <div>
-                    <span className="font-bold text-slate-800">Salik Charges</span>
-                    <span className="text-[9px] text-slate-400 block">
-                      {billingSummary.salik.evidenceFile || '—'}
-                    </span>
-                  </div>
-                  <div className="text-right">
-                    <span className="font-bold text-slate-900 block">
-                      AED {billingSummary.salik.amount}
-                    </span>
-                    {billingSummary.salik.status && (
-                      <Badge
-                        variant={
-                          ['paid', 'closed', 'settled'].includes(
-                            billingSummary.salik.status.toLowerCase()
-                          )
-                            ? 'green'
-                            : 'amber'
-                        }
-                        className="text-[9px] py-0 px-1"
-                      >
-                        {billingSummary.salik.status}
-                      </Badge>
-                    )}
-                  </div>
-                </div>
-                */}
-              </div>
+                </button>
               )}
             </div>
           );
@@ -1464,7 +1399,7 @@ export const BillingPage: React.FC = () => {
                             }}
                             placeholder="Customer ID"
                             className="px-1.5 py-0.5 bg-white border border-slate-300 rounded text-[10px] text-slate-700 font-mono focus:ring-1 focus:ring-blue-500 w-20"
-                            title="Filter by Speed Auto Customer ID"
+                            title="Filter by Customer ID"
                           />
                         </div>
 

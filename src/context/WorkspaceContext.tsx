@@ -1378,7 +1378,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         },
       }));
 
-      // Also reflect in bookingResults list
+      // Also reflect in bookingResults list immediately, then refresh authoritative record from Speed
       setBookingResults((prev) =>
         prev.map((b) =>
           b.bookingNo === payload.booking.bookingNo || b.agreementNo === payload.booking.bookingNo
@@ -1388,10 +1388,27 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                 endDate: bkg.endDate,
                 totalCharges: payload.amount || bkg.totalCharges,
                 location: resolvedPickupLoc,
+                pickupLocation: resolvedPickupLoc,
+                closingLocation: resolvedReturnLoc,
+                returnLocation: resolvedReturnLoc,
               }
             : b
         )
       );
+
+      const refreshCustId = Number(
+        payload.booking.customerId || String(customer.id || '').replace(/\D/g, '') || 0
+      );
+      if (refreshCustId > 0) {
+        apiService
+          .getBookings({ customerId: refreshCustId })
+          .then((bRes) => {
+            if (bRes.success && Array.isArray(bRes.result?.items)) {
+              setBookingResults(bRes.result.items);
+            }
+          })
+          .catch(() => {});
+      }
 
       return {
         success: true,
@@ -1672,6 +1689,18 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         : prev.address,
     }));
 
+    const updatedMobile = payload.mobileNo?.trim() || '';
+    const updatedEmail = payload.email?.trim() || '';
+    if (updatedMobile || updatedEmail) {
+      const paramKey = updatedMobile ? 'mobile' : 'email';
+      const paramVal = updatedMobile || updatedEmail;
+      const queryKey = paramKey === 'mobile' ? `${paramVal}|` : `|${paramVal}`;
+      lastFetchedUrlKeyRef.current = queryKey;
+      navigate(buildPreservedSearchUrl(location.pathname, paramKey, paramVal), {
+        replace: true,
+      });
+    }
+
     return {
       success: true,
       message: 'Customer details updated successfully',
@@ -1790,7 +1819,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         : location.pathname;
       navigate(buildPreservedSearchUrl(targetPath, paramKey, trimmed), { replace: true });
 
-      return { success: false, message: `New customer — no Speed record for "${trimmed}"` };
+      return { success: false, message: `New customer — no profile found for "${trimmed}"` };
     } catch {
       lastFetchedUrlKeyRef.current = null;
       return { success: false, message: 'Network or lookup error' };
@@ -2225,24 +2254,35 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         fineStatus = firstFine.isPaid ? 'Paid' : 'Unpaid';
       }
 
-      // Compute Amount Paid & Balance across ALL invoice & receipt vouchers on this agreement
-      const receiptsTotal = vouchersList
-        .filter((v) => v.type === 2 || (v.voucherTypesName || '').toLowerCase().includes('receipt'))
-        .reduce((sum, v) => sum + Math.abs(Number(v.amount || 0)), 0);
-
-      const allocatedOnInvoices = invoiceVouchers.reduce(
-        (sum, v) => sum + Math.abs(Number(v.allocatedAmount || 0)),
-        0
+      // Direct API values only (no derived/guessed calculations)
+      const receiptVouchers = vouchersList.filter(
+        (v) => v.type === 2 || (v.voucherTypesName || '').toLowerCase().includes('receipt')
+      );
+      const receiptsTotal = Number(
+        receiptVouchers.reduce((sum, v) => sum + Math.abs(Number(v.amount || 0)), 0).toFixed(2)
       );
 
-      const livePaidAmount = Number(Math.max(allocatedOnInvoices, receiptsTotal).toFixed(2));
+      const allocatedOnInvoices = Number(
+        invoiceVouchers
+          .reduce((sum, v) => sum + Math.abs(Number(v.allocatedAmount || 0)), 0)
+          .toFixed(2)
+      );
 
-      const liveBalance =
-        invoiceVouchers.length > 0
-          ? Number(Math.max(0, invoiceAmount - livePaidAmount).toFixed(2))
-          : 0;
+      const hasInvoice = orderedInvoiceVouchers.length > 0;
+      const hasPaid = receiptVouchers.length > 0 || allocatedOnInvoices > 0;
+      const livePaidAmount = receiptVouchers.length > 0 ? receiptsTotal : allocatedOnInvoices;
 
-      const liveIsPaid = invoiceAmount > 0 && liveBalance === 0;
+      const invoicesWithDue = invoiceVouchers.filter(
+        (v) => v.dueAmount !== null && v.dueAmount !== undefined
+      );
+      const hasBalance = invoicesWithDue.length > 0;
+      const liveBalance = hasBalance
+        ? Number(
+            invoicesWithDue.reduce((sum, v) => sum + Math.abs(Number(v.dueAmount || 0)), 0).toFixed(2)
+          )
+        : 0;
+
+      const liveIsPaid = hasInvoice && hasBalance && liveBalance === 0;
 
       /* Assumed Salik derivation from TollInvoice vouchers commented out until Speed Auto confirms Salik API:
       const tollVouchersTotal = Number(
@@ -2273,6 +2313,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         amountPaid: livePaidAmount,
         balance: liveBalance,
         isPaid: liveIsPaid,
+        hasInvoice,
+        hasPaid,
+        hasBalance,
         chargeBreakdown: breakdownRows,
         totalInclVat: invoiceAmount,
         vatAmount: invoiceTax,

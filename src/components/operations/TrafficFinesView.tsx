@@ -7,7 +7,11 @@ import { Badge } from '../common/Badge';
 const PAGE_SIZE = 25;
 
 export const TrafficFinesView: React.FC = () => {
-  const { agreementResults } = useWorkspace();
+  const { customer, agreementResults } = useWorkspace();
+  const activeCustomerId =
+    customer.id && customer.id !== '—'
+      ? parseInt(String(customer.id).replace(/\D/g, ''), 10) || undefined
+      : undefined;
   const [agreementNo, setAgreementNo] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -61,6 +65,11 @@ export const TrafficFinesView: React.FC = () => {
       return;
     }
 
+    if (!trimmedAgr && !activeCustomerId) {
+      setFeedback('Enter an Agreement No. to search traffic fines.');
+      return;
+    }
+
     setLoading(true);
     setFeedback(null);
     setHasSearched(true);
@@ -69,6 +78,7 @@ export const TrafficFinesView: React.FC = () => {
     try {
       const res = await apiService.getTrafficFines({
         agreementNo: trimmedAgr || undefined,
+        customerId: !trimmedAgr ? activeCustomerId : undefined,
         fromDate: fromVal ? `${fromVal}T00:00:00` : undefined,
         toDate: toVal ? `${toVal}T23:59:59` : undefined,
       });

@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   FileText,
   Car,
+  X,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { Badge } from '../components/common/Badge';
@@ -71,6 +72,15 @@ export const RentalsPage: React.FC = () => {
     commMode,
   } = useWorkspace();
   const [selectedRentalModal, setSelectedRentalModal] = useState<AgreementItem | null>(null);
+
+  useEffect(() => {
+    if (!selectedRentalModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedRentalModal(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedRentalModal]);
 
   const activeAgreements: AgreementItem[] = agreementResults.filter(isAgreementOpen);
   const previousAgreements: AgreementItem[] = agreementResults.filter((a) => !isAgreementOpen(a));
@@ -301,54 +311,72 @@ export const RentalsPage: React.FC = () => {
 
       {/* Rental Agreement Preview Modal */}
       {selectedRentalModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-2xs p-4 select-text">
-          <div className="bg-white rounded-lg shadow-xl border border-slate-200 w-full max-w-lg overflow-hidden animate-fade-in">
-            <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-              <div className="flex items-center space-x-2">
-                <FileText className="w-4 h-4 text-blue-600" />
-                <h3 className="font-bold text-slate-800 text-xs">
-                  Rental Agreement — {getAgreementLabel(selectedRentalModal)}
-                </h3>
+        <div
+          onClick={() => setSelectedRentalModal(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4 select-text"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl shadow-[0_24px_60px_rgba(79,70,229,0.16)] border border-indigo-100/90 w-full max-w-lg overflow-hidden animate-fade-in"
+          >
+            <div className="px-5 py-3.5 bg-gradient-to-r from-indigo-50/90 via-purple-50/35 to-sky-50/75 border-b border-indigo-100/80 flex items-center justify-between">
+              <div className="flex items-center space-x-2.5">
+                <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-white flex items-center justify-center shadow-[0_4px_12px_rgba(79,70,229,0.28)] shrink-0">
+                  <FileText className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-slate-900 text-xs tracking-tight">
+                    Rental Agreement — <span className="font-mono text-indigo-600">{getAgreementLabel(selectedRentalModal)}</span>
+                  </h3>
+                  <p className="text-[10px] text-slate-500">Agreement Summary</p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedRentalModal(null)}
-                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                className="w-8 h-8 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-100 text-slate-500 hover:text-indigo-700 flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
+                title="Close"
               >
-                ✕
+                <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-4 space-y-3 text-[11px]">
-              <div className="grid grid-cols-2 gap-2.5 p-2.5 bg-slate-50 rounded border border-slate-200">
+            <div className="p-4 bg-slate-50/40 space-y-3 text-[11px]">
+              <div className="grid grid-cols-2 gap-3 p-3.5 bg-white rounded-2xl border border-indigo-100/90 shadow-[0_2px_12px_rgba(99,102,241,0.04)]">
                 <div>
-                  <span className="text-slate-400 block text-[9px]">Agreement Number</span>
-                  <span className="font-bold font-mono text-slate-900">
+                  <span className="text-slate-400 block text-[9px] uppercase font-semibold tracking-wider">Agreement Number</span>
+                  <span className="font-bold font-mono text-indigo-700">
                     {getAgreementLabel(selectedRentalModal)}
                   </span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block text-[9px]">Status</span>
-                  <span className="font-bold text-slate-900">
-                    {selectedRentalModal.agreementStatus || selectedRentalModal.bookingStatus || '—'}
-                  </span>
+                  <span className="text-slate-400 block text-[9px] uppercase font-semibold tracking-wider">Status</span>
+                  <div className="mt-0.5">
+                    <Badge
+                      variant={getStatusVariant(selectedRentalModal.agreementStatus || selectedRentalModal.bookingStatus)}
+                      dot
+                      className="text-[10px] py-0 px-2"
+                    >
+                      {selectedRentalModal.agreementStatus || selectedRentalModal.bookingStatus || '—'}
+                    </Badge>
+                  </div>
                 </div>
                 <div>
-                  <span className="text-slate-400 block text-[9px]">Vehicle</span>
+                  <span className="text-slate-400 block text-[9px] uppercase font-semibold tracking-wider">Vehicle</span>
                   <span className="font-bold text-slate-900">
                     {getVehicleTitle(selectedRentalModal)}
                     {getPlateNo(selectedRentalModal) ? ` (${getPlateNo(selectedRentalModal)})` : ''}
                   </span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block text-[9px]">Rental Period</span>
+                  <span className="text-slate-400 block text-[9px] uppercase font-semibold tracking-wider">Rental Period</span>
                   <span className="font-bold text-slate-900">
                     {calcDays(selectedRentalModal.startDate, selectedRentalModal.endDate)}{' '}
                     {calcDays(selectedRentalModal.startDate, selectedRentalModal.endDate) === 1 ? 'day' : 'days'}
                   </span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block text-[9px]">Pick-up</span>
-                  <span className="font-semibold text-slate-800 block">
+                  <span className="text-slate-400 block text-[9px] uppercase font-semibold tracking-wider">Pick-up</span>
+                  <span className="font-semibold font-mono text-slate-800 block">
                     {formatDateTime(selectedRentalModal.startDate)}
                   </span>
                   {getPickupLocation(selectedRentalModal) && (
@@ -358,8 +386,8 @@ export const RentalsPage: React.FC = () => {
                   )}
                 </div>
                 <div>
-                  <span className="text-slate-400 block text-[9px]">Return</span>
-                  <span className="font-semibold text-slate-800 block">
+                  <span className="text-slate-400 block text-[9px] uppercase font-semibold tracking-wider">Return</span>
+                  <span className="font-semibold font-mono text-slate-800 block">
                     {formatDateTime(selectedRentalModal.endDate)}
                   </span>
                   {getReturnLocation(selectedRentalModal) && (
@@ -370,7 +398,7 @@ export const RentalsPage: React.FC = () => {
                 </div>
                 {selectedRentalModal.totalCharges !== null && selectedRentalModal.totalCharges !== undefined && (
                   <div>
-                    <span className="text-slate-400 block text-[9px]">Total Charges</span>
+                    <span className="text-slate-400 block text-[9px] uppercase font-semibold tracking-wider">Total Charges</span>
                     <span className="font-bold font-mono text-slate-900">
                       AED {Number(selectedRentalModal.totalCharges).toLocaleString()}
                     </span>
@@ -378,7 +406,7 @@ export const RentalsPage: React.FC = () => {
                 )}
                 {selectedRentalModal.manualAgreementNo && (
                   <div>
-                    <span className="text-slate-400 block text-[9px]">Manual Agreement</span>
+                    <span className="text-slate-400 block text-[9px] uppercase font-semibold tracking-wider">Manual Agreement</span>
                     <span className="font-mono font-semibold text-slate-800">
                       {selectedRentalModal.manualAgreementNo}
                     </span>
@@ -386,8 +414,8 @@ export const RentalsPage: React.FC = () => {
                 )}
               </div>
               {selectedRentalModal.notes && (
-                <div className="p-2 bg-slate-50 rounded border border-slate-200">
-                  <span className="text-slate-400 block text-[9px]">Notes</span>
+                <div className="p-3 bg-white rounded-2xl border border-indigo-100/90">
+                  <span className="text-slate-400 block text-[9px] uppercase font-semibold tracking-wider mb-0.5">Notes</span>
                   <span className="text-slate-700">{selectedRentalModal.notes}</span>
                 </div>
               )}
@@ -395,7 +423,7 @@ export const RentalsPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setSelectedRentalModal(null)}
-                  className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded font-semibold text-xs cursor-pointer"
+                  className="px-4 py-1.5 soft-btn-primary text-white rounded-xl font-semibold text-xs cursor-pointer transition-all"
                 >
                   Close
                 </button>

@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Check, CreditCard, UserPlus, AlertCircle, User, CheckCircle2, Building2, MapPin } from 'lucide-react';
+import { X, Check, UserPlus, AlertCircle, User, CheckCircle2, Building2, MapPin } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
+import { DateOfBirthPicker } from '../common/DateOfBirthPicker';
+import { validatePhoneNumber } from '../../utils/phoneValidation';
 
 export const CustomerEditModal: React.FC = () => {
   const {
@@ -51,8 +53,6 @@ export const CustomerEditModal: React.FC = () => {
   const nationalityRef = useRef<HTMLInputElement>(null);
   const cityRef = useRef<HTMLInputElement>(null);
 
-  const todayIso = new Date().toISOString().split('T')[0];
-
   const focusField = (ref: React.RefObject<HTMLElement | null>) => {
     const el = ref.current;
     if (el) {
@@ -79,7 +79,8 @@ export const CustomerEditModal: React.FC = () => {
     setEmail(customer.email && customer.email !== '—' ? customer.email : '');
     setLocationId(customer.locationId ? String(customer.locationId) : '');
     setNationality(customer.nationality || '');
-    setDateOfBirth(customer.dateOfBirth ? customer.dateOfBirth.split('T')[0] : '');
+    const parsedDob = customer.dateOfBirth ? customer.dateOfBirth.split('T')[0] : '';
+    setDateOfBirth(parsedDob);
     setGender(customer.gender === 2 ? 2 : 1);
     setAddressLine1(customer.address?.addressLine1 || '');
     setCity(customer.address?.city || '');
@@ -101,6 +102,36 @@ export const CustomerEditModal: React.FC = () => {
 
   if (!isCustomerEditOpen) return null;
 
+  const formatAgentError = (rawMsg?: string | null): { message: string; field?: 'email' | 'mobile' } => {
+    const raw = (rawMsg || '').trim();
+    const lower = raw.toLowerCase();
+
+    if (lower.includes('email') && (lower.includes('exist') || lower.includes('duplicate') || lower.includes('already') || lower.includes('taken'))) {
+      return { message: 'This email address already exists for another customer.', field: 'email' };
+    }
+    if ((lower.includes('mobile') || lower.includes('phone')) && (lower.includes('exist') || lower.includes('duplicate') || lower.includes('already') || lower.includes('taken'))) {
+      return { message: 'This mobile number already exists for another customer.', field: 'mobile' };
+    }
+    if (lower.includes('email') && lower.includes('invalid')) {
+      return { message: 'Please enter a valid email address.', field: 'email' };
+    }
+    if ((lower.includes('mobile') || lower.includes('phone')) && lower.includes('invalid')) {
+      return { message: 'Please enter a valid mobile number.', field: 'mobile' };
+    }
+    if (lower.startsWith('http 5') || lower.includes('network') || lower.includes('failed to fetch') || lower.includes('timeout')) {
+      return { message: 'Could not reach the system right now. Please try again.' };
+    }
+
+    const cleaned = raw
+      .replace(/^failed to (create|update) (contact|customer)\s*[:\-–]\s*/i, '')
+      .replace(/^(error|exception)\s*[:\-–]\s*/i, '')
+      .trim();
+
+    return {
+      message: cleaned || 'Unable to save customer details right now. Please try again.',
+    };
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
@@ -120,22 +151,30 @@ export const CustomerEditModal: React.FC = () => {
       setErr('lastName', 'Last name is required.', lastNameRef);
     }
 
-    if (dateOfBirth.trim()) {
+    if (!dateOfBirth.trim()) {
+      setErr('dateOfBirth', 'Date of birth is required.', dobRef);
+    } else if (dateOfBirth === 'INVALID') {
+      setErr('dateOfBirth', 'Please enter a valid date of birth (DD/MM/YYYY).', dobRef);
+    } else {
       const dobDate = new Date(`${dateOfBirth.trim()}T00:00:00`);
       const now = new Date();
       const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
       const minAdultDate = new Date(now.getFullYear() - 18, now.getMonth(), now.getDate());
-      if (Number.isNaN(dobDate.getTime()) || dobDate > todayStart) {
+      if (Number.isNaN(dobDate.getTime())) {
+        setErr('dateOfBirth', 'Please enter a valid date of birth (DD/MM/YYYY).', dobRef);
+      } else if (dobDate > todayStart) {
         setErr('dateOfBirth', 'Date of birth cannot be in the future.', dobRef);
       } else if (dobDate > minAdultDate) {
         setErr('dateOfBirth', 'Customer must be at least 18 years old.', dobRef);
       }
     }
 
-    const cleanMobile = mobile.trim();
-    const mobileDigits = cleanMobile.replace(/\D/g, '');
-    if (!cleanMobile || !/^\+?[\d\s()-]+$/.test(cleanMobile) || mobileDigits.length < 9 || mobileDigits.length > 15) {
-      setErr('mobile', 'Mobile number must contain between 9 and 15 digits.', mobileRef);
+    const mobileError = validatePhoneNumber(mobile, {
+      required: true,
+      requiredMessage: 'Mobile number is required.',
+    });
+    if (mobileError) {
+      setErr('mobile', mobileError, mobileRef);
     }
 
     const cleanEmail = email.trim();
@@ -194,7 +233,15 @@ export const CustomerEditModal: React.FC = () => {
       if (isNewCustomerMode) {
         const res = await createCustomerContact(basePayload);
         if (!res.success) {
-          setErrorMsg(res.message);
+          const friendly = formatAgentError(res.message);
+          setErrorMsg(friendly.message);
+          if (friendly.field === 'email') {
+            setFieldErrors((prev) => ({ ...prev, email: friendly.message }));
+            focusField(emailRef);
+          } else if (friendly.field === 'mobile') {
+            setFieldErrors((prev) => ({ ...prev, mobile: friendly.message }));
+            focusField(mobileRef);
+          }
           return;
         }
         setIsCustomerEditOpen(false);
@@ -204,7 +251,15 @@ export const CustomerEditModal: React.FC = () => {
           ...basePayload,
         });
         if (!res.success) {
-          setErrorMsg(res.message);
+          const friendly = formatAgentError(res.message);
+          setErrorMsg(friendly.message);
+          if (friendly.field === 'email') {
+            setFieldErrors((prev) => ({ ...prev, email: friendly.message }));
+            focusField(emailRef);
+          } else if (friendly.field === 'mobile') {
+            setFieldErrors((prev) => ({ ...prev, mobile: friendly.message }));
+            focusField(mobileRef);
+          }
           return;
         }
 
@@ -225,7 +280,7 @@ export const CustomerEditModal: React.FC = () => {
         setIsCustomerEditOpen(false);
       }
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Unable to save customer right now.');
+      setErrorMsg(formatAgentError(err?.message).message);
     } finally {
       setSaving(false);
     }
@@ -337,20 +392,20 @@ export const CustomerEditModal: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">Date of Birth</label>
-                <input
-                  ref={dobRef}
-                  type="date"
-                  max={todayIso}
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  Date of Birth <span className="text-rose-500">*</span>
+                </label>
+                <DateOfBirthPicker
                   value={dateOfBirth}
-                  onChange={(e) => {
-                    setDateOfBirth(e.target.value);
+                  inputRef={dobRef}
+                  hasError={Boolean(fieldErrors.dateOfBirth)}
+                  onChange={(val) => {
+                    setDateOfBirth(val);
                     if (fieldErrors.dateOfBirth) {
                       setFieldErrors((prev) => ({ ...prev, dateOfBirth: '' }));
                       setErrorMsg(null);
                     }
                   }}
-                  className={getInputCls('dateOfBirth')}
                 />
                 {fieldErrors.dateOfBirth && (
                   <p className="text-[11px] text-rose-600 mt-1">{fieldErrors.dateOfBirth}</p>
@@ -561,17 +616,15 @@ export const CustomerEditModal: React.FC = () => {
           </div>
         </form>
 
-        {/* Pinned Frosted Footer (with always-visible error banner) */}
-        <div className="px-5 py-3 bg-white border-t border-indigo-100/80 flex items-center justify-between gap-3 shrink-0 text-xs">
-          <div className="flex-1 min-w-0">
-            {errorMsg && (
-              <div className="px-3 py-1.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl flex items-center space-x-2 text-[11px] font-medium">
-                <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                <span className="truncate">{errorMsg}</span>
-              </div>
-            )}
-          </div>
-          <div className="flex items-center space-x-2 shrink-0">
+        {/* Pinned Frosted Footer (with always-visible full-width error banner) */}
+        <div className="px-5 py-3 bg-white border-t border-indigo-100/80 space-y-2.5 shrink-0 text-xs">
+          {errorMsg && (
+            <div className="px-3.5 py-2 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl flex items-start space-x-2 text-[11px] font-medium leading-snug">
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+          <div className="flex items-center justify-end space-x-2">
             <button
               type="button"
               onClick={() => setIsCustomerEditOpen(false)}

@@ -28,6 +28,7 @@ import {
   FunnelFlowCreateLeadResponse,
 } from '../services/apiService';
 import { generateTimestampId } from '../utils/idGenerator';
+import { validatePhoneNumber } from '../utils/phoneValidation';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const REF_ID_REGEX = /^[A-Za-z0-9_-]+$/;
@@ -375,12 +376,9 @@ export const FunnelFlowPage: React.FC = () => {
       errors.email = 'Enter a valid email address.';
     }
 
-    const cleanPhoneVal = phone.trim();
-    if (cleanPhoneVal) {
-      const phoneDigits = cleanPhoneVal.replace(/\D/g, '');
-      if (!/^\+?[\d\s()-]+$/.test(cleanPhoneVal) || phoneDigits.length < 9 || phoneDigits.length > 15) {
-        errors.phone = 'Phone number must contain between 9 and 15 digits.';
-      }
+    const phoneError = validatePhoneNumber(phone, { required: false });
+    if (phoneError) {
+      errors.phone = phoneError;
     }
 
     if (dealValue.trim() && (Number.isNaN(Number(dealValue)) || Number(dealValue) < 0)) {
