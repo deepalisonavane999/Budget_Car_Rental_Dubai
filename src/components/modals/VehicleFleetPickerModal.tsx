@@ -755,8 +755,19 @@ export const VehicleFleetPickerModal: React.FC = () => {
                   veh.fuelLevel !== undefined && veh.fuelLevel !== null
                     ? Math.max(0, Math.min(100, Math.round(veh.fuelLevel * 100)))
                     : null;
-                const isAvailableStatus =
-                  (veh.status || '').toLowerCase() === 'available' || veh.statusId === 'IDL';
+                const normalizedVehStatus = (veh.status || '').replace(/\s+/g, '').toLowerCase();
+                const isAvailableStatus = normalizedVehStatus === 'available';
+                const isAllowedBadge =
+                  normalizedVehStatus === 'available' || normalizedVehStatus === 'custody';
+                const expectedStatusMap: Record<string, string> = {
+                  '1': 'available',
+                  '2': 'notready',
+                  '8': 'custody',
+                };
+                const expectedStatus = filters.status ? expectedStatusMap[filters.status] : '';
+                const showStatusBadge = Boolean(
+                  isAllowedBadge && (!expectedStatus || normalizedVehStatus === expectedStatus)
+                );
 
                 return (
                   <div
@@ -808,15 +819,17 @@ export const VehicleFleetPickerModal: React.FC = () => {
                           )}
                         </div>
 
-                        <span
-                          className={`px-2.5 py-0.5 rounded-lg text-[10px] font-semibold border shrink-0 select-text ${
-                            isAvailableStatus
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200/90'
-                              : 'bg-amber-50 text-amber-700 border-amber-200/90'
-                          }`}
-                        >
-                          {veh.status || veh.statusId || 'Available'}
-                        </span>
+                        {showStatusBadge && (
+                          <span
+                            className={`px-2.5 py-0.5 rounded-lg text-[10px] font-semibold border shrink-0 select-text ${
+                              isAvailableStatus
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200/90'
+                                : 'bg-amber-50 text-amber-700 border-amber-200/90'
+                            }`}
+                          >
+                            {veh.status || veh.statusId}
+                          </span>
+                        )}
                       </div>
 
                       <h4

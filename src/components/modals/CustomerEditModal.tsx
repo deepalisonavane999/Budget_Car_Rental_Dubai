@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Check, UserPlus, AlertCircle, User, CheckCircle2, Building2, MapPin } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
-import { DateOfBirthPicker } from '../common/DateOfBirthPicker';
 import { validatePhoneNumber } from '../../utils/phoneValidation';
 
 export const CustomerEditModal: React.FC = () => {
@@ -153,16 +152,12 @@ export const CustomerEditModal: React.FC = () => {
 
     if (!dateOfBirth.trim()) {
       setErr('dateOfBirth', 'Date of birth is required.', dobRef);
-    } else if (dateOfBirth === 'INVALID') {
-      setErr('dateOfBirth', 'Please enter a valid date of birth (DD/MM/YYYY).', dobRef);
     } else {
       const dobDate = new Date(`${dateOfBirth.trim()}T00:00:00`);
       const now = new Date();
       const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
       const minAdultDate = new Date(now.getFullYear() - 18, now.getMonth(), now.getDate());
-      if (Number.isNaN(dobDate.getTime())) {
-        setErr('dateOfBirth', 'Please enter a valid date of birth (DD/MM/YYYY).', dobRef);
-      } else if (dobDate > todayStart) {
+      if (Number.isNaN(dobDate.getTime()) || dobDate > todayStart) {
         setErr('dateOfBirth', 'Date of birth cannot be in the future.', dobRef);
       } else if (dobDate > minAdultDate) {
         setErr('dateOfBirth', 'Customer must be at least 18 years old.', dobRef);
@@ -293,6 +288,13 @@ export const CustomerEditModal: React.FC = () => {
       ? `${baseInputCls} border-rose-400 bg-rose-50/20 focus:ring-rose-100 focus:border-rose-400`
       : `${baseInputCls} border-slate-200/90 hover:border-indigo-200 focus:ring-indigo-100 focus:border-indigo-400`;
   const inputCls = getInputCls();
+  const maxAdultIso = (() => {
+    const d = new Date();
+    const y = d.getFullYear() - 18;
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  })();
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4 select-none">
@@ -395,17 +397,20 @@ export const CustomerEditModal: React.FC = () => {
                 <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                   Date of Birth <span className="text-rose-500">*</span>
                 </label>
-                <DateOfBirthPicker
+                <input
+                  ref={dobRef}
+                  type="date"
+                  max={maxAdultIso}
                   value={dateOfBirth}
-                  inputRef={dobRef}
-                  hasError={Boolean(fieldErrors.dateOfBirth)}
-                  onChange={(val) => {
-                    setDateOfBirth(val);
+                  onChange={(e) => {
+                    setDateOfBirth(e.target.value);
                     if (fieldErrors.dateOfBirth) {
                       setFieldErrors((prev) => ({ ...prev, dateOfBirth: '' }));
                       setErrorMsg(null);
                     }
                   }}
+                  className={getInputCls('dateOfBirth')}
+                  required
                 />
                 {fieldErrors.dateOfBirth && (
                   <p className="text-[11px] text-rose-600 mt-1">{fieldErrors.dateOfBirth}</p>
