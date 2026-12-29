@@ -207,6 +207,49 @@ export interface DepositItem {
   url?: string | null;
 }
 
+export interface StatementEntryItem {
+  id: number;
+  voucherNo?: string | null;
+  type?: number;
+  typeName?: string | null;
+  subType?: number;
+  subTypeText?: string | null;
+  date?: string | null;
+  notes?: string | null;
+  debit?: number | null;
+  credit?: number | null;
+  runningBalance?: number | null;
+  fromDate?: string | null;
+  toDate?: string | null;
+  description?: string | null;
+  status?: number;
+  statusName?: string | null;
+  refNo?: string | null;
+  link?: string | null;
+  agreementId?: number | null;
+  agreementNo?: string | null;
+  voucherId?: number | null;
+  vehicleId?: number | null;
+  allocations?: string | null;
+  agreement?: {
+    id?: number;
+    agreementNo?: string | null;
+    manualAgreementNo?: string | null;
+    vehicle?: {
+      plateNo?: string | null;
+      modelYear?: string | null;
+      exteriorColor?: string | null;
+    } | null;
+  } | null;
+}
+
+export interface StatementOfAccountsResult {
+  beginningBalance?: number | null;
+  endingBalance?: number | null;
+  currentBalance?: number | null;
+  statement?: StatementEntryItem[] | null;
+}
+
 export interface TrafficFineItem {
   tenantId?: number;
   fineNo: string;
@@ -823,12 +866,13 @@ export class BudgetApiService {
     contactId: number;
     fromDate?: string;
     toDate?: string;
-  }): Promise<ApiResponse<any>> {
-    return this.request<any>('GetStatementOfAccounts', {
+  }): Promise<ApiResponse<StatementOfAccountsResult>> {
+    const payload: Record<string, any> = {
       ContactId: params.contactId,
-      FromDate: params.fromDate || '2026-01-01T00:00:00',
-      ToDate: params.toDate || '2026-12-31T23:59:59',
-    });
+    };
+    if (params.fromDate) payload.FromDate = params.fromDate;
+    if (params.toDate) payload.ToDate = params.toDate;
+    return this.request<StatementOfAccountsResult>('GetStatementOfAccounts', payload);
   }
 
   public async getBookings(params: {
@@ -1009,14 +1053,81 @@ export class BudgetApiService {
     return this.request<LoadTariffResult>('LoadTariff', params);
   }
 
+  private allVehicleGroupsCache: VehicleGroupItem[] | null = null;
+
   public async getVehicleGroups(
     pageNumber = 1,
     pageSize = 20
   ): Promise<ApiResponse<{ totalCount: number; items: VehicleGroupItem[] }>> {
-    return this.request<{ totalCount: number; items: VehicleGroupItem[] }>(
+    // Return cached complete list instantly when fetching full dropdown set
+    if (pageNumber === 1 && pageSize >= 50 && this.allVehicleGroupsCache) {
+      return {
+        success: true,
+        error: null,
+        result: {
+          totalCount: this.allVehicleGroupsCache.length,
+          items: this.allVehicleGroupsCache,
+        },
+      };
+    }
+
+    const firstRes = await this.request<{ totalCount: number; items: VehicleGroupItem[] }>(
       'GetVehicleGroups',
-      { PageNumber: pageNumber, pageSize }
+      { PageNumber: pageNumber, PageSize: pageSize, pageSize }
     );
+
+    if (
+      pageNumber === 1 &&
+      pageSize >= 50 &&
+      firstRes.success &&
+      firstRes.result?.items &&
+      firstRes.result.items.length > 0
+    ) {
+      const firstItems = firstRes.result.items;
+      const totalCount = firstRes.result.totalCount || firstItems.length;
+      let combined = [...firstItems];
+
+      // Backend GetVehicleGroups often caps each page to 10 items — fetch all remaining pages in parallel
+      if (firstItems.length < totalCount) {
+        const perPage = firstItems.length;
+        const totalPages = Math.min(25, Math.ceil(totalCount / perPage));
+        const pageNumbers = Array.from({ length: totalPages - 1 }, (_, i) => i + 2);
+        const restResponses = await Promise.all(
+          pageNumbers.map((p) =>
+            this.request<{ totalCount: number; items: VehicleGroupItem[] }>(
+              'GetVehicleGroups',
+              { PageNumber: p, PageSize: perPage, pageSize: perPage }
+            )
+          )
+        );
+        for (const r of restResponses) {
+          if (r.success && r.result?.items?.length) {
+            combined.push(...r.result.items);
+          }
+        }
+      }
+
+      const seen = new Set<number>();
+      const uniqueSorted = combined
+        .filter((g) => {
+          if (!g || !g.id || seen.has(g.id)) return false;
+          seen.add(g.id);
+          return true;
+        })
+        .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+
+      this.allVehicleGroupsCache = uniqueSorted;
+      return {
+        success: true,
+        error: null,
+        result: {
+          totalCount: uniqueSorted.length,
+          items: uniqueSorted,
+        },
+      };
+    }
+
+    return firstRes;
   }
 
   public async getMakeAndModel(

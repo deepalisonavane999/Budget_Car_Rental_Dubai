@@ -47,7 +47,7 @@ import {
 
 export type CommMode = 'phone' | 'chat' | 'email';
 export type ActivityTab = 'all' | 'calls' | 'chats' | 'emails' | 'tickets';
-export type OperationsSubTab = 'roadside' | 'accidents' | 'traffic_fines' | 'salik_tolls' | 'darb_tolls' | 'maintenance' | 'replacement' | 'delivery' | 'lost_found';
+export type OperationsSubTab = 'roadside' | 'accidents' | 'maintenance' | 'replacement' | 'delivery' | 'lost_found';
 export type CustomerMode = 'idle' | 'existing' | 'new';
 
 interface WorkspaceContextType {
@@ -626,9 +626,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const operationsSubTab: OperationsSubTab = [
     // 'roadside',
     'accidents',
-    'traffic_fines',
-    'salik_tolls',
-    'darb_tolls',
     // 'maintenance',
     // 'replacement',
     // 'delivery',

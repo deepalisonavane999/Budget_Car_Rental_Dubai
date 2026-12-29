@@ -75,7 +75,7 @@ export const CXPulsePage: React.FC = () => {
 
   // 1. Raise a Ticket State (POST /api/integration/v1/tickets)
   const [subject, setSubject] = useState('');
-  const [type, setType] = useState<CXPulseTicketType>('Complaint');
+  const [type, setType] = useState<CXPulseTicketType | ''>('');
   const [priority, setPriority] = useState<CXPulseTicketPriority>('medium');
   const [description, setDescription] = useState('');
   const [customerName, setCustomerName] = useState('');
@@ -120,6 +120,15 @@ export const CXPulsePage: React.FC = () => {
   const [isLookupDropdownOpen, setIsLookupDropdownOpen] = useState(false);
   const lookupDropdownRef = useRef<HTMLDivElement>(null);
 
+  // Field refs for smooth focus on validation failure
+  const customerNameRef = useRef<HTMLInputElement>(null);
+  const customerPhoneRef = useRef<HTMLInputElement>(null);
+  const customerEmailRef = useRef<HTMLInputElement>(null);
+  const subjectRef = useRef<HTMLInputElement>(null);
+  const typeRef = useRef<HTMLSelectElement>(null);
+  const priorityRef = useRef<HTMLSelectElement>(null);
+  const descriptionRef = useRef<HTMLTextAreaElement>(null);
+
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
       if (lookupDropdownRef.current && !lookupDropdownRef.current.contains(e.target as Node)) {
@@ -161,7 +170,7 @@ export const CXPulsePage: React.FC = () => {
       prevCustomerKeyRef.current = customerIdentityKey;
       setSubject('');
       setDescription('');
-      setType('Complaint');
+      setType('');
       setPriority('medium');
       setFormErrors({});
       setCreateResult(null);
@@ -283,27 +292,61 @@ export const CXPulsePage: React.FC = () => {
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const errors: { [key: string]: string } = {};
+    let firstInvalidEl: HTMLElement | null = null;
+    const setErr = (key: string, msg: string, el: HTMLElement | null) => {
+      errors[key] = msg;
+      if (!firstInvalidEl && el) firstInvalidEl = el;
+    };
 
-    const cleanSubject = subject.replace(/[\r\n]+/g, ' ').trim();
+    const cleanName = customerName.trim();
     const cleanEmail = customerEmail.trim();
+    const cleanSubject = subject.replace(/[\r\n]+/g, ' ').trim();
+    const cleanDescription = description.trim();
+
+    if (!cleanName) {
+      setErr('customerName', 'Customer name is required.', customerNameRef.current);
+    }
+
+    const phoneError = validatePhoneNumber(customerPhone, {
+      required: true,
+      requiredMessage: 'Phone number is required.',
+    });
+    if (phoneError) {
+      setErr('customerPhone', phoneError, customerPhoneRef.current);
+    }
+
+    if (!cleanEmail) {
+      setErr('customerEmail', 'Email address is required.', customerEmailRef.current);
+    } else if (!EMAIL_REGEX.test(cleanEmail)) {
+      setErr('customerEmail', 'Please enter a valid email address.', customerEmailRef.current);
+    }
 
     if (!cleanSubject) {
-      errors.subject = 'Subject is required.';
+      setErr('subject', 'Subject is required.', subjectRef.current);
     } else if (cleanSubject.length > 255) {
-      errors.subject = 'Maximum 255 characters.';
+      setErr('subject', 'Maximum 255 characters.', subjectRef.current);
     }
 
-    if (cleanEmail && !EMAIL_REGEX.test(cleanEmail)) {
-      errors.customerEmail = 'Enter a valid email address.';
+    if (!type) {
+      setErr('type', 'Please select a ticket type.', typeRef.current);
     }
 
-    const phoneError = validatePhoneNumber(customerPhone, { required: false });
-    if (phoneError) {
-      errors.customerPhone = phoneError;
+    if (!priority) {
+      setErr('priority', 'Please select a priority.', priorityRef.current);
+    }
+
+    if (!cleanDescription) {
+      setErr('description', 'Description is required.', descriptionRef.current);
+    } else if (cleanDescription.length > 2000) {
+      setErr('description', 'Maximum 2000 characters.', descriptionRef.current);
     }
 
     if (Object.keys(errors).length > 0) {
       setFormErrors(errors);
+      if (firstInvalidEl) {
+        firstInvalidEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        firstInvalidEl.focus();
+      }
       return;
     }
 
@@ -313,12 +356,12 @@ export const CXPulsePage: React.FC = () => {
 
     const res = await apiService.createCXPulseTicket({
       subject: cleanSubject,
-      type,
+      type: type as CXPulseTicketType,
       priority,
-      description: description.trim() || undefined,
-      customerName: customerName.trim() || undefined,
-      customerEmail: cleanEmail || undefined,
-      customerPhone: customerPhone.trim() || undefined,
+      description: cleanDescription,
+      customerName: cleanName,
+      customerEmail: cleanEmail,
+      customerPhone: customerPhone.trim(),
       externalRef: externalRef.trim() || undefined,
     });
 
@@ -363,7 +406,7 @@ export const CXPulsePage: React.FC = () => {
 
   const handleResetForm = () => {
     setSubject('');
-    setType('Complaint');
+    setType('');
     setPriority('medium');
     setDescription('');
     setCustomerName(sanitizeCustomerValue(customer.name));
@@ -421,7 +464,7 @@ export const CXPulsePage: React.FC = () => {
   const isDirty = Boolean(
     subject ||
       description ||
-      type !== 'Complaint' ||
+      type !== '' ||
       priority !== 'medium' ||
       createResult
   );
@@ -921,23 +964,37 @@ export const CXPulsePage: React.FC = () => {
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                      Customer Name
+                      Customer Name <span className="text-rose-500">*</span>
                     </label>
                     <input
+                      ref={customerNameRef}
                       type="text"
+                      required
                       maxLength={255}
                       value={customerName}
-                      onChange={(e) => setCustomerName(e.target.value)}
+                      onChange={(e) => {
+                        setCustomerName(e.target.value);
+                        if (formErrors.customerName) setFormErrors((p) => ({ ...p, customerName: '' }));
+                      }}
                       placeholder="Customer name"
-                      className="w-full text-xs px-3 py-2 bg-white border border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 rounded-xl text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden"
+                      className={`w-full text-xs px-3 py-2 bg-white border rounded-xl text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden ${
+                        formErrors.customerName
+                          ? 'border-rose-400 bg-rose-50/20 focus:ring-2 focus:ring-rose-100 focus:border-rose-400'
+                          : 'border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100'
+                      }`}
                     />
+                    {formErrors.customerName && (
+                      <p className="text-[11px] text-rose-600 mt-1">{formErrors.customerName}</p>
+                    )}
                   </div>
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                      Phone
+                      Phone <span className="text-rose-500">*</span>
                     </label>
                     <input
+                      ref={customerPhoneRef}
                       type="text"
+                      required
                       maxLength={40}
                       value={customerPhone}
                       onChange={(e) => {
@@ -947,7 +1004,7 @@ export const CXPulsePage: React.FC = () => {
                       placeholder="Phone number"
                       className={`w-full text-xs px-3 py-2 bg-white border rounded-xl font-mono text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden ${
                         formErrors.customerPhone
-                          ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
+                          ? 'border-rose-400 bg-rose-50/20 focus:ring-2 focus:ring-rose-100 focus:border-rose-400'
                           : 'border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100'
                       }`}
                     />
@@ -957,10 +1014,12 @@ export const CXPulsePage: React.FC = () => {
                   </div>
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                      Email
+                      Email <span className="text-rose-500">*</span>
                     </label>
                     <input
+                      ref={customerEmailRef}
                       type="email"
+                      required
                       maxLength={255}
                       value={customerEmail}
                       onChange={(e) => {
@@ -970,7 +1029,7 @@ export const CXPulsePage: React.FC = () => {
                       placeholder="Email address"
                       className={`w-full text-xs px-3 py-2 bg-white border rounded-xl text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden ${
                         formErrors.customerEmail
-                          ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
+                          ? 'border-rose-400 bg-rose-50/20 focus:ring-2 focus:ring-rose-100 focus:border-rose-400'
                           : 'border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100'
                       }`}
                     />
@@ -1003,6 +1062,7 @@ export const CXPulsePage: React.FC = () => {
                   <div className="relative">
                     <Tag className="w-3.5 h-3.5 text-indigo-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
+                      ref={subjectRef}
                       type="text"
                       required
                       maxLength={255}
@@ -1014,7 +1074,7 @@ export const CXPulsePage: React.FC = () => {
                       placeholder="Subject"
                       className={`w-full text-xs pl-9 pr-3 py-2.5 bg-white border rounded-xl text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden ${
                         formErrors.subject
-                          ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
+                          ? 'border-rose-400 bg-rose-50/20 focus:ring-2 focus:ring-rose-100 focus:border-rose-400'
                           : 'border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100'
                       }`}
                     />
@@ -1028,36 +1088,62 @@ export const CXPulsePage: React.FC = () => {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                      Type
+                      Type <span className="text-rose-500">*</span>
                     </label>
                     <div className="relative">
                       <select
+                        ref={typeRef}
+                        required
                         value={type}
-                        onChange={(e) => setType(e.target.value as CXPulseTicketType)}
-                        className="w-full text-xs pl-3.5 pr-9 py-2.5 bg-white border border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 rounded-xl text-slate-800 font-medium transition-all appearance-none cursor-pointer focus:outline-hidden"
+                        onChange={(e) => {
+                          setType(e.target.value as CXPulseTicketType | '');
+                          if (formErrors.type) setFormErrors((p) => ({ ...p, type: '' }));
+                        }}
+                        className={`w-full text-xs pl-3.5 pr-9 py-2.5 bg-white border rounded-xl font-medium transition-all appearance-none cursor-pointer focus:outline-hidden ${
+                          type ? 'text-slate-800' : 'text-slate-400'
+                        } ${
+                          formErrors.type
+                            ? 'border-rose-400 bg-rose-50/20 focus:ring-2 focus:ring-rose-100 focus:border-rose-400'
+                            : 'border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100'
+                        }`}
                       >
+                        <option value="" className="text-slate-400">
+                          Select type
+                        </option>
                         {typeOptions.map((opt) => (
-                          <option key={opt} value={opt}>
+                          <option key={opt} value={opt} className="text-slate-800">
                             {opt}
                           </option>
                         ))}
                       </select>
                       <ChevronDown className="w-4 h-4 text-indigo-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     </div>
+                    {formErrors.type && (
+                      <p className="text-[11px] text-rose-600 mt-1">{formErrors.type}</p>
+                    )}
                   </div>
 
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                      Priority
+                      Priority <span className="text-rose-500">*</span>
                     </label>
                     <div className="relative">
                       <span
                         className={`w-2 h-2 rounded-full absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none ${selectedPriorityDot}`}
                       />
                       <select
+                        ref={priorityRef}
+                        required
                         value={priority}
-                        onChange={(e) => setPriority(e.target.value as CXPulseTicketPriority)}
-                        className="w-full text-xs pl-8 pr-9 py-2.5 bg-white border border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 rounded-xl text-slate-800 font-medium transition-all appearance-none cursor-pointer focus:outline-hidden"
+                        onChange={(e) => {
+                          setPriority(e.target.value as CXPulseTicketPriority);
+                          if (formErrors.priority) setFormErrors((p) => ({ ...p, priority: '' }));
+                        }}
+                        className={`w-full text-xs pl-8 pr-9 py-2.5 bg-white border rounded-xl text-slate-800 font-medium transition-all appearance-none cursor-pointer focus:outline-hidden ${
+                          formErrors.priority
+                            ? 'border-rose-400 bg-rose-50/20 focus:ring-2 focus:ring-rose-100 focus:border-rose-400'
+                            : 'border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100'
+                        }`}
                       >
                         {priorityOptions.map((opt) => (
                           <option key={opt.value} value={opt.value}>
@@ -1067,6 +1153,9 @@ export const CXPulsePage: React.FC = () => {
                       </select>
                       <ChevronDown className="w-4 h-4 text-indigo-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     </div>
+                    {formErrors.priority && (
+                      <p className="text-[11px] text-rose-600 mt-1">{formErrors.priority}</p>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1076,7 +1165,7 @@ export const CXPulsePage: React.FC = () => {
                 <div className="flex items-center justify-between">
                   <div className="flex items-center space-x-1.5 text-[10px] font-bold uppercase tracking-wider text-sky-600">
                     <FileText className="w-3.5 h-3.5 text-sky-500 shrink-0" />
-                    <span>Description</span>
+                    <span>Description <span className="text-rose-500">*</span></span>
                   </div>
                   {description.length > 0 && (
                     <span className="text-[10px] font-medium text-sky-600 bg-sky-50 px-1.5 py-0.5 rounded-full">
@@ -1085,13 +1174,25 @@ export const CXPulsePage: React.FC = () => {
                   )}
                 </div>
                 <textarea
+                  ref={descriptionRef}
                   rows={5}
+                  required
                   maxLength={2000}
                   value={description}
-                  onChange={(e) => setDescription(e.target.value)}
+                  onChange={(e) => {
+                    setDescription(e.target.value);
+                    if (formErrors.description) setFormErrors((p) => ({ ...p, description: '' }));
+                  }}
                   placeholder="Description"
-                  className="w-full min-h-[120px] text-xs px-3.5 py-2.5 bg-white border border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 rounded-xl text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden resize-y leading-relaxed"
+                  className={`w-full min-h-[120px] text-xs px-3.5 py-2.5 bg-white border rounded-xl text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden resize-y leading-relaxed ${
+                    formErrors.description
+                      ? 'border-rose-400 bg-rose-50/20 focus:ring-2 focus:ring-rose-100 focus:border-rose-400'
+                      : 'border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100'
+                  }`}
                 />
+                {formErrors.description && (
+                  <p className="text-[11px] text-rose-600">{formErrors.description}</p>
+                )}
               </div>
 
               {/* Result Banner */}

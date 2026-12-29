@@ -13,14 +13,10 @@ import {
   Clock,
   Luggage,
   Car,
-  Receipt,
-  ShieldAlert,
 } from 'lucide-react';
 import { useWorkspace, OperationsSubTab } from '../context/WorkspaceContext';
 import { CommunicationDock } from '../components/communication/CommunicationDock';
 import { AccidentReportView } from '../components/operations/AccidentReportView';
-import { TrafficFinesView } from '../components/operations/TrafficFinesView';
-import { TollsLookupView } from '../components/operations/TollsLookupView';
 
 export const OperationsPage: React.FC = () => {
   const {
@@ -39,9 +35,6 @@ export const OperationsPage: React.FC = () => {
   const subTabs: { id: OperationsSubTab; label: string; icon: any }[] = [
     // { id: 'roadside', label: 'Roadside Assistance', icon: Navigation },
     { id: 'accidents', label: 'Accidents / Police Reports', icon: AlertTriangle },
-    { id: 'traffic_fines', label: 'Traffic Fines', icon: ShieldAlert },
-    { id: 'salik_tolls', label: 'Salik Tolls', icon: Receipt },
-    { id: 'darb_tolls', label: 'Darb Tolls', icon: Receipt },
     // { id: 'maintenance', label: 'Maintenance', icon: Wrench },
     // { id: 'replacement', label: 'Replacement', icon: RotateCcw },
     // { id: 'delivery', label: 'Delivery / Collection', icon: Truck },
@@ -87,21 +80,10 @@ export const OperationsPage: React.FC = () => {
           })}
         </div>
 
-        {/* Operations Content Area — keep sub-tabs mounted per customer so searches persist across sub-tab switches */}
-        {['accidents', 'traffic_fines', 'salik_tolls', 'darb_tolls'].includes(operationsSubTab) ? (
+        {/* Operations Content Area */}
+        {operationsSubTab === 'accidents' ? (
           <div key={customer.id && customer.id !== '—' ? customer.id : customer.mobile || 'none'}>
-            <div className={operationsSubTab === 'accidents' ? '' : 'hidden'}>
-              <AccidentReportView />
-            </div>
-            <div className={operationsSubTab === 'traffic_fines' ? '' : 'hidden'}>
-              <TrafficFinesView />
-            </div>
-            <div className={operationsSubTab === 'salik_tolls' ? '' : 'hidden'}>
-              <TollsLookupView mode="salik" />
-            </div>
-            <div className={operationsSubTab === 'darb_tolls' ? '' : 'hidden'}>
-              <TollsLookupView mode="darb" />
-            </div>
+            <AccidentReportView />
           </div>
         ) : (
         <div className="bg-white border border-slate-200 rounded p-2 shadow-2xs space-y-1.5">

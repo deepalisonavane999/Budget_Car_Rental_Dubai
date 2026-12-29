@@ -25,11 +25,16 @@ import {
   RotateCcw,
   Edit3,
   XCircle,
+  ShieldAlert,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { apiService, DepositItem } from '../services/apiService';
 import { Badge } from '../components/common/Badge';
 import { CommunicationDock } from '../components/communication/CommunicationDock';
+import { TrafficFinesView } from '../components/operations/TrafficFinesView';
+import { TollsLookupView } from '../components/operations/TollsLookupView';
+import { StatementOfAccountsView } from '../components/billing/StatementOfAccountsView';
 import { useNavigate } from 'react-router-dom';
 
 export const BillingPage: React.FC = () => {
@@ -56,7 +61,16 @@ export const BillingPage: React.FC = () => {
   } = useWorkspace();
   const navigate = useNavigate();
   const [selectedHeaderIdx, setSelectedHeaderIdx] = useState<number>(0);
-  const [activeBillingSection, setActiveBillingSection] = useState<'agreements_billing' | 'booking_details' | 'deposits'>('booking_details');
+  const [activeBillingSection, setActiveBillingSection] = useState<
+    | 'agreements_billing'
+    | 'statement'
+    | 'booking_details'
+    | 'deposits'
+    | 'traffic_fines'
+    | 'salik_tolls'
+    | 'darb_tolls'
+  >('booking_details');
+  const [statementCount, setStatementCount] = useState<number | null>(null);
   const [lowerTab, setLowerTab] = useState<'bookings' | 'vouchers' | 'invoice_lines'>('bookings');
   const [selectedAgreementNo, setSelectedAgreementNo] = useState<string | null>(null);
   const [hasUserSelectedAgreement, setHasUserSelectedAgreement] = useState<boolean>(false);
@@ -635,12 +649,8 @@ export const BillingPage: React.FC = () => {
               {hasTrafficFines && (
                 <button
                   type="button"
-                  onClick={() => {
-                    const params = new URLSearchParams(window.location.search);
-                    params.set('op', 'traffic_fines');
-                    navigate(`/operations?${params.toString()}`);
-                  }}
-                  title="View traffic fines in Operations"
+                  onClick={() => setActiveBillingSection('traffic_fines')}
+                  title="View traffic fines"
                   className="text-left bg-gradient-to-r from-white via-white to-rose-50/50 border border-rose-100/90 border-l-4 border-l-rose-500 rounded-2xl px-4 py-3 shadow-[0_4px_16px_rgba(244,63,94,0.06)] hover:shadow-[0_6px_20px_rgba(244,63,94,0.12)] hover:border-rose-200 transition-all flex items-center justify-between gap-4 cursor-pointer group"
                 >
                   <div className="flex items-center space-x-3 min-w-0">
@@ -772,69 +782,179 @@ export const BillingPage: React.FC = () => {
               </div>
             ) : (
               <div className="soft-glass-card rounded-2xl p-2.5 space-y-2 animate-fade-in">
-                {/* View Switcher: Rental Agreements & Invoices vs Booking Details */}
-                <div className="flex items-center justify-between pb-2 border-b border-indigo-50">
-                  <div className="flex items-center space-x-1 bg-indigo-50/70 border border-indigo-100/80 p-1 rounded-xl text-xs font-semibold text-slate-600">
-                      <button
+                {/* View Switcher: Bookings, Agreements, Deposits, Traffic Fines, Salik & Darb Tolls */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-indigo-50">
+                  <div className="flex flex-wrap items-center gap-1 bg-indigo-50/60 border border-indigo-100/90 p-1 rounded-xl text-xs font-semibold text-slate-600">
+                    <button
                       type="button"
                       onClick={() => setActiveBillingSection('booking_details')}
-                      className={`flex items-center space-x-1.5 px-3 py-1 rounded-lg transition-all cursor-pointer ${
+                      className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
                         activeBillingSection === 'booking_details'
-                          ? 'bg-white text-indigo-700 shadow-xs font-bold'
-                          : 'hover:text-slate-900 text-slate-600'
+                          ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-[0_3px_10px_rgba(79,70,229,0.28)] font-bold'
+                          : 'hover:text-slate-900 hover:bg-white/70 text-slate-600'
                       }`}
                     >
-                      <Search className="w-3.5 h-3.5 text-indigo-500" />
+                      <Search className={`w-3.5 h-3.5 ${activeBillingSection === 'booking_details' ? 'text-white' : 'text-indigo-500'}`} />
                       <span>Booking Details</span>
-                      <span className="text-[10px] bg-indigo-50 text-indigo-600 px-1.5 py-0.2 rounded-full font-mono font-bold border border-indigo-100">
+                      <span
+                        className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono font-bold border ${
+                          activeBillingSection === 'booking_details'
+                            ? 'bg-white/20 text-white border-white/25'
+                            : 'bg-indigo-50 text-indigo-600 border-indigo-100'
+                        }`}
+                      >
                         {filteredBookings.length}
                       </span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setActiveBillingSection('agreements_billing')}
-                      className={`flex items-center space-x-1.5 px-3 py-1 rounded-lg transition-all cursor-pointer ${
+                      className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
                         activeBillingSection === 'agreements_billing'
-                          ? 'bg-white text-indigo-700 shadow-xs font-bold'
-                          : 'hover:text-slate-900 text-slate-600'
+                          ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-[0_3px_10px_rgba(79,70,229,0.28)] font-bold'
+                          : 'hover:text-slate-900 hover:bg-white/70 text-slate-600'
                       }`}
                     >
-                      <FileText className="w-3.5 h-3.5 text-purple-500" />
+                      <FileText className={`w-3.5 h-3.5 ${activeBillingSection === 'agreements_billing' ? 'text-white' : 'text-purple-500'}`} />
                       <span>Rental Agreements & Billing</span>
-                      <span className="text-[10px] bg-purple-50 text-purple-700 px-1.5 py-0.2 rounded-full font-mono font-bold border border-purple-100">
+                      <span
+                        className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono font-bold border ${
+                          activeBillingSection === 'agreements_billing'
+                            ? 'bg-white/20 text-white border-white/25'
+                            : 'bg-purple-50 text-purple-700 border-purple-100'
+                        }`}
+                      >
                         {filteredAgreements.length}
                       </span>
                     </button>
                     <button
                       type="button"
-                      onClick={handleOpenDepositsTab}
-                      className={`flex items-center space-x-1.5 px-3 py-1 rounded-lg transition-all cursor-pointer ${
-                        activeBillingSection === 'deposits'
-                          ? 'bg-white text-indigo-700 shadow-xs font-bold'
-                          : 'hover:text-slate-900 text-slate-600'
+                      onClick={() => setActiveBillingSection('statement')}
+                      className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                        activeBillingSection === 'statement'
+                          ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-[0_3px_10px_rgba(79,70,229,0.28)] font-bold'
+                          : 'hover:text-slate-900 hover:bg-white/70 text-slate-600'
                       }`}
                     >
-                      <CreditCard className="w-3.5 h-3.5 text-teal-500" />
+                      <FileSpreadsheet className={`w-3.5 h-3.5 ${activeBillingSection === 'statement' ? 'text-white' : 'text-emerald-500'}`} />
+                      <span>Statement</span>
+                      {statementCount !== null && (
+                        <span
+                          className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono font-bold border ${
+                            activeBillingSection === 'statement'
+                              ? 'bg-white/20 text-white border-white/25'
+                              : 'bg-emerald-50 text-emerald-700 border-emerald-100'
+                          }`}
+                        >
+                          {statementCount}
+                        </span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleOpenDepositsTab}
+                      className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                        activeBillingSection === 'deposits'
+                          ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-[0_3px_10px_rgba(79,70,229,0.28)] font-bold'
+                          : 'hover:text-slate-900 hover:bg-white/70 text-slate-600'
+                      }`}
+                    >
+                      <CreditCard className={`w-3.5 h-3.5 ${activeBillingSection === 'deposits' ? 'text-white' : 'text-teal-500'}`} />
                       <span>Deposits</span>
                       {hasLoadedDeposits && (
-                        <span className="text-[10px] bg-teal-50 text-teal-700 px-1.5 py-0.2 rounded-full font-mono font-bold border border-teal-100">
+                        <span
+                          className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono font-bold border ${
+                            activeBillingSection === 'deposits'
+                              ? 'bg-white/20 text-white border-white/25'
+                              : 'bg-teal-50 text-teal-700 border-teal-100'
+                          }`}
+                        >
                           {depositsList.length}
                         </span>
                       )}
                     </button>
-                  
+                    <button
+                      type="button"
+                      onClick={() => setActiveBillingSection('traffic_fines')}
+                      className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                        activeBillingSection === 'traffic_fines'
+                          ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-[0_3px_10px_rgba(79,70,229,0.28)] font-bold'
+                          : 'hover:text-slate-900 hover:bg-white/70 text-slate-600'
+                      }`}
+                    >
+                      <ShieldAlert className={`w-3.5 h-3.5 ${activeBillingSection === 'traffic_fines' ? 'text-white' : 'text-rose-500'}`} />
+                      <span>Traffic Fines</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveBillingSection('salik_tolls')}
+                      className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                        activeBillingSection === 'salik_tolls'
+                          ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-[0_3px_10px_rgba(79,70,229,0.28)] font-bold'
+                          : 'hover:text-slate-900 hover:bg-white/70 text-slate-600'
+                      }`}
+                    >
+                      <Receipt className={`w-3.5 h-3.5 ${activeBillingSection === 'salik_tolls' ? 'text-white' : 'text-amber-500'}`} />
+                      <span>Salik Tolls</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveBillingSection('darb_tolls')}
+                      className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                        activeBillingSection === 'darb_tolls'
+                          ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-[0_3px_10px_rgba(79,70,229,0.28)] font-bold'
+                          : 'hover:text-slate-900 hover:bg-white/70 text-slate-600'
+                      }`}
+                    >
+                      <Receipt className={`w-3.5 h-3.5 ${activeBillingSection === 'darb_tolls' ? 'text-white' : 'text-sky-500'}`} />
+                      <span>Darb Tolls</span>
+                    </button>
                   </div>
 
                   <span className="text-[10px] text-slate-400">
                     {activeBillingSection === 'agreements_billing'
                       ? 'Agreements → Vouchers (Receipts) → Invoices (Charges)'
+                      : activeBillingSection === 'statement'
+                      ? 'Customer Statement of Accounts (Ledger & Balances)'
                       : activeBillingSection === 'deposits'
                       ? 'Customer & Agreement Security Deposits'
+                      : activeBillingSection === 'traffic_fines'
+                      ? 'Traffic Fines by Agreement or Date Range'
+                      : activeBillingSection === 'salik_tolls'
+                      ? 'Salik Toll Charges by Plate No.'
+                      : activeBillingSection === 'darb_tolls'
+                      ? 'Darb Toll Charges by Plate No.'
                       : 'Filtered via Top Navbar Booking Search'}
                   </span>
                 </div>
 
-                {activeBillingSection === 'booking_details' ? (
+                {/* Keep Statement, Traffic Fines, Salik & Darb mounted per customer so lookup results persist across Billing tabs */}
+                <div
+                  key={customer.id && customer.id !== '—' ? customer.id : customer.mobile || 'none'}
+                  className={
+                    ['statement', 'traffic_fines', 'salik_tolls', 'darb_tolls'].includes(activeBillingSection)
+                      ? ''
+                      : 'hidden'
+                  }
+                >
+                  <div className={activeBillingSection === 'statement' ? '' : 'hidden'}>
+                    <StatementOfAccountsView
+                      isActive={activeBillingSection === 'statement'}
+                      onCountChange={setStatementCount}
+                    />
+                  </div>
+                  <div className={activeBillingSection === 'traffic_fines' ? '' : 'hidden'}>
+                    <TrafficFinesView />
+                  </div>
+                  <div className={activeBillingSection === 'salik_tolls' ? '' : 'hidden'}>
+                    <TollsLookupView mode="salik" />
+                  </div>
+                  <div className={activeBillingSection === 'darb_tolls' ? '' : 'hidden'}>
+                    <TollsLookupView mode="darb" />
+                  </div>
+                </div>
+
+                {['statement', 'traffic_fines', 'salik_tolls', 'darb_tolls'].includes(activeBillingSection) ? null : activeBillingSection === 'booking_details' ? (
                   /* Booking Details Table (Populated by Top Navbar Filter) */
                   <div className="space-y-2 animate-fade-in">
                     <div className="bg-slate-50 p-2 rounded-lg border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[10px]">

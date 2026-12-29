@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { DateTimePicker } from '../common/DateTimePicker';
+import { CompactSearchDropdown } from '../common/CompactSearchDropdown';
 import {
   apiService,
   BookingTransactionPayload,
@@ -423,13 +424,11 @@ export const CreateBookingModal: React.FC = () => {
       if (chargesSettings.length === 0) {
         fetchChargesSettings();
       }
-      if (vehicleGroups.length === 0) {
-        apiService.getVehicleGroups(1, 100).then((res) => {
-          if (res.success && res.result?.items) {
-            setVehicleGroups(res.result.items);
-          }
-        });
-      }
+      apiService.getVehicleGroups(1, 100).then((res) => {
+        if (res.success && res.result?.items?.length) {
+          setVehicleGroups(res.result.items);
+        }
+      });
 
       // 2. Auto-populate Customer & Quote details
       if (needsCustomerDetails) {
@@ -651,6 +650,8 @@ export const CreateBookingModal: React.FC = () => {
     }
   }, [isCreateBookingOpen, locationId, locations, pickupAddress]);
 
+  const skipTariffAutoLoadKeyRef = useRef<string | null>(null);
+
   // Auto-load live tariff whenever branch, vehicle group, rate type, or schedule changes
   useEffect(() => {
     if (!isCreateBookingOpen || bookingStage !== 'form') return;
@@ -663,6 +664,8 @@ export const CreateBookingModal: React.FC = () => {
       setTariffDays(null);
       setTariffMonths(null);
       setDailyRate(0);
+      setBaseExcessRate(0);
+      setBaseLimit(0);
       setExtraCharges([]);
       setTariffStatusMsg('Select Pickup Branch, Vehicle Group, and dates to load tariff.');
       return;
@@ -678,12 +681,19 @@ export const CreateBookingModal: React.FC = () => {
       setTariffDays(null);
       setTariffMonths(null);
       setDailyRate(0);
+      setBaseExcessRate(0);
+      setBaseLimit(0);
       setExtraCharges([]);
       setTariffStatusMsg('Return Date & Time must be after Pickup Date & Time.');
       return;
     }
 
-    const diffDays = Math.max(1, Math.floor((eMs - sMs) / (1000 * 60 * 60 * 24)));
+    const requestKey = `${targetLocationId}|${targetVehicleGroupId}|${baseRateTypeId}|${sDateTime}|${eDateTime}`;
+    if (skipTariffAutoLoadKeyRef.current === requestKey) {
+      skipTariffAutoLoadKeyRef.current = null;
+      return;
+    }
+
     let cancelled = false;
 
     const timer = setTimeout(async () => {
@@ -709,9 +719,18 @@ export const CreateBookingModal: React.FC = () => {
           const apiCharges = Array.isArray(t.charges) ? t.charges : [];
           const baseCharge = apiCharges.find((c) => c.chargesTypeId === 1);
           if (baseCharge) {
+            const resolvedRateType = normalizeRateTypeId(baseCharge.rateTypeId || baseRateTypeId);
+            if (resolvedRateType !== baseRateTypeId) {
+              skipTariffAutoLoadKeyRef.current = `${targetLocationId}|${targetVehicleGroupId}|${resolvedRateType}|${sDateTime}|${eDateTime}`;
+              setBaseRateTypeId(resolvedRateType);
+            }
             setDailyRate(Number(baseCharge.rate || 0));
             setBaseExcessRate(Number(baseCharge.excessRate || 0));
             setBaseLimit(Number(baseCharge.limit || 0));
+          } else {
+            setDailyRate(0);
+            setBaseExcessRate(0);
+            setBaseLimit(0);
           }
 
           // Optional add-on charges hidden per request; keep base rental charge only
@@ -723,6 +742,8 @@ export const CreateBookingModal: React.FC = () => {
           setTariffDays(null);
           setTariffMonths(null);
           setDailyRate(0);
+          setBaseExcessRate(0);
+          setBaseLimit(0);
           setExtraCharges([]);
           setTariffStatusMsg(
             res.error || 'No tariff found for this branch, vehicle group, and rate type.'
@@ -754,7 +775,6 @@ export const CreateBookingModal: React.FC = () => {
     startTime,
     endDate,
     endTime,
-    chargesSettings,
   ]);
 
   if (!isCreateBookingOpen) return null;
@@ -1714,10 +1734,17 @@ export const CreateBookingModal: React.FC = () => {
                     <label className="block text-[11px] font-bold text-slate-700 mb-1">
                       Vehicle Group <span className="text-rose-500">*</span>
                     </label>
-                    <select
-                      value={vehicleGroupId || attachedVehicle?.vehicleGroupId || ''}
-                      onChange={(e) => {
-                        const nextGroupId = Number(e.target.value) || 0;
+                    <CompactSearchDropdown
+                      value={String(vehicleGroupId || attachedVehicle?.vehicleGroupId || '')}
+                      placeholder="Select vehicle group"
+                      searchPlaceholder="Search vehicle group..."
+                      options={vehicleGroups.map((vg) => ({
+                        value: String(vg.id),
+                        label: vg.description ? `${vg.name} — ${vg.description}` : vg.name,
+                      }))}
+                      triggerClassName="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-medium text-slate-800 flex items-center justify-between text-left hover:bg-white hover:border-slate-400 focus:outline-hidden focus:ring-2 focus:ring-blue-100 focus:border-blue-500 transition-colors cursor-pointer"
+                      onChange={(val) => {
+                        const nextGroupId = Number(val) || 0;
                         setVehicleGroupId(nextGroupId);
                         setLoadedTariffCardId(null);
                         if (attachedVehicle && Number(attachedVehicle.vehicleGroupId) !== nextGroupId) {
@@ -1726,15 +1753,7 @@ export const CreateBookingModal: React.FC = () => {
                           setHasSelectedVehicle(false);
                         }
                       }}
-                      className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-medium text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-100 focus:border-blue-500"
-                    >
-                      <option value="">Select vehicle group</option>
-                      {vehicleGroups.map((vg) => (
-                        <option key={vg.id} value={vg.id}>
-                          {vg.name}{vg.description ? ` — ${vg.description}` : ''}
-                        </option>
-                      ))}
-                    </select>
+                    />
                   </div>
                 </div>
 

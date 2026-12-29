@@ -151,19 +151,25 @@ export const TrafficFinesView: React.FC = () => {
   const hasAnyFilter = Boolean(agreementNo.trim() || fromDate || toDate);
 
   return (
-    <div className="soft-glass-card rounded-2xl p-3 space-y-2.5 text-xs select-text">
-      {/* Header & Search Filters */}
-      <div className="flex flex-wrap items-center justify-between pb-2 border-b border-indigo-50 gap-2">
+    <div className="space-y-3 text-xs select-text animate-fade-in">
+      {/* Pastel Search & Filter Bar */}
+      <form
+        onSubmit={handleSearch}
+        className="relative z-30 bg-gradient-to-r from-indigo-50/60 via-white to-rose-50/35 border border-indigo-100/90 rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5"
+      >
         <div className="flex items-center space-x-2">
-          <div className="w-7 h-7 rounded-xl bg-rose-50 border border-rose-100 text-rose-500 flex items-center justify-center shrink-0">
+          <div className="w-7 h-7 rounded-xl bg-rose-50 border border-rose-100 text-rose-600 flex items-center justify-center shrink-0">
             <ShieldAlert className="w-3.5 h-3.5" />
           </div>
-          <h3 className="font-bold text-slate-900 text-xs">Traffic Fines</h3>
+          <div>
+            <h3 className="font-bold text-slate-900 text-xs leading-tight">Traffic Fines</h3>
+            <span className="text-[10px] text-slate-400">Lookup by Agreement or Date Range</span>
+          </div>
         </div>
 
-        <form onSubmit={handleSearch} className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="relative" ref={agrDropdownRef}>
-            <Search className="w-3 h-3 text-slate-400 absolute left-2 top-2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-indigo-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={agreementNo}
@@ -174,16 +180,16 @@ export const TrafficFinesView: React.FC = () => {
                 if (feedback) setFeedback(null);
               }}
               placeholder={customerAgreements.length > 0 ? 'Select or type agreement' : 'Agreement'}
-              className={`pl-7 ${customerAgreements.length > 0 ? 'pr-7' : 'pr-2.5'} py-1 bg-slate-50 border border-slate-300 rounded text-xs focus:ring-1 focus:ring-blue-500 font-mono w-44`}
+              className={`pl-8 ${customerAgreements.length > 0 ? 'pr-7' : 'pr-3'} py-1.5 bg-white border border-indigo-200/80 hover:border-indigo-300 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 rounded-xl text-xs text-slate-800 placeholder:text-slate-400 font-mono w-48 transition-all focus:outline-hidden`}
             />
             {customerAgreements.length > 0 && (
               <button
                 type="button"
                 onClick={() => setIsAgrDropdownOpen((v) => !v)}
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-indigo-400 hover:text-indigo-600 cursor-pointer"
                 title="Select customer agreement"
               >
-                <ChevronDown className={`w-3 h-3 transition-transform ${isAgrDropdownOpen ? 'rotate-180' : ''}`} />
+                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isAgrDropdownOpen ? 'rotate-180' : ''}`} />
               </button>
             )}
             {isAgrDropdownOpen && customerAgreements.length > 0 && (() => {
@@ -199,7 +205,7 @@ export const TrafficFinesView: React.FC = () => {
                     );
               if (filtered.length === 0) return null;
               return (
-                <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg z-30 max-h-52 overflow-y-auto divide-y divide-slate-100">
+                <div className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-indigo-100/90 rounded-xl shadow-[0_12px_32px_rgba(79,70,229,0.14)] z-50 max-h-52 overflow-y-auto divide-y divide-indigo-50/80">
                   {filtered.map((a) => (
                     <button
                       key={a.agreementNo}
@@ -209,7 +215,7 @@ export const TrafficFinesView: React.FC = () => {
                         setIsAgrDropdownOpen(false);
                         executeSearch(a.agreementNo, fromDate, toDate);
                       }}
-                      className="w-full text-left px-2.5 py-1.5 hover:bg-blue-50/70 transition-colors cursor-pointer flex items-center justify-between gap-2"
+                      className="w-full text-left px-3 py-2 hover:bg-indigo-50/60 transition-colors cursor-pointer flex items-center justify-between gap-2"
                     >
                       <div className="min-w-0">
                         <div className="font-mono font-bold text-slate-800 text-[11px] truncate">
@@ -222,7 +228,7 @@ export const TrafficFinesView: React.FC = () => {
                         )}
                       </div>
                       {a.status && (
-                        <span className="shrink-0 text-[9px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                        <span className="shrink-0 text-[9px] font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100">
                           {a.status}
                         </span>
                       )}
@@ -233,8 +239,8 @@ export const TrafficFinesView: React.FC = () => {
             })()}
           </div>
 
-          <div className="flex items-center space-x-1">
-            <span className="text-[10px] text-slate-500 font-medium">From:</span>
+          <div className="flex items-center space-x-1.5">
+            <span className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider">From</span>
             <input
               type="date"
               value={fromDate}
@@ -242,12 +248,12 @@ export const TrafficFinesView: React.FC = () => {
                 setFromDate(e.target.value);
                 if (feedback) setFeedback(null);
               }}
-              className="px-2 py-1 bg-slate-50 border border-slate-300 rounded text-[11px] text-slate-700 focus:ring-1 focus:ring-blue-500"
+              className="px-2.5 py-1.5 bg-white border border-indigo-200/80 hover:border-indigo-300 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 rounded-xl text-[11px] text-slate-700 transition-all focus:outline-hidden"
             />
           </div>
 
-          <div className="flex items-center space-x-1">
-            <span className="text-[10px] text-slate-500 font-medium">To:</span>
+          <div className="flex items-center space-x-1.5">
+            <span className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider">To</span>
             <input
               type="date"
               min={fromDate || undefined}
@@ -256,7 +262,7 @@ export const TrafficFinesView: React.FC = () => {
                 setToDate(e.target.value);
                 if (feedback) setFeedback(null);
               }}
-              className="px-2 py-1 bg-slate-50 border border-slate-300 rounded text-[11px] text-slate-700 focus:ring-1 focus:ring-blue-500"
+              className="px-2.5 py-1.5 bg-white border border-indigo-200/80 hover:border-indigo-300 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 rounded-xl text-[11px] text-slate-700 transition-all focus:outline-hidden"
             />
           </div>
 
@@ -265,7 +271,7 @@ export const TrafficFinesView: React.FC = () => {
               type="button"
               onClick={handleReset}
               disabled={loading}
-              className="px-2 py-1 bg-white hover:bg-slate-50 disabled:opacity-50 text-slate-600 border border-slate-300 rounded text-xs font-medium flex items-center space-x-1 transition-colors cursor-pointer"
+              className="px-2.5 py-1.5 bg-white hover:bg-indigo-50/60 disabled:opacity-50 text-slate-600 border border-indigo-200/80 rounded-xl text-xs font-semibold flex items-center space-x-1 transition-colors cursor-pointer"
               title="Reset filters"
             >
               <RotateCcw className="w-3 h-3 text-slate-500" />
@@ -276,63 +282,74 @@ export const TrafficFinesView: React.FC = () => {
           <button
             type="submit"
             disabled={loading}
-            className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded font-semibold text-xs transition-colors cursor-pointer"
+            className="px-3.5 py-1.5 soft-btn-primary disabled:opacity-50 text-white rounded-xl font-semibold text-xs transition-all cursor-pointer"
           >
             {loading ? 'Loading...' : 'Lookup'}
           </button>
-        </form>
-      </div>
+        </div>
+      </form>
 
       {feedback && (
-        <div className="p-2 bg-amber-50 border border-amber-200 text-amber-800 rounded text-xs">
+        <div className="px-3.5 py-2 bg-amber-50/90 border border-amber-200/90 text-amber-800 rounded-xl text-xs font-medium">
           {feedback}
         </div>
       )}
 
       {fines.length > 0 ? (
-        <div className="space-y-2.5">
-          {/* Summary Bar */}
-          <div className="grid grid-cols-3 gap-2 p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px]">
-            <div>
-              <span className="text-[9px] text-slate-400 uppercase block">Total Fines</span>
-              <strong className="font-mono text-slate-900">{fines.length}</strong>
+        <div className="space-y-3">
+          {/* Pastel KPI Strip */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+            <div className="bg-gradient-to-r from-white to-indigo-50/50 border border-indigo-100/90 border-l-4 border-l-indigo-500 rounded-2xl px-3.5 py-2.5 shadow-[0_2px_10px_rgba(99,102,241,0.04)]">
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                Total Fines
+              </span>
+              <strong className="font-mono text-base font-extrabold text-indigo-700 mt-0.5 block">
+                {fines.length}
+              </strong>
             </div>
-            <div>
-              <span className="text-[9px] text-slate-400 uppercase block">Status Breakdown</span>
-              <div className="flex items-center space-x-2 font-semibold">
-                <span className="text-emerald-700">{summary.paidCount} Paid</span>
-                <span className="text-slate-300">•</span>
-                <span className="text-amber-700">{summary.unpaidCount} Unpaid</span>
+            <div className="bg-gradient-to-r from-white to-emerald-50/40 border border-indigo-100/90 border-l-4 border-l-emerald-500 rounded-2xl px-3.5 py-2.5 shadow-[0_2px_10px_rgba(99,102,241,0.04)]">
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                Status Breakdown
+              </span>
+              <div className="flex items-center space-x-2 mt-1">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+                  {summary.paidCount} Paid
+                </span>
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200/80">
+                  {summary.unpaidCount} Unpaid
+                </span>
               </div>
             </div>
-            <div>
-              <span className="text-[9px] text-slate-400 uppercase block">Total Amount</span>
-              <strong className="font-mono text-rose-700">
+            <div className="bg-gradient-to-r from-white to-rose-50/50 border border-rose-100/90 border-l-4 border-l-rose-500 rounded-2xl px-3.5 py-2.5 shadow-[0_2px_10px_rgba(244,63,94,0.05)]">
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                Total Amount
+              </span>
+              <strong className="font-mono text-base font-extrabold text-rose-700 mt-0.5 block">
                 AED {summary.totalAmount.toFixed(2)}
               </strong>
             </div>
           </div>
 
-          {/* Fines Table */}
-          <div className="border border-slate-200 rounded-lg overflow-hidden">
+          {/* Pastel-Glass Fines Table */}
+          <div className="bg-white border border-indigo-100/90 rounded-2xl overflow-hidden shadow-[0_2px_12px_rgba(99,102,241,0.04)]">
             <div className="max-h-[420px] overflow-auto">
               <table className="w-full text-left border-collapse text-[11px]">
-                <thead className="bg-slate-50 text-[10px] text-slate-500 font-semibold uppercase tracking-wider border-b border-slate-200 sticky top-0 z-10">
+                <thead className="bg-indigo-50/50 text-[10px] text-indigo-900/65 font-bold uppercase tracking-wider border-b border-indigo-100/80 sticky top-0 z-10">
                   <tr>
-                    <th className="py-1.5 px-2.5">Fine No.</th>
-                    <th className="py-1.5 px-2.5">Date &amp; Time</th>
-                    <th className="py-1.5 px-2.5">Authority</th>
-                    <th className="py-1.5 px-2.5">Plate</th>
-                    {hasLocation && <th className="py-1.5 px-2.5">Location</th>}
-                    {hasDescription && <th className="py-1.5 px-2.5">Description</th>}
-                    {hasBlackPoints && <th className="py-1.5 px-2.5 text-center">Points</th>}
-                    <th className="py-1.5 px-2.5 text-right">Fine</th>
-                    <th className="py-1.5 px-2.5 text-right">Surcharge</th>
-                    <th className="py-1.5 px-2.5 text-right">Total</th>
-                    <th className="py-1.5 px-2.5 text-center">Status</th>
+                    <th className="py-2.5 px-3">Fine No.</th>
+                    <th className="py-2.5 px-3">Date &amp; Time</th>
+                    <th className="py-2.5 px-3">Authority</th>
+                    <th className="py-2.5 px-3">Plate</th>
+                    {hasLocation && <th className="py-2.5 px-3">Location</th>}
+                    {hasDescription && <th className="py-2.5 px-3">Description</th>}
+                    {hasBlackPoints && <th className="py-2.5 px-3 text-center">Points</th>}
+                    <th className="py-2.5 px-3 text-right">Fine</th>
+                    <th className="py-2.5 px-3 text-right">Surcharge</th>
+                    <th className="py-2.5 px-3 text-right">Total</th>
+                    <th className="py-2.5 px-3 text-center">Status</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-indigo-50/80">
                   {paginatedFines.map((f, idx) => {
                     const plateDisplay = f.plateInfo || f.plateNo || '—';
                     const totalAmt =
@@ -341,48 +358,50 @@ export const TrafficFinesView: React.FC = () => {
                         : Number(f.amount || 0) + Number(f.surcharge || 0);
 
                     return (
-                      <tr key={`${f.fineNo}-${idx}`} className="hover:bg-slate-50/70 transition-colors">
-                        <td className="py-1.5 px-2.5 font-mono font-semibold text-slate-900 whitespace-nowrap">
+                      <tr key={`${f.fineNo}-${idx}`} className="hover:bg-indigo-50/30 transition-colors">
+                        <td className="py-2.5 px-3 font-mono font-bold text-indigo-700 whitespace-nowrap">
                           {f.fineNo || '—'}
                         </td>
-                        <td className="py-1.5 px-2.5 font-mono text-slate-700 whitespace-nowrap">
+                        <td className="py-2.5 px-3 font-mono text-slate-600 whitespace-nowrap">
                           {formatDateTime(f.fineDateTime)}
                         </td>
-                        <td className="py-1.5 px-2.5 text-slate-700">
+                        <td className="py-2.5 px-3 font-medium text-slate-800">
                           {f.authority || f.server || '—'}
                         </td>
-                        <td className="py-1.5 px-2.5 whitespace-nowrap">
-                          <span className="font-mono font-semibold text-slate-800">{plateDisplay}</span>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <span className="font-mono font-semibold text-slate-800 bg-indigo-50/60 border border-indigo-100 px-2 py-0.5 rounded-lg">
+                            {plateDisplay}
+                          </span>
                           {f.plateSource && (
-                            <span className="text-[10px] text-slate-400 ml-1">({f.plateSource})</span>
+                            <span className="text-[10px] text-slate-400 ml-1.5">({f.plateSource})</span>
                           )}
                         </td>
                         {hasLocation && (
-                          <td className="py-1.5 px-2.5 text-slate-600 max-w-[160px] truncate" title={f.location || ''}>
+                          <td className="py-2.5 px-3 text-slate-600 max-w-[160px] truncate" title={f.location || ''}>
                             {f.location || '—'}
                           </td>
                         )}
                         {hasDescription && (
-                          <td className="py-1.5 px-2.5 text-slate-600 max-w-[200px] truncate" title={f.fineDescription || ''}>
+                          <td className="py-2.5 px-3 text-slate-600 max-w-[200px] truncate" title={f.fineDescription || ''}>
                             {f.fineDescription || '—'}
                           </td>
                         )}
                         {hasBlackPoints && (
-                          <td className="py-1.5 px-2.5 text-center font-mono text-slate-700">
+                          <td className="py-2.5 px-3 text-center font-mono text-slate-700">
                             {f.blackPoints ?? 0}
                           </td>
                         )}
-                        <td className="py-1.5 px-2.5 font-mono text-slate-700 text-right whitespace-nowrap">
+                        <td className="py-2.5 px-3 font-mono text-slate-700 text-right whitespace-nowrap">
                           AED {Number(f.amount || 0).toFixed(2)}
                         </td>
-                        <td className="py-1.5 px-2.5 font-mono text-slate-600 text-right whitespace-nowrap">
+                        <td className="py-2.5 px-3 font-mono text-slate-500 text-right whitespace-nowrap">
                           AED {Number(f.surcharge || 0).toFixed(2)}
                         </td>
-                        <td className="py-1.5 px-2.5 font-mono font-bold text-slate-900 text-right whitespace-nowrap">
+                        <td className="py-2.5 px-3 font-mono font-bold text-rose-700 text-right whitespace-nowrap">
                           AED {totalAmt.toFixed(2)}
                         </td>
-                        <td className="py-1.5 px-2.5 text-center whitespace-nowrap">
-                          <Badge variant={f.isPaid ? 'green' : 'amber'} className="text-[9px] py-0 px-1.5">
+                        <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                          <Badge variant={f.isPaid ? 'green' : 'amber'} dot className="text-[10px] py-0.5 px-2">
                             {f.isPaid ? 'Paid' : 'Unpaid'}
                           </Badge>
                         </td>
@@ -394,7 +413,7 @@ export const TrafficFinesView: React.FC = () => {
             </div>
 
             {totalPages > 1 && (
-              <div className="flex items-center justify-between px-3 py-1.5 bg-slate-50 border-t border-slate-200 text-[10px] text-slate-600">
+              <div className="flex items-center justify-between px-3.5 py-2 bg-indigo-50/35 border-t border-indigo-100/80 text-[10px] text-slate-600">
                 <span>
                   Showing {(currentPage - 1) * PAGE_SIZE + 1}–
                   {Math.min(currentPage * PAGE_SIZE, fines.length)} of {fines.length} fines
@@ -404,19 +423,19 @@ export const TrafficFinesView: React.FC = () => {
                     type="button"
                     disabled={currentPage === 1}
                     onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                    className="px-2 py-0.5 bg-white hover:bg-slate-100 disabled:opacity-40 border border-slate-300 rounded flex items-center space-x-0.5 cursor-pointer disabled:cursor-not-allowed"
+                    className="px-2.5 py-1 bg-white hover:bg-indigo-50 disabled:opacity-40 border border-indigo-200/80 rounded-lg flex items-center space-x-0.5 cursor-pointer disabled:cursor-not-allowed font-semibold text-slate-700"
                   >
                     <ChevronLeft className="w-3 h-3" />
                     <span>Prev</span>
                   </button>
-                  <span className="font-mono font-semibold text-slate-700">
+                  <span className="font-mono font-bold text-indigo-700 px-1.5">
                     {currentPage} / {totalPages}
                   </span>
                   <button
                     type="button"
                     disabled={currentPage === totalPages}
                     onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                    className="px-2 py-0.5 bg-white hover:bg-slate-100 disabled:opacity-40 border border-slate-300 rounded flex items-center space-x-0.5 cursor-pointer disabled:cursor-not-allowed"
+                    className="px-2.5 py-1 bg-white hover:bg-indigo-50 disabled:opacity-40 border border-indigo-200/80 rounded-lg flex items-center space-x-0.5 cursor-pointer disabled:cursor-not-allowed font-semibold text-slate-700"
                   >
                     <span>Next</span>
                     <ChevronRight className="w-3 h-3" />
@@ -427,12 +446,14 @@ export const TrafficFinesView: React.FC = () => {
           </div>
         </div>
       ) : (
-        <div className="py-8 text-center text-slate-400 space-y-1">
-          <ShieldAlert className="w-6 h-6 mx-auto text-slate-300" />
-          <p>
+        <div className="py-10 text-center bg-gradient-to-b from-indigo-50/25 to-white border border-dashed border-indigo-200/80 rounded-2xl space-y-2">
+          <div className="w-10 h-10 rounded-2xl bg-rose-50 border border-rose-100 text-rose-400 flex items-center justify-center mx-auto">
+            <ShieldAlert className="w-5 h-5" />
+          </div>
+          <p className="text-xs font-medium text-slate-500">
             {hasSearched
               ? 'No traffic fines matched your search criteria.'
-              : 'Search by Agreement and/or Date Range to view traffic fines.'}
+              : 'Select an agreement or date range above to view traffic fines.'}
           </p>
         </div>
       )}

@@ -132,6 +132,17 @@ export const FunnelFlowPage: React.FC = () => {
   const modelDropdownRef = useRef<HTMLDivElement>(null);
   const [availableModels, setAvailableModels] = useState<string[]>([]);
 
+  // Field refs for smooth focus on validation failure
+  const firstNameRef = useRef<HTMLInputElement>(null);
+  const lastNameRef = useRef<HTMLInputElement>(null);
+  const phoneRef = useRef<HTMLInputElement>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const branchBtnRef = useRef<HTMLButtonElement>(null);
+  const modelInputRef = useRef<HTMLInputElement>(null);
+  const newUsedRef = useRef<HTMLSelectElement>(null);
+  const dealValueRef = useRef<HTMLInputElement>(null);
+  const remarksRef = useRef<HTMLTextAreaElement>(null);
+
   const uniqueBranches = React.useMemo(() => {
     const seen = new Set<string>();
     const list: string[] = [];
@@ -355,10 +366,20 @@ export const FunnelFlowPage: React.FC = () => {
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const errors: { [key: string]: string } = {};
+    let firstInvalidEl: HTMLElement | null = null;
+    const setErr = (key: string, msg: string, el: HTMLElement | null) => {
+      errors[key] = msg;
+      if (!firstInvalidEl && el) firstInvalidEl = el;
+    };
 
     const cleanRef = referenceId.trim();
     const cleanCompany = company.trim();
+    const cleanFirst = firstName.trim();
+    const cleanLast = lastName.trim();
     const cleanEmail = email.trim();
+    const cleanBranch = branch.trim();
+    const cleanModel = model.trim();
+    const cleanRemarks = remarks.trim();
 
     if (!cleanRef) {
       errors.referenceId = 'Reference ID is required.';
@@ -372,21 +393,58 @@ export const FunnelFlowPage: React.FC = () => {
       errors.company = 'Company is required.';
     }
 
-    if (cleanEmail && !EMAIL_REGEX.test(cleanEmail)) {
-      errors.email = 'Enter a valid email address.';
+    if (!cleanFirst) {
+      setErr('firstName', 'First name is required.', firstNameRef.current);
     }
 
-    const phoneError = validatePhoneNumber(phone, { required: false });
+    if (!cleanLast) {
+      setErr('lastName', 'Last name is required.', lastNameRef.current);
+    }
+
+    const phoneError = validatePhoneNumber(phone, {
+      required: true,
+      requiredMessage: 'Phone number is required.',
+    });
     if (phoneError) {
-      errors.phone = phoneError;
+      setErr('phone', phoneError, phoneRef.current);
     }
 
-    if (dealValue.trim() && (Number.isNaN(Number(dealValue)) || Number(dealValue) < 0)) {
-      errors.dealValue = 'Enter a valid deal value.';
+    if (!cleanEmail) {
+      setErr('email', 'Email address is required.', emailRef.current);
+    } else if (!EMAIL_REGEX.test(cleanEmail)) {
+      setErr('email', 'Please enter a valid email address.', emailRef.current);
+    }
+
+    if (!cleanBranch) {
+      setErr('branch', 'Please select a branch.', branchBtnRef.current);
+    }
+
+    if (!cleanModel) {
+      setErr('model', 'Please select or enter a vehicle model.', modelInputRef.current);
+    }
+
+    if (!newUsed) {
+      setErr('newUsed', 'Please select New or Used.', newUsedRef.current);
+    }
+
+    if (!dealValue.trim()) {
+      setErr('dealValue', 'Deal value is required.', dealValueRef.current);
+    } else if (Number.isNaN(Number(dealValue)) || Number(dealValue) <= 0) {
+      setErr('dealValue', 'Please enter a valid deal value greater than 0.', dealValueRef.current);
+    }
+
+    if (!cleanRemarks) {
+      setErr('remarks', 'Remarks are required.', remarksRef.current);
+    } else if (cleanRemarks.length > 2000) {
+      setErr('remarks', 'Maximum 2000 characters.', remarksRef.current);
     }
 
     if (Object.keys(errors).length > 0) {
       setFormErrors(errors);
+      if (firstInvalidEl) {
+        firstInvalidEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        firstInvalidEl.focus();
+      }
       return;
     }
 
@@ -398,16 +456,16 @@ export const FunnelFlowPage: React.FC = () => {
       referenceId: cleanRef,
       company: cleanCompany,
       department: department.trim() || undefined,
-      firstName: firstName.trim() || undefined,
-      lastName: lastName.trim() || undefined,
-      email: cleanEmail || undefined,
-      phone: phone.trim() || undefined,
+      firstName: cleanFirst,
+      lastName: cleanLast,
+      email: cleanEmail,
+      phone: phone.trim(),
       source: source.trim() || undefined,
-      model: model.trim() || undefined,
-      newUsed: newUsed || undefined,
-      branch: branch.trim() || undefined,
-      remarks: remarks.trim() || undefined,
-      dealValue: dealValue.trim() ? Number(dealValue) : undefined,
+      model: cleanModel,
+      newUsed,
+      branch: cleanBranch,
+      remarks: cleanRemarks,
+      dealValue: Number(dealValue),
     });
 
     setIsSubmitting(false);
@@ -978,36 +1036,62 @@ export const FunnelFlowPage: React.FC = () => {
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                      First Name
+                      First Name <span className="text-rose-500">*</span>
                     </label>
                     <input
+                      ref={firstNameRef}
                       type="text"
+                      required
                       value={firstName}
-                      onChange={(e) => setFirstName(e.target.value)}
+                      onChange={(e) => {
+                        setFirstName(e.target.value);
+                        if (formErrors.firstName) setFormErrors((p) => ({ ...p, firstName: '' }));
+                      }}
                       placeholder="First name"
-                      className="w-full text-xs px-3 py-2 bg-white border border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 rounded-xl text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden"
+                      className={`w-full text-xs px-3 py-2 bg-white border rounded-xl text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden ${
+                        formErrors.firstName
+                          ? 'border-rose-400 bg-rose-50/20 focus:ring-2 focus:ring-rose-100 focus:border-rose-400'
+                          : 'border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100'
+                      }`}
                     />
+                    {formErrors.firstName && (
+                      <p className="text-[11px] text-rose-600 mt-1">{formErrors.firstName}</p>
+                    )}
                   </div>
 
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                      Last Name
+                      Last Name <span className="text-rose-500">*</span>
                     </label>
                     <input
+                      ref={lastNameRef}
                       type="text"
+                      required
                       value={lastName}
-                      onChange={(e) => setLastName(e.target.value)}
+                      onChange={(e) => {
+                        setLastName(e.target.value);
+                        if (formErrors.lastName) setFormErrors((p) => ({ ...p, lastName: '' }));
+                      }}
                       placeholder="Last name"
-                      className="w-full text-xs px-3 py-2 bg-white border border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 rounded-xl text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden"
+                      className={`w-full text-xs px-3 py-2 bg-white border rounded-xl text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden ${
+                        formErrors.lastName
+                          ? 'border-rose-400 bg-rose-50/20 focus:ring-2 focus:ring-rose-100 focus:border-rose-400'
+                          : 'border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100'
+                      }`}
                     />
+                    {formErrors.lastName && (
+                      <p className="text-[11px] text-rose-600 mt-1">{formErrors.lastName}</p>
+                    )}
                   </div>
 
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                      Phone
+                      Phone <span className="text-rose-500">*</span>
                     </label>
                     <input
+                      ref={phoneRef}
                       type="text"
+                      required
                       value={phone}
                       onChange={(e) => {
                         setPhone(e.target.value);
@@ -1016,7 +1100,7 @@ export const FunnelFlowPage: React.FC = () => {
                       placeholder="Phone number"
                       className={`w-full text-xs px-3 py-2 bg-white border rounded-xl font-mono text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden ${
                         formErrors.phone
-                          ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
+                          ? 'border-rose-400 bg-rose-50/20 focus:ring-2 focus:ring-rose-100 focus:border-rose-400'
                           : 'border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100'
                       }`}
                     />
@@ -1027,10 +1111,12 @@ export const FunnelFlowPage: React.FC = () => {
 
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                      Email
+                      Email <span className="text-rose-500">*</span>
                     </label>
                     <input
+                      ref={emailRef}
                       type="email"
+                      required
                       value={email}
                       onChange={(e) => {
                         setEmail(e.target.value);
@@ -1039,7 +1125,7 @@ export const FunnelFlowPage: React.FC = () => {
                       placeholder="Email address"
                       className={`w-full text-xs px-3 py-2 bg-white border rounded-xl text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden ${
                         formErrors.email
-                          ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
+                          ? 'border-rose-400 bg-rose-50/20 focus:ring-2 focus:ring-rose-100 focus:border-rose-400'
                           : 'border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100'
                       }`}
                     />
@@ -1073,13 +1159,18 @@ export const FunnelFlowPage: React.FC = () => {
 
                   <div ref={branchDropdownRef}>
                     <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                      Branch
+                      Branch <span className="text-rose-500">*</span>
                     </label>
                     <div className="relative">
                       <button
+                        ref={branchBtnRef}
                         type="button"
                         onClick={() => setIsBranchDropdownOpen((v) => !v)}
-                        className="w-full text-left text-xs pl-3 pr-8 py-2 bg-white border border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 rounded-xl text-slate-800 cursor-pointer focus:outline-hidden truncate transition-all"
+                        className={`w-full text-left text-xs pl-3 pr-8 py-2 bg-white border rounded-xl text-slate-800 cursor-pointer focus:outline-hidden truncate transition-all ${
+                          formErrors.branch
+                            ? 'border-rose-400 bg-rose-50/20 focus:ring-2 focus:ring-rose-100 focus:border-rose-400'
+                            : 'border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100'
+                        }`}
                       >
                         {branch || <span className="text-slate-400">Select branch</span>}
                       </button>
@@ -1105,7 +1196,10 @@ export const FunnelFlowPage: React.FC = () => {
                           {branch && !uniqueBranches.some((b) => b.toLowerCase() === branch.toLowerCase()) && (
                             <button
                               type="button"
-                              onClick={() => setIsBranchDropdownOpen(false)}
+                              onClick={() => {
+                                setIsBranchDropdownOpen(false);
+                                if (formErrors.branch) setFormErrors((p) => ({ ...p, branch: '' }));
+                              }}
                               className="w-full text-left px-3 py-2 text-xs bg-indigo-50 font-semibold text-indigo-700 cursor-pointer"
                             >
                               {branch}
@@ -1118,6 +1212,7 @@ export const FunnelFlowPage: React.FC = () => {
                               onClick={() => {
                                 setBranch(bName);
                                 setIsBranchDropdownOpen(false);
+                                if (formErrors.branch) setFormErrors((p) => ({ ...p, branch: '' }));
                               }}
                               className={`w-full text-left px-3 py-2 text-xs hover:bg-indigo-50/60 transition-colors cursor-pointer truncate ${
                                 branch.toLowerCase() === bName.toLowerCase()
@@ -1131,6 +1226,9 @@ export const FunnelFlowPage: React.FC = () => {
                         </div>
                       )}
                     </div>
+                    {formErrors.branch && (
+                      <p className="text-[11px] text-rose-600 mt-1">{formErrors.branch}</p>
+                    )}
                   </div>
                 </div>
 
@@ -1138,19 +1236,26 @@ export const FunnelFlowPage: React.FC = () => {
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                   <div ref={modelDropdownRef}>
                     <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                      Model
+                      Model <span className="text-rose-500">*</span>
                     </label>
                     <div className="relative">
                       <input
+                        ref={modelInputRef}
                         type="text"
+                        required
                         value={model}
                         onFocus={() => availableModels.length > 0 && setIsModelDropdownOpen(true)}
                         onChange={(e) => {
                           setModel(e.target.value);
                           if (availableModels.length > 0) setIsModelDropdownOpen(true);
+                          if (formErrors.model) setFormErrors((p) => ({ ...p, model: '' }));
                         }}
                         placeholder={availableModels.length > 0 ? 'Select or type vehicle model' : 'Vehicle model'}
-                        className={`w-full text-xs pl-3 ${availableModels.length > 0 ? 'pr-8' : 'pr-3'} py-2 bg-white border border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 rounded-xl text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden`}
+                        className={`w-full text-xs pl-3 ${availableModels.length > 0 ? 'pr-8' : 'pr-3'} py-2 bg-white border rounded-xl text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden ${
+                          formErrors.model
+                            ? 'border-rose-400 bg-rose-50/20 focus:ring-2 focus:ring-rose-100 focus:border-rose-400'
+                            : 'border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100'
+                        }`}
                       />
                       {availableModels.length > 0 && (
                         <button
@@ -1183,6 +1288,7 @@ export const FunnelFlowPage: React.FC = () => {
                                 onClick={() => {
                                   setModel(mName);
                                   setIsModelDropdownOpen(false);
+                                  if (formErrors.model) setFormErrors((p) => ({ ...p, model: '' }));
                                 }}
                                 className={`w-full text-left px-3 py-2 text-xs hover:bg-indigo-50/60 transition-colors cursor-pointer truncate ${
                                   model.toLowerCase() === mName.toLowerCase()
@@ -1197,17 +1303,29 @@ export const FunnelFlowPage: React.FC = () => {
                         );
                       })()}
                     </div>
+                    {formErrors.model && (
+                      <p className="text-[11px] text-rose-600 mt-1">{formErrors.model}</p>
+                    )}
                   </div>
 
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                      New / Used
+                      New / Used <span className="text-rose-500">*</span>
                     </label>
                     <div className="relative">
                       <select
+                        ref={newUsedRef}
+                        required
                         value={newUsed}
-                        onChange={(e) => setNewUsed(e.target.value as FunnelFlowNewUsed | '')}
-                        className="w-full text-xs pl-3 pr-8 py-2 bg-white border border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 rounded-xl text-slate-800 appearance-none cursor-pointer focus:outline-hidden transition-all"
+                        onChange={(e) => {
+                          setNewUsed(e.target.value as FunnelFlowNewUsed | '');
+                          if (formErrors.newUsed) setFormErrors((p) => ({ ...p, newUsed: '' }));
+                        }}
+                        className={`w-full text-xs pl-3 pr-8 py-2 bg-white border rounded-xl text-slate-800 appearance-none cursor-pointer focus:outline-hidden transition-all ${
+                          formErrors.newUsed
+                            ? 'border-rose-400 bg-rose-50/20 focus:ring-2 focus:ring-rose-100 focus:border-rose-400'
+                            : 'border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100'
+                        }`}
                       >
                         <option value="">Select</option>
                         <option value="NEW">NEW</option>
@@ -1215,15 +1333,20 @@ export const FunnelFlowPage: React.FC = () => {
                       </select>
                       <ChevronDown className="w-3.5 h-3.5 text-indigo-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     </div>
+                    {formErrors.newUsed && (
+                      <p className="text-[11px] text-rose-600 mt-1">{formErrors.newUsed}</p>
+                    )}
                   </div>
 
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                      Deal Value (AED)
+                      Deal Value (AED) <span className="text-rose-500">*</span>
                     </label>
                     <input
+                      ref={dealValueRef}
                       type="number"
-                      min="0"
+                      required
+                      min="0.01"
                       step="0.01"
                       value={dealValue}
                       onChange={(e) => {
@@ -1233,7 +1356,7 @@ export const FunnelFlowPage: React.FC = () => {
                       placeholder="0.00"
                       className={`w-full text-xs px-3 py-2 bg-white border rounded-xl font-mono text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden ${
                         formErrors.dealValue
-                          ? 'border-amber-400 bg-amber-50/20 focus:ring-2 focus:ring-amber-200'
+                          ? 'border-rose-400 bg-rose-50/20 focus:ring-2 focus:ring-rose-100 focus:border-rose-400'
                           : 'border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100'
                       }`}
                     />
@@ -1249,7 +1372,7 @@ export const FunnelFlowPage: React.FC = () => {
                 <div className="flex items-center justify-between">
                   <div className="flex items-center space-x-1.5 text-[10px] font-bold uppercase tracking-wider text-sky-600">
                     <FileText className="w-3.5 h-3.5 text-sky-500 shrink-0" />
-                    <span>Remarks</span>
+                    <span>Remarks <span className="text-rose-500">*</span></span>
                   </div>
                   {remarks.length > 0 && (
                     <span className="text-[10px] font-medium text-sky-600 bg-sky-50 px-1.5 py-0.5 rounded-full">
@@ -1258,13 +1381,25 @@ export const FunnelFlowPage: React.FC = () => {
                   )}
                 </div>
                 <textarea
+                  ref={remarksRef}
                   rows={4}
+                  required
                   maxLength={2000}
                   value={remarks}
-                  onChange={(e) => setRemarks(e.target.value)}
+                  onChange={(e) => {
+                    setRemarks(e.target.value);
+                    if (formErrors.remarks) setFormErrors((p) => ({ ...p, remarks: '' }));
+                  }}
                   placeholder="Remarks"
-                  className="w-full min-h-[96px] text-xs px-3.5 py-2.5 bg-white border border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 rounded-xl text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden resize-y leading-relaxed"
+                  className={`w-full min-h-[96px] text-xs px-3.5 py-2.5 bg-white border rounded-xl text-slate-800 placeholder:text-slate-400 transition-all focus:outline-hidden resize-y leading-relaxed ${
+                    formErrors.remarks
+                      ? 'border-rose-400 bg-rose-50/20 focus:ring-2 focus:ring-rose-100 focus:border-rose-400'
+                      : 'border-slate-200/90 hover:border-indigo-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100'
+                  }`}
                 />
+                {formErrors.remarks && (
+                  <p className="text-[11px] text-rose-600">{formErrors.remarks}</p>
+                )}
               </div>
 
               {/* Result Banner */}

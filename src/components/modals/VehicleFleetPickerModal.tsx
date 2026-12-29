@@ -16,6 +16,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
+import { CompactSearchDropdown } from '../common/CompactSearchDropdown';
 import {
   apiService,
   VehicleItem,
@@ -230,13 +231,11 @@ export const VehicleFleetPickerModal: React.FC = () => {
   useEffect(() => {
     if (!isFleetPickerOpen) return;
 
-    if (vehicleGroups.length === 0) {
-      apiService.getVehicleGroups(1, 100).then((res) => {
-        if (res.success && res.result?.items?.length) {
-          setVehicleGroups(res.result.items);
-        }
-      });
-    }
+    apiService.getVehicleGroups(1, 100).then((res) => {
+      if (res.success && res.result?.items?.length) {
+        setVehicleGroups(res.result.items);
+      }
+    });
 
     if (!locations || locations.length === 0) {
       apiService.getLocations(1, 200).then((locRes) => {
@@ -465,36 +464,32 @@ export const VehicleFleetPickerModal: React.FC = () => {
               <label className="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">
                 Vehicle Group
               </label>
-              <select
+              <CompactSearchDropdown
                 value={filters.vehicleGroupId}
-                onChange={(e) => handleFilterChange('vehicleGroupId', e.target.value, true)}
-                className={`${selectCls} ${selectTone(filters.vehicleGroupId)} w-full`}
-              >
-                <option value="" className="text-slate-400">Select group</option>
-                {vehicleGroups.map((grp) => (
-                  <option key={grp.id} value={grp.id} className="text-slate-800">
-                    {grp.description ? `${grp.name} — ${grp.description}` : `Group ${grp.name}`}
-                  </option>
-                ))}
-              </select>
+                placeholder="Select group"
+                searchPlaceholder="Search group..."
+                options={vehicleGroups.map((grp) => ({
+                  value: String(grp.id),
+                  label: grp.description ? `${grp.name} — ${grp.description}` : `Group ${grp.name}`,
+                }))}
+                onChange={(val) => handleFilterChange('vehicleGroupId', val, true)}
+              />
             </div>
 
             <div>
               <label className="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">
                 Branch
               </label>
-              <select
+              <CompactSearchDropdown
                 value={filters.locationId}
-                onChange={(e) => handleFilterChange('locationId', e.target.value, true)}
-                className={`${selectCls} ${selectTone(filters.locationId)} w-full`}
-              >
-                <option value="" className="text-slate-400">Select branch</option>
-                {uniqueLocations.map((loc) => (
-                  <option key={loc.id} value={loc.id} className="text-slate-800">
-                    {loc.name}
-                  </option>
-                ))}
-              </select>
+                placeholder="Select branch"
+                searchPlaceholder="Search branch..."
+                options={uniqueLocations.map((loc) => ({
+                  value: String(loc.id),
+                  label: loc.name,
+                }))}
+                onChange={(val) => handleFilterChange('locationId', val, true)}
+              />
             </div>
 
             <div>
@@ -519,58 +514,52 @@ export const VehicleFleetPickerModal: React.FC = () => {
               <label className="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">
                 Make
               </label>
-              <select
+              <CompactSearchDropdown
                 value={filters.makeId}
-                onChange={(e) => handleFilterChange('makeId', e.target.value, true)}
-                className={`${selectCls} ${selectTone(filters.makeId)} w-full`}
-              >
-                <option value="" className="text-slate-400">Select make</option>
-                {uniqueMakes.map((mk) => (
-                  <option key={mk.id} value={mk.id} className="text-slate-800">
-                    {mk.name}
-                  </option>
-                ))}
-              </select>
+                placeholder="Select make"
+                searchPlaceholder="Search make..."
+                options={uniqueMakes.map((mk) => ({
+                  value: String(mk.id),
+                  label: mk.name,
+                }))}
+                onChange={(val) => handleFilterChange('makeId', val, true)}
+              />
             </div>
 
             <div>
               <label className="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">
                 Model
               </label>
-              <select
+              <CompactSearchDropdown
                 value={filters.modelId}
-                onChange={(e) => handleFilterChange('modelId', e.target.value, true)}
-                className={`${selectCls} ${selectTone(filters.modelId)} w-full`}
-              >
-                <option value="" className="text-slate-400">Select model</option>
-                {filteredModels.map((md) => (
-                  <option key={md.id} value={md.id} className="text-slate-800">
-                    {filters.makeId
-                      ? md.name
-                      : md.makes?.name
-                      ? `${md.makes.name} — ${md.name}`
-                      : md.name}
-                  </option>
-                ))}
-              </select>
+                placeholder="Select model"
+                searchPlaceholder="Search model..."
+                options={filteredModels.map((md) => ({
+                  value: String(md.id),
+                  label: filters.makeId
+                    ? md.name
+                    : md.makes?.name
+                    ? `${md.makes.name} — ${md.name}`
+                    : md.name,
+                }))}
+                onChange={(val) => handleFilterChange('modelId', val, true)}
+              />
             </div>
 
             <div>
               <label className="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">
                 Specification {loadingSpecs ? '(Loading...)' : ''}
               </label>
-              <select
+              <CompactSearchDropdown
                 value={filters.specifications}
-                onChange={(e) => handleFilterChange('specifications', e.target.value, true)}
-                className={`${selectCls} ${selectTone(filters.specifications)} w-full`}
-              >
-                <option value="" className="text-slate-400">Select specification</option>
-                {specifications.map((sp) => (
-                  <option key={sp.id} value={sp.id} className="text-slate-800">
-                    {sp.title}
-                  </option>
-                ))}
-              </select>
+                placeholder="Select specification"
+                searchPlaceholder="Search specification..."
+                options={specifications.map((sp) => ({
+                  value: String(sp.id),
+                  label: sp.title,
+                }))}
+                onChange={(val) => handleFilterChange('specifications', val, true)}
+              />
             </div>
 
             <div>
