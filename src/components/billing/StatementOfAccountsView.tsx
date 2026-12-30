@@ -15,6 +15,7 @@ import {
   StatementEntryItem,
 } from '../../services/apiService';
 import { Badge } from '../common/Badge';
+import { useDebounce } from '../../hooks/useDebounce';
 
 interface StatementOfAccountsViewProps {
   isActive: boolean;
@@ -79,6 +80,7 @@ export const StatementOfAccountsView: React.FC<StatementOfAccountsViewProps> = (
 
   const prevCustomerIdRef = useRef<string>(workspaceContactId);
   const autoLoadedForRef = useRef<string>('');
+  const requestSeqRef = useRef<number>(0);
 
   const fetchStatement = async (cIdStr: string, fromStr: string, toStr: string) => {
     const cleanId = parseInt(cIdStr.replace(/\D/g, ''), 10);
@@ -92,6 +94,7 @@ export const StatementOfAccountsView: React.FC<StatementOfAccountsViewProps> = (
       return;
     }
 
+    const seq = ++requestSeqRef.current;
     setLoading(true);
     setFeedback(null);
     setHasLoaded(true);
@@ -103,6 +106,7 @@ export const StatementOfAccountsView: React.FC<StatementOfAccountsViewProps> = (
         fromDate: fromStr ? `${fromStr}T00:00:00` : undefined,
         toDate: toStr ? `${toStr}T23:59:59` : undefined,
       });
+      if (seq !== requestSeqRef.current) return;
 
       if (res.success && res.result) {
         const entries = Array.isArray(res.result.statement) ? res.result.statement : [];
@@ -120,11 +124,14 @@ export const StatementOfAccountsView: React.FC<StatementOfAccountsViewProps> = (
         setFeedback(res.error || 'No statement records found.');
       }
     } catch {
+      if (seq !== requestSeqRef.current) return;
       setStatementData(null);
       onCountChange?.(0);
       setFeedback('Unable to load statement of accounts right now.');
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   };
 
@@ -182,8 +189,10 @@ export const StatementOfAccountsView: React.FC<StatementOfAccountsViewProps> = (
     [statementData]
   );
 
+  const debouncedTableFilter = useDebounce(tableFilter, 200);
+
   const filteredEntries = useMemo(() => {
-    const q = tableFilter.trim().toLowerCase();
+    const q = debouncedTableFilter.trim().toLowerCase();
     if (!q) return rawEntries;
     return rawEntries.filter((row) => {
       const agrNo = (row.agreementNo || row.agreement?.agreementNo || '').toLowerCase();
@@ -199,11 +208,11 @@ export const StatementOfAccountsView: React.FC<StatementOfAccountsViewProps> = (
         plate.includes(q)
       );
     });
-  }, [rawEntries, tableFilter]);
+  }, [rawEntries, debouncedTableFilter]);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [tableFilter]);
+  }, [debouncedTableFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filteredEntries.length / PAGE_SIZE));
   const paginatedEntries = useMemo(

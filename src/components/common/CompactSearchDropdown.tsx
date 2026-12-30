@@ -1,5 +1,6 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { ChevronDown, Search, Check } from 'lucide-react';
+import { useDebounce } from '../../hooks/useDebounce';
 
 export interface DropdownOption {
   value: string;
@@ -52,16 +53,20 @@ export const CompactSearchDropdown: React.FC<CompactSearchDropdownProps> = ({
     };
   }, [isOpen]);
 
-  const selectedOpt = options.find((o) => o.value === value);
-  const filtered = query.trim()
-    ? options.filter((o) => {
-        const q = query.trim().toLowerCase();
-        return (
-          o.label.toLowerCase().includes(q) ||
-          (o.sublabel && o.sublabel.toLowerCase().includes(q))
-        );
-      })
-    : options;
+  const debouncedQuery = useDebounce(query, 150);
+  const selectedOpt = useMemo(
+    () => options.find((o) => o.value === value),
+    [options, value]
+  );
+  const filtered = useMemo(() => {
+    const q = debouncedQuery.trim().toLowerCase();
+    if (!q) return options;
+    return options.filter(
+      (o) =>
+        o.label.toLowerCase().includes(q) ||
+        (o.sublabel && o.sublabel.toLowerCase().includes(q))
+    );
+  }, [options, debouncedQuery]);
 
   return (
     <div ref={containerRef} className="relative">

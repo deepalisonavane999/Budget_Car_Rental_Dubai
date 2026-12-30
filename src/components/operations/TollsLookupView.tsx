@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Search, Receipt, Car, ChevronDown, MapPin } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { apiService, TollQueryResult, TollRecordItem } from '../../services/apiService';
+import { useDebouncedCallback } from '../../hooks/useDebounce';
 
 interface TollsLookupViewProps {
   mode: 'salik' | 'darb';
@@ -93,6 +94,7 @@ export const TollsLookupView: React.FC<TollsLookupViewProps> = ({ mode }) => {
   const [selectedIdx, setSelectedIdx] = useState<number>(cached?.selectedIdx ?? 0);
   const [isPlateDropdownOpen, setIsPlateDropdownOpen] = useState(false);
   const plateDropdownRef = useRef<HTMLDivElement>(null);
+  const requestSeqRef = useRef(0);
 
   const isSalik = mode === 'salik';
   const title = isSalik ? 'Salik Tolls' : 'Darb Tolls';
@@ -150,6 +152,7 @@ export const TollsLookupView: React.FC<TollsLookupViewProps> = ({ mode }) => {
     const trimmed = plateVal.trim();
     if (!trimmed) return;
 
+    const seq = ++requestSeqRef.current;
     setLoading(true);
     setFeedback(null);
     setSearchedPlate(trimmed);
@@ -158,6 +161,7 @@ export const TollsLookupView: React.FC<TollsLookupViewProps> = ({ mode }) => {
       const res = isSalik
         ? await apiService.getSalikTolls(trimmed)
         : await apiService.getDarbTolls(trimmed);
+      if (seq !== requestSeqRef.current) return;
 
       if (res.success && res.result) {
         setResult(res.result);
@@ -169,15 +173,23 @@ export const TollsLookupView: React.FC<TollsLookupViewProps> = ({ mode }) => {
         setFeedback(res.error || `No ${title.toLowerCase()} found for plate "${trimmed}".`);
       }
     } catch {
+      if (seq !== requestSeqRef.current) return;
       setResult(null);
       setFeedback(`Unable to load ${title.toLowerCase()} right now.`);
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   };
 
+  const debouncedLookup = useDebouncedCallback((plateVal: string) => {
+    executeLookup(plateVal);
+  }, 250);
+
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
+    debouncedLookup.cancel();
     setIsPlateDropdownOpen(false);
     await executeLookup(plateQuery);
   };
@@ -350,7 +362,7 @@ export const TollsLookupView: React.FC<TollsLookupViewProps> = ({ mode }) => {
                       onClick={() => {
                         setPlateQuery(item.plateNo);
                         setIsPlateDropdownOpen(false);
-                        executeLookup(item.plateNo);
+                        debouncedLookup.run(item.plateNo);
                       }}
                       className="w-full text-left px-3 py-2 hover:bg-indigo-50/70 transition-colors cursor-pointer flex items-center justify-between gap-2"
                     >

@@ -758,7 +758,7 @@ export const CreateBookingModal: React.FC = () => {
           setIsLoadingTariff(false);
         }
       }
-    }, 200);
+    }, 450);
 
     return () => {
       cancelled = true;

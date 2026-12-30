@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { CompactSearchDropdown } from '../common/CompactSearchDropdown';
+import { useDebouncedCallback } from '../../hooks/useDebounce';
 import {
   apiService,
   VehicleItem,
@@ -227,9 +228,29 @@ export const VehicleFleetPickerModal: React.FC = () => {
     }
   };
 
-  // Load reference APIs + initial search when modal opens
+  const debouncedVehicleSearch = useDebouncedCallback(
+    (targetFilters: FilterState, page = 1) => {
+      executeVehicleSearch(targetFilters, page);
+    },
+    350
+  );
+
+  const debouncedTextFilterSearch = useDebouncedCallback(
+    (targetFilters: FilterState, page = 1) => {
+      executeVehicleSearch(targetFilters, page);
+    },
+    450
+  );
+
+  // Load vehicle list immediately + reference dropdowns in background when modal opens
   useEffect(() => {
     if (!isFleetPickerOpen) return;
+
+    // Prioritize initial vehicle search so cards appear immediately without waiting for dropdown APIs
+    if (!hasInitializedRef.current) {
+      hasInitializedRef.current = true;
+      executeVehicleSearch(filters, 1);
+    }
 
     apiService.getVehicleGroups(1, 100).then((res) => {
       if (res.success && res.result?.items?.length) {
@@ -254,34 +275,32 @@ export const VehicleFleetPickerModal: React.FC = () => {
         }
       });
     }
-
-    if (!hasInitializedRef.current) {
-      hasInitializedRef.current = true;
-      executeVehicleSearch(filters, 1);
-    }
   }, [isFleetPickerOpen]);
 
-  // Load vehicle specifications dynamically based on selected VehicleGroupId
+  // Load vehicle specifications dynamically based on selected VehicleGroupId (debounced)
   useEffect(() => {
     if (!isFleetPickerOpen) return;
     let active = true;
-    setLoadingSpecs(true);
     const gid = filters.vehicleGroupId ? Number(filters.vehicleGroupId) : undefined;
-    apiService
-      .getVehicleSpecifications(gid)
-      .then((res) => {
-        if (!active) return;
-        if (res.success && res.result?.items) {
-          setSpecifications(res.result.items);
-        } else {
-          setSpecifications([]);
-        }
-      })
-      .finally(() => {
-        if (active) setLoadingSpecs(false);
-      });
+    const timer = window.setTimeout(() => {
+      setLoadingSpecs(true);
+      apiService
+        .getVehicleSpecifications(gid)
+        .then((res) => {
+          if (!active) return;
+          if (res.success && res.result?.items) {
+            setSpecifications(res.result.items);
+          } else {
+            setSpecifications([]);
+          }
+        })
+        .finally(() => {
+          if (active) setLoadingSpecs(false);
+        });
+    }, 300);
     return () => {
       active = false;
+      window.clearTimeout(timer);
     };
   }, [isFleetPickerOpen, filters.vehicleGroupId]);
 
@@ -325,16 +344,24 @@ export const VehicleFleetPickerModal: React.FC = () => {
     }
     setFilters(next);
     if (immediate) {
-      executeVehicleSearch(next, 1);
+      debouncedTextFilterSearch.cancel();
+      debouncedVehicleSearch.run(next, 1);
+    } else {
+      debouncedVehicleSearch.cancel();
+      debouncedTextFilterSearch.run(next, 1);
     }
   };
 
   const handleSubmitSearch = (e: React.FormEvent) => {
     e.preventDefault();
+    debouncedVehicleSearch.cancel();
+    debouncedTextFilterSearch.cancel();
     executeVehicleSearch(filters, 1);
   };
 
   const handleResetFilters = () => {
+    debouncedVehicleSearch.cancel();
+    debouncedTextFilterSearch.cancel();
     setFilters(DEFAULT_FILTERS);
     executeVehicleSearch(DEFAULT_FILTERS, 1);
   };
@@ -669,7 +696,11 @@ export const VehicleFleetPickerModal: React.FC = () => {
                 <button
                   type="button"
                   disabled={currentPage <= 1 || loadingVehicles}
-                  onClick={() => executeVehicleSearch(filters, currentPage - 1)}
+                  onClick={() => {
+                    debouncedVehicleSearch.cancel();
+                    debouncedTextFilterSearch.cancel();
+                    executeVehicleSearch(filters, currentPage - 1);
+                  }}
                   className="px-2 py-0.5 bg-white hover:bg-indigo-50 disabled:opacity-40 border border-indigo-200/80 rounded-lg text-indigo-700 font-semibold text-[10px] inline-flex items-center space-x-0.5 cursor-pointer disabled:cursor-not-allowed"
                 >
                   <ChevronLeft className="w-3 h-3" />
@@ -681,7 +712,11 @@ export const VehicleFleetPickerModal: React.FC = () => {
                 <button
                   type="button"
                   disabled={currentPage >= totalPages || loadingVehicles}
-                  onClick={() => executeVehicleSearch(filters, currentPage + 1)}
+                  onClick={() => {
+                    debouncedVehicleSearch.cancel();
+                    debouncedTextFilterSearch.cancel();
+                    executeVehicleSearch(filters, currentPage + 1);
+                  }}
                   className="px-2 py-0.5 bg-white hover:bg-indigo-50 disabled:opacity-40 border border-indigo-200/80 rounded-lg text-indigo-700 font-semibold text-[10px] inline-flex items-center space-x-0.5 cursor-pointer disabled:cursor-not-allowed"
                 >
                   <span>Next</span>

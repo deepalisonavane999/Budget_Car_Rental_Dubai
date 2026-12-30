@@ -1054,13 +1054,20 @@ export class BudgetApiService {
   }
 
   private allVehicleGroupsCache: VehicleGroupItem[] | null = null;
+  private allVehicleGroupsPromise: Promise<ApiResponse<{ totalCount: number; items: VehicleGroupItem[] }>> | null = null;
+  private makeAndModelCache: MakeModelItem[] | null = null;
+  private makeAndModelPromise: Promise<ApiResponse<{ totalCount: number; items: MakeModelItem[] }>> | null = null;
+  private vehicleSpecsCache = new Map<string, VehicleSpecificationItem[]>();
+  private vehicleSpecsPromises = new Map<string, Promise<ApiResponse<{ totalCount: number; items: VehicleSpecificationItem[] }>>>();
 
   public async getVehicleGroups(
     pageNumber = 1,
     pageSize = 20
   ): Promise<ApiResponse<{ totalCount: number; items: VehicleGroupItem[] }>> {
+    const isFullFetch = pageNumber === 1 && pageSize >= 50;
+
     // Return cached complete list instantly when fetching full dropdown set
-    if (pageNumber === 1 && pageSize >= 50 && this.allVehicleGroupsCache) {
+    if (isFullFetch && this.allVehicleGroupsCache) {
       return {
         success: true,
         error: null,
@@ -1071,86 +1078,163 @@ export class BudgetApiService {
       };
     }
 
-    const firstRes = await this.request<{ totalCount: number; items: VehicleGroupItem[] }>(
-      'GetVehicleGroups',
-      { PageNumber: pageNumber, PageSize: pageSize, pageSize }
-    );
-
-    if (
-      pageNumber === 1 &&
-      pageSize >= 50 &&
-      firstRes.success &&
-      firstRes.result?.items &&
-      firstRes.result.items.length > 0
-    ) {
-      const firstItems = firstRes.result.items;
-      const totalCount = firstRes.result.totalCount || firstItems.length;
-      let combined = [...firstItems];
-
-      // Backend GetVehicleGroups often caps each page to 10 items — fetch all remaining pages in parallel
-      if (firstItems.length < totalCount) {
-        const perPage = firstItems.length;
-        const totalPages = Math.min(25, Math.ceil(totalCount / perPage));
-        const pageNumbers = Array.from({ length: totalPages - 1 }, (_, i) => i + 2);
-        const restResponses = await Promise.all(
-          pageNumbers.map((p) =>
-            this.request<{ totalCount: number; items: VehicleGroupItem[] }>(
-              'GetVehicleGroups',
-              { PageNumber: p, PageSize: perPage, pageSize: perPage }
-            )
-          )
-        );
-        for (const r of restResponses) {
-          if (r.success && r.result?.items?.length) {
-            combined.push(...r.result.items);
-          }
-        }
-      }
-
-      const seen = new Set<number>();
-      const uniqueSorted = combined
-        .filter((g) => {
-          if (!g || !g.id || seen.has(g.id)) return false;
-          seen.add(g.id);
-          return true;
-        })
-        .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-
-      this.allVehicleGroupsCache = uniqueSorted;
-      return {
-        success: true,
-        error: null,
-        result: {
-          totalCount: uniqueSorted.length,
-          items: uniqueSorted,
-        },
-      };
+    // Reuse in-flight full fetch so simultaneous callers never fire duplicate page bursts
+    if (isFullFetch && this.allVehicleGroupsPromise) {
+      return this.allVehicleGroupsPromise;
     }
 
-    return firstRes;
+    const run = async (): Promise<ApiResponse<{ totalCount: number; items: VehicleGroupItem[] }>> => {
+      const firstRes = await this.request<{ totalCount: number; items: VehicleGroupItem[] }>(
+        'GetVehicleGroups',
+        { PageNumber: pageNumber, PageSize: pageSize, pageSize }
+      );
+
+      if (
+        isFullFetch &&
+        firstRes.success &&
+        firstRes.result?.items &&
+        firstRes.result.items.length > 0
+      ) {
+        const firstItems = firstRes.result.items;
+        const totalCount = firstRes.result.totalCount || firstItems.length;
+        let combined = [...firstItems];
+
+        // Backend GetVehicleGroups caps each page to 10 items — fetch remaining pages in gentle batches of 4
+        // so we don't saturate the browser's connection pool and stall GetVehicles
+        if (firstItems.length < totalCount) {
+          const perPage = firstItems.length;
+          const totalPages = Math.min(25, Math.ceil(totalCount / perPage));
+          const pageNumbers = Array.from({ length: totalPages - 1 }, (_, i) => i + 2);
+          const BATCH_SIZE = 4;
+          for (let i = 0; i < pageNumbers.length; i += BATCH_SIZE) {
+            const batch = pageNumbers.slice(i, i + BATCH_SIZE);
+            const batchResponses = await Promise.all(
+              batch.map((p) =>
+                this.request<{ totalCount: number; items: VehicleGroupItem[] }>(
+                  'GetVehicleGroups',
+                  { PageNumber: p, PageSize: perPage, pageSize: perPage }
+                )
+              )
+            );
+            for (const r of batchResponses) {
+              if (r.success && r.result?.items?.length) {
+                combined.push(...r.result.items);
+              }
+            }
+          }
+        }
+
+        const seen = new Set<number>();
+        const uniqueSorted = combined
+          .filter((g) => {
+            if (!g || !g.id || seen.has(g.id)) return false;
+            seen.add(g.id);
+            return true;
+          })
+          .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+
+        this.allVehicleGroupsCache = uniqueSorted;
+        return {
+          success: true,
+          error: null,
+          result: {
+            totalCount: uniqueSorted.length,
+            items: uniqueSorted,
+          },
+        };
+      }
+
+      return firstRes;
+    };
+
+    if (isFullFetch) {
+      this.allVehicleGroupsPromise = run().finally(() => {
+        this.allVehicleGroupsPromise = null;
+      });
+      return this.allVehicleGroupsPromise;
+    }
+
+    return run();
   }
 
   public async getMakeAndModel(
     pageNumber = 1,
     pageSize = 500
   ): Promise<ApiResponse<{ totalCount: number; items: MakeModelItem[] }>> {
-    return this.request<{ totalCount: number; items: MakeModelItem[] }>(
+    const isFullFetch = pageNumber === 1 && pageSize >= 500;
+    if (isFullFetch && this.makeAndModelCache) {
+      return {
+        success: true,
+        error: null,
+        result: {
+          totalCount: this.makeAndModelCache.length,
+          items: this.makeAndModelCache,
+        },
+      };
+    }
+    if (isFullFetch && this.makeAndModelPromise) {
+      return this.makeAndModelPromise;
+    }
+
+    const req = this.request<{ totalCount: number; items: MakeModelItem[] }>(
       'GetMakeAndModel',
       { PageNumber: pageNumber, PageSize: pageSize }
-    );
+    ).then((res) => {
+      if (isFullFetch && res.success && res.result?.items?.length) {
+        this.makeAndModelCache = res.result.items;
+      }
+      return res;
+    });
+
+    if (isFullFetch) {
+      this.makeAndModelPromise = req.finally(() => {
+        this.makeAndModelPromise = null;
+      });
+      return this.makeAndModelPromise;
+    }
+    return req;
   }
 
   public async getVehicleSpecifications(
     vehicleGroupId?: number
   ): Promise<ApiResponse<{ totalCount: number; items: VehicleSpecificationItem[] }>> {
+    const cacheKey = vehicleGroupId !== undefined && vehicleGroupId > 0 ? String(vehicleGroupId) : 'all';
+    const cached = this.vehicleSpecsCache.get(cacheKey);
+    if (cached) {
+      return {
+        success: true,
+        error: null,
+        result: {
+          totalCount: cached.length,
+          items: cached,
+        },
+      };
+    }
+    const inflight = this.vehicleSpecsPromises.get(cacheKey);
+    if (inflight) {
+      return inflight;
+    }
+
     const payload: Record<string, any> = {};
     if (vehicleGroupId !== undefined && vehicleGroupId > 0) {
       payload.VehicleGroupId = vehicleGroupId;
     }
-    return this.request<{ totalCount: number; items: VehicleSpecificationItem[] }>(
+    const req = this.request<{ totalCount: number; items: VehicleSpecificationItem[] }>(
       'GetVehicleSpecification',
       payload
-    );
+    )
+      .then((res) => {
+        if (res.success && res.result?.items) {
+          this.vehicleSpecsCache.set(cacheKey, res.result.items);
+        }
+        return res;
+      })
+      .finally(() => {
+        this.vehicleSpecsPromises.delete(cacheKey);
+      });
+
+    this.vehicleSpecsPromises.set(cacheKey, req);
+    return req;
   }
 
   /**

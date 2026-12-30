@@ -3,6 +3,7 @@ import { Search, ShieldAlert, RotateCcw, ChevronLeft, ChevronRight, ChevronDown 
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { apiService, TrafficFineItem } from '../../services/apiService';
 import { Badge } from '../common/Badge';
+import { useDebouncedCallback } from '../../hooks/useDebounce';
 
 const PAGE_SIZE = 25;
 
@@ -22,6 +23,7 @@ export const TrafficFinesView: React.FC = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [isAgrDropdownOpen, setIsAgrDropdownOpen] = useState(false);
   const agrDropdownRef = useRef<HTMLDivElement>(null);
+  const requestSeqRef = useRef(0);
 
   const customerAgreements = useMemo(() => {
     const seen = new Set<string>();
@@ -70,6 +72,7 @@ export const TrafficFinesView: React.FC = () => {
       return;
     }
 
+    const seq = ++requestSeqRef.current;
     setLoading(true);
     setFeedback(null);
     setHasSearched(true);
@@ -82,6 +85,7 @@ export const TrafficFinesView: React.FC = () => {
         fromDate: fromVal ? `${fromVal}T00:00:00` : undefined,
         toDate: toVal ? `${toVal}T23:59:59` : undefined,
       });
+      if (seq !== requestSeqRef.current) return;
 
       if (res.success && res.result?.items) {
         setFines(res.result.items);
@@ -93,20 +97,33 @@ export const TrafficFinesView: React.FC = () => {
         setFeedback(res.error || 'No traffic fines found.');
       }
     } catch {
+      if (seq !== requestSeqRef.current) return;
       setFines([]);
       setFeedback('Unable to load traffic fines right now.');
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   };
 
+  const debouncedExecuteSearch = useDebouncedCallback(
+    (agrVal: string, fromVal: string, toVal: string) => {
+      executeSearch(agrVal, fromVal, toVal);
+    },
+    250
+  );
+
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
+    debouncedExecuteSearch.cancel();
     setIsAgrDropdownOpen(false);
     await executeSearch(agreementNo, fromDate, toDate);
   };
 
   const handleReset = () => {
+    debouncedExecuteSearch.cancel();
+    requestSeqRef.current++;
     setAgreementNo('');
     setFromDate('');
     setToDate('');
@@ -114,6 +131,7 @@ export const TrafficFinesView: React.FC = () => {
     setFeedback(null);
     setHasSearched(false);
     setCurrentPage(1);
+    setLoading(false);
   };
 
   const formatDateTime = (iso?: string | null) => {
@@ -213,7 +231,7 @@ export const TrafficFinesView: React.FC = () => {
                       onClick={() => {
                         setAgreementNo(a.agreementNo);
                         setIsAgrDropdownOpen(false);
-                        executeSearch(a.agreementNo, fromDate, toDate);
+                        debouncedExecuteSearch.run(a.agreementNo, fromDate, toDate);
                       }}
                       className="w-full text-left px-3 py-2 hover:bg-indigo-50/60 transition-colors cursor-pointer flex items-center justify-between gap-2"
                     >

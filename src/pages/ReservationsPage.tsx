@@ -103,17 +103,25 @@ export const ReservationsPage: React.FC = () => {
     setTimeout(() => setActionNotice(null), 4000);
   };
 
-  const handleCheckAvailability = async () => {
-    setIsBusy(true);
-    try {
-      const vgRes = await apiService.getVehicleGroups(1, 50);
-      if (vgRes.success && vgRes.result?.items) {
-        setVehicleGroups(vgRes.result.items);
-      }
-    } catch {
-      // ignore
-    }
-    setIsBusy(false);
+  // Silently pre-warm vehicle groups cache in background when Reservations tab opens
+  useEffect(() => {
+    let active = true;
+    apiService
+      .getVehicleGroups(1, 100)
+      .then((vgRes) => {
+        if (active && vgRes.success && vgRes.result?.items?.length) {
+          setVehicleGroups(vgRes.result.items);
+        }
+      })
+      .catch(() => {
+        // ignore background prefetch errors
+      });
+    return () => {
+      active = false;
+    };
+  }, [setVehicleGroups]);
+
+  const handleCheckAvailability = () => {
     setIsFleetPickerOpen(true);
   };
 
